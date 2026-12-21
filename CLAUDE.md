@@ -19,7 +19,8 @@ sentences, what was built, why it matters for the assignment, and the one idea w
 
 ## Working with Samuel
 
-- Answers are short and simple, written as paragraphs with no bullet points. When he asks what to say, give only the spoken words.
+- Day-to-day work: normal Claude replies (headings, bullet points, tables are fine), short and easy to scan, answer first.
+- Interview practice only: answers are short, simple, spoken-style paragraphs with no bullet points; when he asks what to say, give only the spoken words.
 - Give times in UTC and in Addis Ababa time (UTC+3).
 - Never start a Sim Hours run, practice run or submission of any kind without telling him first and getting his OK for that specific run.
 - Make small, correct fixes, each with a test and its own commit. Never push without asking.

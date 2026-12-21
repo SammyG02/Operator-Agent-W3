@@ -14,6 +14,9 @@ decided, the options, why, what it costs, and which failure or scenario it conne
 
 Keep messages to Samuel short: what was done and what comes next. When he asks, quiz him from `DECISIONS.md`.
 
+After every commit (or when a piece of work is done), give Samuel a small recap so he can learn: in a few plain
+sentences, what was built, why it matters for the assignment, and the one idea worth remembering. Keep it short.
+
 ## Working with Samuel
 
 - Answers are short and simple, written as paragraphs with no bullet points. When he asks what to say, give only the spoken words.

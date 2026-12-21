@@ -1,0 +1,19 @@
+{
+  "name": "trp2-operator-agent",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12", "installTools": false }
+  },
+  "mounts": [
+    "source=${localWorkspaceFolder}/../trp2-week2-delivery-harness,target=/workspaces/trp2-week2-delivery-harness,type=bind,readonly"
+  ],
+  "initializeCommand": "touch .env",
+  "runArgs": ["--env-file", "${localWorkspaceFolder}/.env"],
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "anthropic.claude-code"]
+    }
+  }
+}

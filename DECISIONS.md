@@ -98,3 +98,29 @@ the four "never" rules (opt-out, kill switch, claims need evidence, prospect tex
 executor, so they hold even if their rule file is broken. Why: a broken opt-out file must never mean "no opt-out
 rule". Cost: one typo in any entry stops all work until it is fixed; `python -m opagent.registry` shows which.
 Connects to: control (opt-out, S2).
+
+**D15. An approval covers one exact action and is re-checked every time it is used.** (21 Dec)
+Options: an approval lets the draft through later without checks (scenario S1's weak version); or the policy check
+runs again when the approved action is carried out. Chosen: the approval stores the action's fingerprint (tool,
+recipient, text, claims). It lowers "wait" to "act and tell" only for an identical action, and only when no other
+check says "never" right now. Why: a price change, an opt-out or the kill switch after the approval must still win.
+Cost: an approved draft that a change has made stale goes back to the owner, so some messages need approving twice.
+Connects to: S1 (stale price), the owner's change in the final run.
+
+**D16. Prices are checked as money in the text, against the live product entry.** (21 Dec)
+Options: trust a structured "price" field from the model; or read every amount written in the message. Chosen: every
+amount in the text ("USD 1,500", "$400") must equal a live price, or the message is never sent; any price at all
+waits for the owner (R03). Built in, like opt-out. Why: the model can write a price without filling in a field.
+Cost: a message that mentions some other amount of money (a prospect's own budget) waits for or is blocked by the
+owner. Connects to: S1, the owner's change.
+
+**D17. Every figure in a message must come from a cited claim or the offer.** (21 Dec)
+Options: check only cited claim ids; or also check the numbers. Chosen: numbers in the text (other than times,
+dates and years) must appear in the cited claims, the limits or the offer; if not, the message waits for the owner.
+Why: "it clears 200 tickets a week" cites nothing yet sounds like evidence. Cost: harmless numbers ("2 engineers")
+send the message to the owner. Connects to: truth and discovery, R07.
+
+**D18. Timing rules defer; other "never" refuse.** (21 Dec)
+Options: one "never" for everything; or tell timing apart. Chosen: quiet hours and spacing give "never" with
+deferred=true, so the scheduler retries later; opt-outs, wrong prices and missing evidence give a plain "never".
+Why: a follow-up at 21:00 should go next morning, not be lost. Cost: one more field to trace.

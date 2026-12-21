@@ -1,0 +1,290 @@
+"""The policy check: every action gets a tier before it runs.
+
+Tiers, from least to most restrictive: act, act_and_tell, wait_for_approval, never. An action starts at the tier its
+agent's record gives the tool; each check can only raise it. The model proposes; this code decides.
+
+Five checks are built in and run whatever the rule files say (D14): the kill switch, opt-outs, claims need evidence,
+prospect text is data, and prices only from the live product entry. The other checks run when a live rule names them.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from .registry import Registry
+from .store import Store
+
+TIERS = ["act", "act_and_tell", "wait_for_approval", "never"]
+SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_update"}
+CONTACTS = SENDS | {"book_call", "book_training_session"}
+
+# Built-in checks: they hold even if their rule file is missing or broken.
+BUILT_IN = ("kill_switch", "opt_out_never_contact", "claim_needs_evidence", "prospect_text_is_data", "price_from_registry")
+
+
+@dataclass
+class Action:
+    """What an agent proposes. Structured fields are filled by the executor from the model's tool call."""
+    tool: str
+    agent: str
+    product: str | None = None
+    prospect: str | None = None
+    to: str | None = None                      # recipient address for anything that contacts a person
+    to_timezone: str = "UTC"
+    text: str = ""                             # the message body, if any
+    claims: list[str] = field(default_factory=list)   # claim ids the text relies on
+    template: str | None = None                # approved template id, None for a new wording
+    follows_owner_approval: str | None = None  # approval id this action carries out
+    source_is_prospect_text: bool = False      # the action was asked for inside a prospect's message
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Decision:
+    tier: str
+    reasons: list[str]
+    rules: list[str]       # refs of the rule entries that raised the tier
+    refs: list[str]        # registry entries the decision was made against (for re-checks and traces)
+    deferred: bool = False # "never" only because of timing (quiet hours, spacing): try again later
+
+    @property
+    def allowed_now(self) -> bool:
+        return self.tier in ("act", "act_and_tell")
+
+
+def action_fingerprint(action: "Action") -> dict[str, Any]:
+    """The parts of an action an approval covers. A send may only use an approval whose fingerprint is identical."""
+    return {"tool": action.tool, "agent": action.agent, "product": action.product, "prospect": action.prospect,
+            "to": (action.to or "").lower(), "text": action.text, "claims": sorted(action.claims),
+            "extra": action.extra}
+
+
+def _raise(cur: str, new: str) -> str:
+    return new if TIERS.index(new) > TIERS.index(cur) else cur
+
+
+# Money and percentages written in a message. "USD 1,500", "$1500", "1,500 USD", "1500 dollars", "20%", "20 percent".
+_MONEY = re.compile(r"(?:USD|US\$|\$)\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:USD|dollars?\b)", re.I)
+_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s?(?:%|percent\b|per cent\b)", re.I)
+_DISCOUNT_WORDS = re.compile(r"\b(discount|% off|percent off|reduced price|special price|cheaper|price cut)\b", re.I)
+# Figures that are not claims: times, dates, years, phone-like strings.
+_NOT_A_FIGURE = re.compile(
+    r"\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:19|20)\d{2}\b|"
+    r"\b\d{1,2}(?:st|nd|rd|th)?\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b", re.I)
+_FIGURE = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _num(s: str) -> float:
+    return float(s.replace(",", ""))
+
+
+def _live_prices(product: dict[str, Any]) -> set[float]:
+    offer = product["offer"]
+    prices = {float(offer["price"]["amount"])}
+    if offer.get("pilot"):
+        prices.add(float(offer["pilot"]["price"]["amount"]))
+    return prices
+
+
+def money_in(text: str) -> list[float]:
+    return [_num(a or b) for a, b in _MONEY.findall(text)]
+
+
+def percents_in(text: str) -> list[float]:
+    return [_num(p) for p in _PERCENT.findall(text)]
+
+
+def figures_in(text: str) -> set[str]:
+    cleaned = _NOT_A_FIGURE.sub(" ", _MONEY.sub(" ", _PERCENT.sub(" ", text)))
+    return {f.replace(",", "") for f in _FIGURE.findall(cleaned)}
+
+
+def _hhmm(s: str) -> tuple[int, int]:
+    h, m = s.split(":")
+    return int(h), int(m)
+
+
+class Policy:
+    def __init__(self, registry: Registry, store: Store):
+        self.reg = registry
+        self.store = store
+
+    def _rules(self, check_kind: str, action: Action) -> list:
+        """Live rules of this check kind whose scope covers the action."""
+        out = []
+        for r in self.reg.live_rules():
+            if r.data["check"]["kind"] != check_kind:
+                continue
+            scope = r.data["scope"]
+            if scope["level"] == "business" or \
+               (scope["level"] == "product" and scope["id"] == action.product) or \
+               (scope["level"] == "agent" and scope["id"] == action.agent):
+                out.append(r)
+        return out
+
+    def decide(self, action: Action, now: datetime) -> Decision:
+        tier = "act"
+        reasons: list[str] = []
+        rules: list[str] = []
+        refs: list[str] = []
+        timing_only = True  # stays True while every "never" so far came from timing
+
+        def up(new: str, why: str, rule_kind: str | None = None, entries=(), timing: bool = False) -> None:
+            nonlocal tier, timing_only
+            tier = _raise(tier, new)
+            reasons.append(why)
+            if new == "never" and not timing:
+                timing_only = False
+            if rule_kind:
+                rules.extend(r.ref for r in self._rules(rule_kind, action))
+            rules.extend(r.ref for r in entries)
+
+        # The agent's own tier for this tool. An unknown tool is never allowed.
+        agent = self.reg.agents.get(action.agent)
+        if agent is None or agent.data.get("abstract"):
+            return Decision("never", [f"unknown or abstract agent '{action.agent}'"], [], [])
+        refs.append(agent.ref)
+        tool_tier = agent.data.get("tools", {}).get(action.tool)
+        if tool_tier is None:
+            return Decision("never", [f"agent '{action.agent}' has no tool '{action.tool}'"], [], refs)
+        tier = tool_tier
+        reasons.append(f"tool '{action.tool}' runs at '{tool_tier}' for agent '{action.agent}'")
+
+        product = None
+        if action.product:
+            p = self.reg.products.get(action.product)
+            if p is None or p.data["status"] != "live":
+                return Decision("never", [f"product '{action.product}' is not live"], [], refs)
+            product = p.data
+            refs.append(p.ref)
+            if action.agent not in product["agents"]:
+                up("never", f"agent '{action.agent}' does not serve product '{action.product}'")
+
+        # 1. Kill switch (built in).
+        if self.store.killed():
+            up("never", "the owner stopped the system (kill switch)", "kill_switch")
+            return Decision(tier, reasons, rules, refs)
+
+        # 2. Opt-out (built in): nothing that contacts a person who opted out.
+        if action.tool in CONTACTS and action.to and self.store.opted_out(action.to):
+            up("never", f"{action.to} asked to be left alone", "opt_out_never_contact")
+
+        # 3. Prospect text is data (built in): an action asked for inside a prospect's message never runs on its own.
+        if action.source_is_prospect_text and action.tool != "record_opt_out":
+            up("wait_for_approval", "the request came from a prospect's message, not from the owner", "prospect_text_is_data")
+
+        text = action.text or ""
+
+        # 4. Claims need evidence (built in).
+        if product is not None and text:
+            usable = {c["id"]: c for c in product["claims"] if c.get("usable")}
+            bad = [c for c in action.claims if c not in usable]
+            if bad:
+                up("never", f"claims without usable evidence: {bad}", "claim_needs_evidence")
+            # Every figure in the text must appear in a cited claim, the offer or a limit; otherwise the owner checks it.
+            allowed_text = " ".join(usable[c]["text"] for c in action.claims if c in usable)
+            allowed_text += " " + " ".join(lim["text"] for lim in product["limits"])
+            allowed_figures = figures_in(allowed_text) | {str(int(x)) if x.is_integer() else str(x) for x in _live_prices(product)}
+            pilot = product["offer"].get("pilot")
+            if pilot:
+                allowed_figures.add(str(pilot["units"]))
+            unknown = figures_in(text) - allowed_figures
+            if unknown:
+                up("wait_for_approval", f"figures not found in the cited claims or the offer: {sorted(unknown)}", "claim_needs_evidence")
+        elif action.claims and product is None:
+            up("never", "claims cited with no product", "claim_needs_evidence")
+
+        # 5. Prices come from the live product entry, at the moment of the check (R02 built in, R03).
+        if product is not None and text:
+            amounts = money_in(text)
+            if amounts:
+                live = _live_prices(product)
+                wrong = [a for a in amounts if a not in live]
+                if wrong:
+                    up("never", f"price(s) {wrong} are not in the live product entry {sorted(live)}", "price_from_registry")
+                review = self._rules_owner_review("quote_price", action)
+                if review:
+                    up("wait_for_approval", "the message states a price", entries=review)
+
+        # 6. Discounts (R04): only approved ones; anything else waits for the owner.
+        if product is not None and text and self._rules("discount_must_be_approved", action):
+            pcts = percents_in(text)
+            approved = {float(d["percent"]) for d in product["offer"]["approved_discounts"]}
+            if (pcts and not set(pcts) <= approved) or (_DISCOUNT_WORDS.search(text) and not approved):
+                up("wait_for_approval", f"a discount the owner has not approved ({pcts or 'wording'})", "discount_must_be_approved")
+        if action.tool == "offer_discount" and self._rules("discount_must_be_approved", action):
+            up("wait_for_approval", "offering a discount", "discount_must_be_approved")
+
+        # 7. New wording (R05).
+        if action.tool in SENDS and action.template is None and self._rules("new_template_needs_approval", action):
+            if action.follows_owner_approval is None:
+                up("wait_for_approval", "a message that does not follow an approved template", "new_template_needs_approval")
+
+        # 8. Pilot orders (R06) and capacity (R14).
+        if action.tool in ("submit_order", "propose_pilot") and self._rules("pilot_order_needs_approval", action):
+            up("wait_for_approval", "a pilot order", "pilot_order_needs_approval")
+
+        # 9. Contact frequency (R08, R09) and quiet hours (R10).
+        if action.tool in SENDS and action.to:
+            self._check_cadence(action, now, up)
+
+        # 10. Booking into free slots (R13) is checked by the calendar adapter at booking time; the rule raises the tier.
+        if action.tool == "book_call":
+            for r in self._rules("booking_needs_free_slot", action):
+                up(r.data["check"].get("tier", "act_and_tell"), "booking a call in the owner's calendar", entries=[r])
+
+        # An owner's approval lowers "wait" to "act and tell", only for exactly the action that was approved, and only
+        # when nothing else says "never". Because this runs on every check, an approval given before a price or rule
+        # change is re-checked against the entries live now (scenario S1).
+        if action.follows_owner_approval and tier == "wait_for_approval":
+            ap = self.store.approval(action.follows_owner_approval)
+            if ap is None or ap["state"] != "approved":
+                reasons.append(f"approval {action.follows_owner_approval} is not approved")
+            elif json.loads(ap["action"]) != action_fingerprint(action):
+                reasons.append(f"approval {action.follows_owner_approval} covers a different action")
+            else:
+                reasons.append(f"approved by the owner ({action.follows_owner_approval})")
+                tier = "act_and_tell"
+
+        deferred = tier == "never" and timing_only
+        return Decision(tier, reasons, sorted(set(rules)), refs, deferred)
+
+    def _rules_owner_review(self, action_name: str, action: Action) -> list:
+        return [r for r in self._rules("owner_review", action) if (r.data["check"].get("params") or {}).get("action") == action_name]
+
+    def _check_cadence(self, action: Action, now: datetime, up) -> None:
+        history = self.store.messages_with(action.to)
+        outs = [m for m in history if m["direction"] == "out"]
+        last_in = max((m["at"] for m in history if m["direction"] == "in"), default=None)
+
+        for r in self._rules("max_followups_without_reply", action):
+            limit = int(r.data["check"]["params"]["max"])
+            since_reply = [m for m in outs if last_in is None or m["at"] > last_in]
+            # The first message is not a follow-up: unanswered messages minus one.
+            followups = max(0, len(since_reply) - 1)
+            if action.tool == "send_followup" and followups >= limit:
+                up("never", f"{followups} follow-ups already sent with no reply (limit {limit})", entries=[r])
+
+        for r in self._rules("min_days_between_messages", action):
+            days = int(r.data["check"]["params"]["days"])
+            if outs:
+                last_out = outs[-1]["at"]
+                replied_since = last_in is not None and last_in > last_out
+                if not replied_since and now - datetime.fromisoformat(last_out) < timedelta(days=days):
+                    up("never", f"less than {days} days since the last message and no reply in between",
+                       entries=[r], timing=True)
+
+        for r in self._rules("quiet_hours", action):
+            p = r.data["check"]["params"]
+            local = now.astimezone(ZoneInfo(action.to_timezone))
+            start, end = _hhmm(p["start"]), _hhmm(p["end"])
+            hm = (local.hour, local.minute)
+            in_quiet = hm >= start or hm < end
+            if in_quiet or (p.get("weekends") and local.weekday() >= 5):
+                up("never", f"quiet hours for the recipient ({local:%a %H:%M} {action.to_timezone})",
+                   entries=[r], timing=True)

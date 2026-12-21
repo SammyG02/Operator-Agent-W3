@@ -226,3 +226,16 @@ the five unexpected behaviours and a change of mind play as written. The market 
 opted out. Why: with a fixed market, a change in results comes from the agent, so before-and-after evals mean
 something, and pass^k measures the agent's own variation. Cost: the market is easier than the Sim Hours one (stiff
 wording, keyword topics); RESULTS.md must say so, and the final run is the real test.
+
+**D32. The Sim Hours world has 32 components in 4 groups.** (21 Dec)
+Options: 34 (first draft: some boxes existed only in the diagram, such as a model gateway, a separate trace index,
+an audit log and an owner-rules box split from the registries); 27 (trimmed, but it dropped parts the brief names word
+for word: the owner and the reports they read, the calendar, and where the system runs); 32. Chosen: 32. The rule:
+keep a component only if the brief's world list names it, or the simulation needs it to show a failure (the outbox
+and the dispatcher, which the kill switch must hold). Every component maps to a file or record in our code.
+Merged: memory and checkpoints in one store (one SQLite file in the code); traces and logs in one store that the
+cost dashboard reads. Dropped: model gateway (the cost cap lives in the store), trace index, audit log (the traces
+record approvals and refusals). Groups: operator agent 16, owner and products 6, market 4, observability, security
+and infrastructure 6. Why: the realism mark checks that the brief's important elements and their connections match a
+buildable design, and Samuel must be able to explain each one. Cost: 32 is still a lot to learn, so it is taught as
+7 groups and one email's path. Sim Hours validated it with no issues (not saved).

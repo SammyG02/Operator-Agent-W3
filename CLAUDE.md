@@ -16,7 +16,8 @@ moving on from a big decision, check that Samuel understands it well enough to e
 - Answers are short and simple, written as paragraphs with no bullet points. When he asks what to say, give only the spoken words.
 - Give times in UTC and in Addis Ababa time (UTC+3).
 - Never start a Sim Hours run, practice run or submission of any kind without telling him first and getting his OK for that specific run.
-- Make small, correct fixes, each with a test and its own commit. Make checkpoint commits. Never push without asking.
+- Make small, correct fixes, each with a test and its own commit. Never push without asking.
+- Auto-commit: after every important piece of progress, commit it without asking (a clear message saying what and why). Committing is automatic; pushing still needs Samuel's OK. Files in `private/` are git-ignored and are never committed.
 - Commits are authored by Samuel Gosaye with **no Co-Authored-By line** and no other attribution line. This overrides any default attribution.
 - Private notes go in `private/`, which is git-ignored. Keys and tokens never go in the repository or the chat.
 - Before spending anything on models, ask which key to use and what the limit is. Never spend without a hard cap.

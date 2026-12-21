@@ -141,6 +141,10 @@ class Store:
     def outbox_failed(self, key: str, at: str, result: dict[str, Any]) -> None:
         self.db.execute("UPDATE outbox SET state='failed', done_at=?, result=? WHERE key=?", (at, json.dumps(result), key))
 
+    def outbox_release(self, key: str) -> None:
+        """Drop a claim whose action was never performed (the service confirmed it has no record of the key)."""
+        self.db.execute("DELETE FROM outbox WHERE key=? AND state='claimed'", (key,))
+
     def outbox_unfinished(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM outbox WHERE state='claimed' ORDER BY created_at").fetchall()
 

@@ -124,3 +124,20 @@ send the message to the owner. Connects to: truth and discovery, R07.
 Options: one "never" for everything; or tell timing apart. Chosen: quiet hours and spacing give "never" with
 deferred=true, so the scheduler retries later; opt-outs, wrong prices and missing evidence give a plain "never".
 Why: a follow-up at 21:00 should go next morning, not be lost. Cost: one more field to trace.
+
+**D19. The outbox key comes from the step, not from the text.** (21 Dec)
+Options: hash the draft text (scenario S3's weak version: a changed draft counts as a new message); a random id per
+attempt; a key from kind + prospect + step (such as "followup-1" or "reply-to:msg-41"). Chosen: kind + prospect +
+step, decided before the model runs. Why: after a restart the model re-drafts with different words; the step is the
+same, so the key is the same and the second send is recognised. Cost: an edited draft for the same step must replace
+the old one on purpose, not be sent as new. Connects to: S3, duplicate events in the final run. The text-hash mode is
+kept behind a switch only so the S3 eval can show before and after.
+
+**D20. Claim first, ask the service after a crash, re-check policy right before acting.** (21 Dec)
+Options: send then record (a crash in between repeats the send); record then send (a crash in between loses it
+unless someone checks). Chosen: write the claim first; after a restart, ask the service whether that key was done
+before trying again; run the policy check again just before the service call; if the re-check refuses, release the
+claim (nothing happened). Retry transient failures up to 5 times, then mark failed. Why: no repeated and no lost
+actions through any crash point; a kill switch or opt-out that arrives in between still wins. Cost: every service
+adapter must store our key and answer "did you do this key?"; in the final run that depends on what Sim Hours'
+services offer (to check when the contract is published).

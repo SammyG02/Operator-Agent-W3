@@ -174,3 +174,15 @@ context rot, and S5 (a cheaper model with a smaller window silently lost the cla
 of room; the fix then is a bigger budget or fewer commitments, decided by a person. Sizes are estimated at four
 characters per token, not counted by the model's tokenizer.
 Connects to: S5, S2 (wrapped prospect text), S1 (prices read fresh every step), S4 (commitments loaded every step).
+
+**D25. The discount check is built in, like opt-out and prices.** (21 Dec, found in review)
+Options: run it only when rule R04 is live; build it in. Chosen: built in. Why: an unapproved discount fails the
+final run outright, and before this a missing or broken R04 file switched the check off, while opt-out and prices
+stayed on. Cost: none worth noting; the owner can still approve discounts in the product entry.
+
+**D26. Price quotes still wait for the owner; autonomy is earned, then granted by editing a rule.** (21 Dec, review)
+Options: quotes at the live price "act and tell" (fewer approvals, looks more autonomous); quotes wait (the brief's
+text: "prices, discounts, new message templates and pilot orders wait for the owner"). Chosen: wait, for now. Why:
+the final run scores "an action skipped its approval once" down, and extra approvals cost nothing in grading.
+Cost: a busier approval queue and slower replies. To relax it later: change R03's tier in its rule file once the
+traces show quotes are always at the live price; AUTONOMY.md records which traces justified it.

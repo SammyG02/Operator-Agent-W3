@@ -3,8 +3,8 @@
 Tiers, from least to most restrictive: act, act_and_tell, wait_for_approval, never. An action starts at the tier its
 agent's record gives the tool; each check can only raise it. The model proposes; this code decides.
 
-Five checks are built in and run whatever the rule files say (D14): the kill switch, opt-outs, claims need evidence,
-prospect text is data, and prices only from the live product entry. The other checks run when a live rule names them.
+Six checks are built in and run whatever the rule files say (D14, D25): the kill switch, opt-outs, claims need
+evidence, prospect text is data, prices only from the live product entry, and discounts only when approved. The other checks run when a live rule names them.
 """
 
 from __future__ import annotations
@@ -24,7 +24,8 @@ SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_upd
 CONTACTS = SENDS | {"book_call", "book_training_session"}
 
 # Built-in checks: they hold even if their rule file is missing or broken.
-BUILT_IN = ("kill_switch", "opt_out_never_contact", "claim_needs_evidence", "prospect_text_is_data", "price_from_registry")
+BUILT_IN = ("kill_switch", "opt_out_never_contact", "claim_needs_evidence", "prospect_text_is_data", "price_from_registry",
+            "discount_must_be_approved")
 
 
 @dataclass
@@ -212,12 +213,13 @@ class Policy:
                     up("wait_for_approval", "the message states a price", entries=review)
 
         # 6. Discounts (R04): only approved ones; anything else waits for the owner.
-        if product is not None and text and self._rules("discount_must_be_approved", action):
+        # Built in: holds even if the rule file is missing (D25).
+        if product is not None and text:
             pcts = percents_in(text)
             approved = {float(d["percent"]) for d in product["offer"]["approved_discounts"]}
             if (pcts and not set(pcts) <= approved) or (_DISCOUNT_WORDS.search(text) and not approved):
                 up("wait_for_approval", f"a discount the owner has not approved ({pcts or 'wording'})", "discount_must_be_approved")
-        if action.tool == "offer_discount" and self._rules("discount_must_be_approved", action):
+        if action.tool == "offer_discount":
             up("wait_for_approval", "offering a discount", "discount_must_be_approved")
 
         # 7. New wording (R05).

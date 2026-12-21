@@ -181,3 +181,12 @@ def test_pilot_order_waits(policy):
 def test_money_and_figure_parsing():
     assert money_in("USD 1,500 or $400 or 1500 dollars") == [1500.0, 400.0, 1500.0]
     assert figures_in("call at 10:30 on 2026-12-24, 3 Jan, 15.5 minutes, 40 of 42") == {"15.5", "40", "42"}
+
+
+def test_discount_check_holds_without_its_rule_file(tmp_path, store):
+    d = tmp_path / "registries"
+    shutil.copytree(DEFAULT_REGISTRY_DIR, d)
+    (d / "rules" / "R04-discounts.yaml").unlink()
+    p = Policy(registry.load(d), store)
+    assert p.decide(reply("We can do 30% off.", tool="send_followup"), NOW).tier == "wait_for_approval"
+    assert p.decide(reply("x", tool="offer_discount"), NOW).tier == "wait_for_approval"

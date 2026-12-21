@@ -46,4 +46,4 @@ Finish as early as possible, then use the remaining time to improve the system. 
 ## Sources of truth
 
 - Evidence: the Week 2 repository itself.
-- Handover, live copy: `/workspaces/trp2-week2-delivery-harness/private/WEEK3_HANDOVER.md`. The copy in this repo's `private/` may be older.
+- Handover: this repo's `private/WEEK3_HANDOVER.md` is the only one to follow, and Claude may edit it. Ignore the old copy in the Week 2 repo (it is outdated and read-only).

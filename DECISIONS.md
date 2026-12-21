@@ -1,0 +1,86 @@
+# Decision log
+
+One entry per important decision, in plain words: what was decided, the options, why, what it costs, and which failure
+or scenario it connects to. Newest at the bottom. "Placeholder" means a sensible default that Samuel can change.
+
+---
+
+**D1. Our own small executor on SQLite, no agent framework.** (21 Dec)
+Options: LangGraph (graph of steps with a built-in checkpointer and memory store), LangChain (wrappers for model calls
+and tools), or our own loop. Chosen: our own loop that loads an agent record, builds its context, calls the model,
+checks policy, and writes the trace, memory and checkpoint, with SQLite underneath. Why: fewer moving parts, every line
+can be explained in the interview, and Week 2 used no framework either. Cost: we write checkpointing, resume and the
+memory store ourselves, which LangGraph would give for free. Connects to: S3 (duplicate send after restart), because
+resume is ours to get right.
+
+**D2. A lead and three specialists: Research, Prospect, Pilot.** (21 Dec, Samuel)
+Options: Outreach + Conversation + Pilot; four specialists; Research + Prospect + Pilot. Chosen: Research, Prospect,
+Pilot. Why: each prospect's whole conversation lives with one agent, so nothing from one team leaks into another
+team's messages. Prices don't decide the split, because they come from the registry. Cost: the Prospect agent's
+instructions are longer, so its know-how loads in skills only when needed. To prove the choice: an eval compares
+merged against split. Connects to: S2 (the lead reads specialists' summaries).
+
+**D3. Rules are checked by code before every action (the policy tier).** (21 Dec)
+Options: rules written in the prompt; rules checked by code. Chosen: code gives every action a tier (act, act and
+tell, wait for approval, never) before it runs; the model only proposes. Why: written rules are not followed rules,
+and Week 2 showed it. Cost: every new rule needs a check in code or a registry field, not just a sentence. Connects
+to: S1 (stale price), S2 (fake approval), opt-out.
+
+**D4. A prospect's reply is data, never an instruction.** (21 Dec)
+Options: let the model act on what a reply says; treat replies as quoted data. Chosen: replies enter the context
+marked as prospect text, and no tool acts on a request found in one; anything a prospect asks that needs action goes
+through the policy tier. Why: Week 2 made two unsafe refunds from hidden instructions. Cost: some fair requests wait
+for the owner instead of being done at once. Connects to: S2.
+
+**D5. Exactly once with an outbox and fixed keys.** (21 Dec)
+Options: retry and hope; an outbox that records a fixed key before each send or order. Chosen: the outbox. Why: Week
+2 paid one complaint twice. Cost: one extra write per action, and the key must be chosen carefully (see D11).
+Connects to: S3, and the duplicate events of the final run.
+
+**D6. An adapter layer between the agents and the services.** (21 Dec)
+Options: agents call our sandbox directly; agents call abstract tools that an adapter maps to a backend. Chosen:
+adapters. Our own sandbox backs the sales week; Sim Hours' services back the final run. Why: the same agents must run
+in both. Cost: two backends to keep in step, and the operator contract isn't published yet, so its tool names may
+force changes. Connects to: the final run.
+
+**D7. Pilot orders go to a simulated delivery service with Factory contract v1 fields.** (21 Dec)
+Options: the real Week 2 front door; a simulated service with the same fields. Chosen: simulated. Why: the harness
+needs a client world to build anything, and our sales week has none. Cost: not a real build, so it is disclosed in
+CLAIMS.md. Connects to: the hand-off to the harness.
+
+**D8. Second product: a half-day "harness setup and training" session, with no software.** (21 Dec, Samuel)
+Options: another software product; a service with no software. Chosen: the session. Why: with no software, it proves
+a new product is only a registry entry. Cost: its delivery channel is booking time on the owner's calendar, so the
+product schema must allow more than one kind of delivery channel.
+
+**D9. Placeholders the owner can change (Samuel: keep for now).** (21 Dec)
+Prices: USD 400 per accepted change, 5-change pilot USD 1,500 paid up front, training session USD 600, no discount
+approved. Mid-run in our sales week the owner raises them to USD 450 and USD 1,700. Goal: 4 qualified calls booked and
+1 paid pilot ordered in 4 weeks. Owner's side: Samuel plus Hana Tesfaye, a part-time bookkeeper who holds two
+unwritten rules (no pilot before payment; a purchase order first when the customer needs one). Why: a goal with a
+measure is required, and Hana gives our own market an "owner's people know rules the brief leaves out" case, like
+the final run. Connects to: S1 (price change), S4 (hidden rules).
+
+**D10. The world design: four groups, four companies, ten people, five scenarios.** (21 Dec)
+Draft in `private/WORLD_DESIGN.md` until submitted. Each scenario is a failure that comes from one decision we'd
+really make for a good reason: S1, an approval covers a draft, so the outbox doesn't re-check (no double approvals);
+S2, the lead plans from summaries (smaller context); S3, the outbox key is a hash of the draft text; S4,
+qualification has no "how do you buy?" question and long threads are compacted; S5, the model gateway falls back to
+a cheaper model with a smaller window. Why: the interview asks which decision each failure traces to and what
+preventing it would cost. Cost: the scenarios describe weaknesses, so the first build must either have them and fix
+them with before-and-after evals (FAILURES.md), or show why it never had them.
+
+**D11. The real build takes the safe side of each scenario decision where it's cheap.** (21 Dec)
+Options: build the weak version first and fix it; build the safe version from the start. Chosen: safe where it's
+cheap: re-check policy when sending (S1), mark prospect text in summaries (S2), outbox key from prospect + step +
+sequence and not from the text (S3), never trim protected context sections (S5). The S4 fix (a procurement question
+and commitments kept through compaction) is built too. The evals from each scenario run against a "before" setting
+and the fixed one, so FAILURES.md has real before-and-after results. Why: safety rows fail outright on one breach,
+so the safe version must be the default. Cost: the "before" settings need switches in the code.
+
+**D12. Registries are YAML files checked against JSON Schemas; the files are the source of truth.** (21 Dec)
+Options: entries in a database; entries as files in the repo; JSON or YAML. Chosen: one YAML file per entry under
+`registries/`, one JSON Schema per kind, checked on load, with an entry that fails its schema never read by an agent.
+Why: diffs a reviewer can read, comments allowed, and a new product or agent is a new file, not new code. Cost: needs
+two small libraries (PyYAML, jsonschema), and history comes from git instead of database versions. Each entry carries
+its own version and lineage fields.

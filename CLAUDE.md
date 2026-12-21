@@ -1,15 +1,18 @@
 # CLAUDE.md: Week 3 operator agent
 
 Samuel Gosaye is the owner and works alone. Claude builds; Samuel directs and must be able to explain every decision
-in the interview. The plan and the decisions so far are in `PLAN.md`.
+in the interview. The plan is in `PLAN.md`; the decision log is `DECISIONS.md`.
 
-## Teach as you go (standing rule for all of Week 3)
+## How we work (standing rule for all of Week 3, replaces "Teach as you go")
 
-Samuel wants to understand every step as it happens, not read about it at the end. After each step, say in plain
-words what you did and why. For every decision, name the options you weighed, which one you chose, why, and what it
-costs. Say whether a better way exists and why you are not using it (time, risk, cost). When the reason for doing
-something at all is not obvious, explain that too. Keep each explanation short and simple, one paragraph. Before
-moving on from a big decision, check that Samuel understands it well enough to explain it in the interview.
+Work on your own and keep going. Don't stop to ask Samuel questions, don't quiz him, and don't ask him to read files
+before you continue. Stop only for decisions that are his: prices, spending money, any Sim Hours submission or run,
+and pushes. For everything else, choose a sensible placeholder and carry on.
+
+Keep a decision log in `DECISIONS.md`. For every important decision, add a short entry in plain words: what was
+decided, the options, why, what it costs, and which failure or scenario it connects to. Commit it along with the work.
+
+Keep messages to Samuel short: what was done and what comes next. When he asks, quiz him from `DECISIONS.md`.
 
 ## Working with Samuel
 

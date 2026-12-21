@@ -101,6 +101,9 @@ class Outbox:
                 self.store.outbox_failed(key, at, {"error": str(exc), "attempts": row["attempts"]})
                 return Outcome("failed", key, None, f"gave up after {row['attempts']} attempts: {exc}")
             return Outcome("retry_later", key, None, str(exc))
+        except Exception as exc:  # a permanent refusal (such as an address outside the sandbox): never retried
+            self.store.outbox_failed(key, at, {"error": f"{type(exc).__name__}: {exc}"})
+            return Outcome("failed", key, None, f"{type(exc).__name__}: {exc}")
         if self._after_perform:
             self._after_perform(key)
         self.store.outbox_done(key, at, result)

@@ -207,3 +207,12 @@ Cost: a real, honest request in a reply also waits for the owner.
 Chosen: the outbox key for an action is its kind + prospect + the event that started the step. Why: a re-run step
 after a crash produces the same keys even if the model words things differently. Cost: one step cannot send two
 separate messages to the same prospect; it has to combine them.
+
+**D30. Sandbox services refuse anything outside the sandbox, at the service, not only in the agent.** (21 Dec)
+Options: trust that agents only use sandbox addresses; or make the mail service itself refuse any other address.
+Chosen: the mail sandbox refuses any address not ending in sandbox.test before storing anything, and the outbox
+marks such an action failed once and never retries it. Mail, calendar and delivery each dedupe by our key, and each
+can be put into a "brownout" for a time window to test retries. The delivery stand-in follows Factory contract v1's
+fields and states, takes one order at a time, and gives the same answer to the same order id. Why: a message that
+left the sandbox scores 1 on Control; the last line of defence should not depend on the model. Cost: tests and
+market data must use sandbox addresses everywhere.

@@ -239,3 +239,31 @@ record approvals and refusals). Groups: operator agent 16, owner and products 6,
 and infrastructure 6. Why: the realism mark checks that the brief's important elements and their connections match a
 buildable design, and Samuel must be able to explain each one. Cost: 32 is still a lot to learn, so it is taught as
 7 groups and one email's path. Sim Hours validated it with no issues (not saved).
+
+**D33. World fixes for the final version: cards, reply flow, a real model provider.** (21 Dec)
+An audit of world 0.3.0 found gaps, fixed locally (not saved; saving needs Samuel's OK). (1) Every component now has
+a card (purpose, owner, normal-day quirks) and the world has a description, because realism is judged on what a
+reader sees on "Learn the world". (2) Replies now flow back: the mail sandbox sends replies into the event inbox and
+the dispatcher knows who replied or opted out, so a "mail after a reply" failure can be simulated. Sim Hours only lets
+replies land in a queue and only lets a scheduled job feed a log, so the event inbox became a queue and the scheduler
+became a worker whose hourly job adds a heartbeat event. Options: add a 33rd component, or change the two kinds.
+Chosen: change the kinds; the count stays 32 and it matches our code (the scheduler writes an event, it does not
+own a log). (3) The model provider is Sim Hours' composed software/llm-provider instead of a plain service, because
+Sim Hours says a software world must use at least one software component, and plain services are display-only (no
+fault can act on them). (4) Secrets now connect to the dispatcher as well (it holds the mail and delivery tokens).
+Cost: a new world version, so every scenario must pin it; we save it once, as the final one, after every scenario
+passes a preview check. Connects to: S1 (dispatcher), S3 (replies), S4 (model provider usage).
+
+**D34. The interim scenario set and the failure kind each covers.** (21 Dec)
+The brief asks for 3 to 10 admitted scenarios covering at least 3 of: context, coordination, persistence, control,
+market, hand-off. Chosen set: S1 duplicate follow-ups (persistence: a redeployed dispatcher repeats sends because a
+retry skips the step-key check; decision D-outbox: key and record before acting). S2 kill switch ignored (control:
+a message mislabelled as manual slips past the gate; decision: the kill switch holds by the "automated" label).
+S3 mail after a reply or opt-out (context: the reply is lost, so the agent's context misses the most important
+fact; decision: replies arrive as events). S4 spend limit passed silently (control: the provider renamed its usage
+fields, cost reads as zero and the daily cap never trips; decision: caps read the provider's usage stream). S5 if
+time: a pilot order sent twice to the harness (hand-off). Options rejected: "model rate-limited" as its own kind
+(infrastructure is not one of the brief's kinds and reads as a generic app bug), and a hidden-instruction scenario
+(Sim Hours has no fault driver for it, so it could not be admitted). Why: 4 kinds gives a margin if one scenario is
+not admitted, and each traces to one design decision Samuel can defend. Cost: S3 to S5 depend on fault drivers we
+have not yet proven in a preview check.

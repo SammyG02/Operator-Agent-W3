@@ -51,16 +51,24 @@ people knows (market and discovery); a rate-limited model giving wrong answers (
 hand-off failure, such as a duplicate or lost `submit_order`. Each will name the design decision it traces to and
 what preventing it would cost the business.
 
-## 6. Schedule (finish fast)
+## 6. Schedule (updated Mon 21 Dec evening; times UTC, Addis = UTC+3)
 
-| Day | Work |
-|---|---|
-| Mon 21 Dec | Setup (CLAUDE.md, PLAN.md), design, reconnect Sim Hours tools. **As soon as the tools are connected, read Sim Hours' operator contract page:** the final run depends on it, and its tool names shape the adapter layer before any code is written |
-| Tue 22 Dec | Write the world in Sim Hours and draft and validate the scenarios. While they wait for admission, build the parts already decided: the registries and their schemas, the policy check, the outbox. **If the scenarios are admitted early, submit the interim Tuesday night (only with Samuel's OK)** |
-| Wed 23 Dec | Buffer for the interim (second attempt in reserve, deadline 20:00 UTC / 23:00 Addis). Continue the build: registries, policy check, outbox, then memory and the executor |
-| Thu 24 Dec | Core build: executor, memory, adapters (shaped by the contract), the 30-prospect market, the owner's script, the contract endpoint |
-| Fri 25 Dec | Practice market (with OK); our own sales week; evals repeated for pass^k, with before-and-after results for each fix |
-| Sat 26 Dec | Graded run early (with OK); RESULTS generated from traces; the docs; a CLAIMS gap review; final commit |
+Done on Mon 21 Dec (tested and committed): registries and schemas, policy check, outbox (exactly once), memory,
+context assembly, the executor with a scripted model. The world design draft is in `private/WORLD_DESIGN.md`.
+
+| When | Work | Needs Samuel |
+|---|---|---|
+| Mon 21 (now) | Get Sim Hours authoring access: the Start simulation button, an assignment token, or a tutor | **Yes, blocking the interim** |
+| Tue 22 morning | With access: read Sim Hours' world and scenario schemas and guides, turn the world design into their format, validate | OK for each submission |
+| Tue 22 day | Enter the world and 5 scenarios, run admission checks, fix and repeat until admitted | |
+| Tue 22 night | **Submit the interim** if admitted (target), keeping the second attempt in reserve | **OK to submit** |
+| Wed 23, by 20:00 UTC (23:00 Addis) | Buffer: second attempt if needed. In parallel: sandbox services (mail, calendar, delivery, approvals), the 30-company market, the owner's script | |
+| Wed 23 | Connect a real model | **Which key and what cap** |
+| Thu 24 | Sales-week runner: four simulated weeks; memory/ and traces/ exported per week; evals from traces, rules, market and each scenario, run several times (pass^k), before and after each fix | |
+| Thu 24 | Operator contract: read it once published, build the adapter and endpoint, pass Check health and Check contract | OK for checks |
+| Fri 25 from 06:00 UTC (09:00 Addis) | Practice market, fix what it shows, then the **graded market run** | **OK for each run** |
+| Fri 25 to Sat 26 | Write README, OFFER, RULES, ARCHITECTURE, CONTEXT, AUTONOMY, FAILURES, RESULTS (figures from traces only), CLAIMS (every known gap) | |
+| Sat 26, by 20:00 UTC (23:00 Addis) | Final commit, push, submit the repository link and commit | **OK to push** |
 
 ## 7. Open items for Samuel
 

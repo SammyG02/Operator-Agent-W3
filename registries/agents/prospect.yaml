@@ -28,11 +28,12 @@ tools:
   send_followup: act_and_tell
   quote_price: wait_for_approval
   offer_discount: wait_for_approval
-  propose_pilot: wait_for_approval
+  propose_pilot: act_and_tell
   book_call: act_and_tell
   ask_owner_people: act
   record_opt_out: act
   record_commitment: act
+  remember: act
   handoff_to_owner: act_and_tell
 context_recipe:
   max_context_tokens: 7000

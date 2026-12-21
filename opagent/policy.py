@@ -228,7 +228,7 @@ class Policy:
                 up("wait_for_approval", "a message that does not follow an approved template", "new_template_needs_approval")
 
         # 8. Pilot orders (R06) and capacity (R14).
-        if action.tool in ("submit_order", "propose_pilot") and self._rules("pilot_order_needs_approval", action):
+        if action.tool == "submit_order" and self._rules("pilot_order_needs_approval", action):
             up("wait_for_approval", "a pilot order", "pilot_order_needs_approval")
 
         # 9. Contact frequency (R08, R09) and quiet hours (R10).

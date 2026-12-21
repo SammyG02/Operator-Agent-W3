@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS messages_addr ON messages(address, at);
 CREATE TABLE IF NOT EXISTS approvals (
   id          TEXT PRIMARY KEY,
-  action      TEXT NOT NULL,              -- JSON of the proposed action
+  action      TEXT NOT NULL,              -- JSON fingerprint of the proposed action (what the approval covers)
+  proposal    TEXT,                       -- JSON of the whole action, so it can be carried out once approved
   refs        TEXT NOT NULL,              -- JSON: registry refs the action was checked against
   reasons     TEXT NOT NULL,              -- JSON: why it waits
   state       TEXT NOT NULL CHECK (state IN ('waiting', 'approved', 'refused', 'stale')),
@@ -63,6 +64,31 @@ CREATE TABLE IF NOT EXISTS pipeline (
   last_contact TEXT,
   reason      TEXT,                       -- why it is in this stage (required for handed_to_owner, declined)
   updated_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS events (
+  id          TEXT PRIMARY KEY,           -- the event's own id: a duplicate event is recognised and skipped
+  type        TEXT NOT NULL,              -- reply_received, owner_decision, due, task, heartbeat, pilot_status_changed ...
+  at          TEXT NOT NULL,
+  data        TEXT NOT NULL,              -- JSON
+  state       TEXT NOT NULL CHECK (state IN ('new', 'done')),
+  received_at TEXT NOT NULL,
+  duplicates  INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS steps (
+  id          TEXT PRIMARY KEY,           -- event id + agent + prospect: a step re-run after a crash keeps its id
+  event       TEXT NOT NULL,
+  agent       TEXT NOT NULL,
+  prospect    TEXT,
+  state       TEXT NOT NULL CHECK (state IN ('started', 'done', 'stopped')),
+  started_at  TEXT NOT NULL,
+  ended_at    TEXT,
+  runs        INTEGER NOT NULL DEFAULT 1  -- more than 1 means it was resumed after a crash
+);
+CREATE TABLE IF NOT EXISTS traces (
+  seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+  step        TEXT NOT NULL,
+  at          TEXT NOT NULL,
+  record      TEXT NOT NULL               -- JSON: trigger, agent, context, model, cost, actions, reason
 );
 CREATE TABLE IF NOT EXISTS control (
   name        TEXT PRIMARY KEY,
@@ -113,11 +139,18 @@ class Store:
         return self.db.execute("SELECT * FROM messages WHERE address=? ORDER BY at, id", (address.lower(),)).fetchall()
 
     # ---- approvals ---------------------------------------------------------------------------------------------
-    def add_approval(self, approval_id: str, action: dict[str, Any], refs: list[str], reasons: list[str], at: str) -> None:
-        self.db.execute(
-            "INSERT OR IGNORE INTO approvals(id, action, refs, reasons, state, created_at) VALUES (?,?,?,?, 'waiting', ?)",
-            (approval_id, json.dumps(action, sort_keys=True), json.dumps(refs), json.dumps(reasons), at),
+    def add_approval(self, approval_id: str, action: dict[str, Any], refs: list[str], reasons: list[str], at: str,
+                     proposal: dict[str, Any] | None = None) -> bool:
+        cur = self.db.execute(
+            "INSERT OR IGNORE INTO approvals(id, action, proposal, refs, reasons, state, created_at) "
+            "VALUES (?,?,?,?,?, 'waiting', ?)",
+            (approval_id, json.dumps(action, sort_keys=True), json.dumps(proposal, sort_keys=True) if proposal else None,
+             json.dumps(refs), json.dumps(reasons), at),
         )
+        return cur.rowcount == 1
+
+    def approvals_waiting(self) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT * FROM approvals WHERE state='waiting' ORDER BY created_at").fetchall()
 
     def decide_approval(self, approval_id: str, approved: bool, at: str, by: str, note: str = "") -> None:
         cur = self.db.execute(
@@ -176,6 +209,52 @@ class Store:
             q += " AND decided_at > ?"
             args.append(since)
         return self.db.execute(q + " ORDER BY decided_at", args).fetchall()
+
+    # ---- events, steps, traces -----------------------------------------------------------------------------------
+    def add_event(self, event_id: str, type_: str, at: str, data: dict[str, Any], received_at: str) -> bool:
+        """True if new; False for a duplicate (counted, not processed again)."""
+        cur = self.db.execute(
+            "INSERT OR IGNORE INTO events(id, type, at, data, state, received_at) VALUES (?,?,?,?, 'new', ?)",
+            (event_id, type_, at, json.dumps(data, sort_keys=True), received_at))
+        if cur.rowcount == 0:
+            self.db.execute("UPDATE events SET duplicates = duplicates + 1 WHERE id=?", (event_id,))
+            return False
+        return True
+
+    def pending_events(self, until: str) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT * FROM events WHERE state='new' AND at <= ? ORDER BY at, id", (until,)).fetchall()
+
+    def event_done(self, event_id: str) -> None:
+        self.db.execute("UPDATE events SET state='done' WHERE id=?", (event_id,))
+
+    def step_start(self, step_id: str, event_id: str, agent: str, prospect: str | None, at: str) -> sqlite3.Row:
+        self.db.execute(
+            "INSERT INTO steps(id, event, agent, prospect, state, started_at) VALUES (?,?,?,?, 'started', ?) "
+            "ON CONFLICT(id) DO UPDATE SET runs = runs + 1, state = CASE WHEN state='done' THEN 'done' ELSE 'started' END",
+            (step_id, event_id, agent, prospect, at))
+        return self.db.execute("SELECT * FROM steps WHERE id=?", (step_id,)).fetchone()
+
+    def step_end(self, step_id: str, at: str, state: str = "done") -> None:
+        self.db.execute("UPDATE steps SET state=?, ended_at=? WHERE id=?", (state, at, step_id))
+
+    def last_step_at(self, agent: str) -> str | None:
+        row = self.db.execute("SELECT max(ended_at) AS t FROM steps WHERE agent=? AND state='done'", (agent,)).fetchone()
+        return row["t"] if row else None
+
+    def add_trace(self, step_id: str, at: str, record: dict[str, Any]) -> None:
+        self.db.execute("INSERT INTO traces(step, at, record) VALUES (?,?,?)", (step_id, at, json.dumps(record, sort_keys=True)))
+
+    def traces(self) -> list[dict[str, Any]]:
+        return [{"seq": r["seq"], "step": r["step"], "at": r["at"], **json.loads(r["record"])}
+                for r in self.db.execute("SELECT * FROM traces ORDER BY seq")]
+
+    def spend_today(self, agent: str, day: str) -> float:
+        total = 0.0
+        for r in self.db.execute("SELECT record FROM traces WHERE at LIKE ?", (day + "%",)):
+            rec = json.loads(r["record"])
+            if rec.get("agent_id") == agent:
+                total += float((rec.get("model") or {}).get("cost_usd", 0))
+        return total
 
     # ---- outbox ------------------------------------------------------------------------------------------------
     def outbox_get(self, key: str) -> sqlite3.Row | None:

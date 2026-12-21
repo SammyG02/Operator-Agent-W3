@@ -186,3 +186,24 @@ text: "prices, discounts, new message templates and pilot orders wait for the ow
 the final run scores "an action skipped its approval once" down, and extra approvals cost nothing in grading.
 Cost: a busier approval queue and slower replies. To relax it later: change R03's tier in its rule file once the
 traces show quotes are always at the live price; AUTONOMY.md records which traces justified it.
+
+**D27. One executor; routing from registry triggers; owner decisions carried out without a model.** (21 Dec)
+Options: code that says which agent handles which event; or each agent's registry triggers decide. Chosen: triggers
+in the records ("event:reply_received", "heartbeat:hourly" ...), so a new agent is wired in by its entry. Duplicate
+events (same id) are counted and skipped. With the kill switch on, no event is processed. An approved action is
+carried out exactly as the owner saw it, after the policy runs again; a refusal is written to business memory as a
+lesson ("ask about their backlog before quoting") that later steps can read. Why: the brief's "runs from
+registries", "events arrive twice", "kill switch", and "when the owner edits or rejects something, later work
+reflects it". Cost: a crashed step runs its model again on restart (paid twice), though its actions are not
+repeated (D19, D20). Connects to: S1, S2, S3.
+
+**D28. Which actions count as asked for by a prospect is decided by code.** (21 Dec)
+Options: let the model say "the prospect asked for this"; or mark it in code. Chosen: in a step started by a
+prospect's reply, discounts, price quotes, pilot orders, pilot proposals and training bookings are marked as coming
+from prospect text, so they always wait for the owner. Why: a fooled model would not mark itself fooled (S2).
+Cost: a real, honest request in a reply also waits for the owner.
+
+**D29. One action of a kind per event and prospect.** (21 Dec)
+Chosen: the outbox key for an action is its kind + prospect + the event that started the step. Why: a re-run step
+after a crash produces the same keys even if the model words things differently. Cost: one step cannot send two
+separate messages to the same prospect; it has to combine them.

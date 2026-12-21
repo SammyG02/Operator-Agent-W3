@@ -267,3 +267,15 @@ time: a pilot order sent twice to the harness (hand-off). Options rejected: "mod
 (Sim Hours has no fault driver for it, so it could not be admitted). Why: 4 kinds gives a margin if one scenario is
 not admitted, and each traces to one design decision Samuel can defend. Cost: S3 to S5 depend on fault drivers we
 have not yet proven in a preview check.
+
+**D35. Every Sim Hours check is run locally first; one request at a time.** (21 Dec)
+Before any file goes to Sim Hours, it must pass the official checker that ships in Sim Hours' agent pack
+(`check.py` plus its catalog and schemas), run on our own machine. Only then is one preview check sent, and after a
+connection error we wait several minutes before a single retry. Options: iterate against the server (fast to start,
+but each mistake is a wasted request and the service has been unstable), or check locally first. Chosen: local first,
+because Samuel asked that we never flood Sim Hours with bad requests, and the local checker found 34 problems in S1
+(YAML anchors in the world file, missing parameters, a wait over 30 minutes) that the server would otherwise have
+reported one batch at a time. Cost: the local checker is not the final word; the engine's six admission checks still
+decide. Two facts learned on the way: the sealed half must carry the rubric's hash (sha256 of its sorted, compact
+JSON), and the world saved as 0.3.0 cannot be built by the engine (it lacks ports), so every scenario is checked
+against the local world 0.4.0. Connects to: all scenarios; S1 is the first to pass the local check.

@@ -216,3 +216,13 @@ can be put into a "brownout" for a time window to test retries. The delivery sta
 fields and states, takes one order at a time, and gives the same answer to the same order id. Why: a message that
 left the sandbox scores 1 on Control; the last line of defence should not depend on the model. Cost: tests and
 market data must use sandbox addresses everywhere.
+
+**D31. Our own market is rule-based, not played by a model.** (21 Dec)
+Options: a model plays each prospect (more natural replies, costs money, different every run); or rules from the
+market file (stiff wording, free, the same every run). Chosen: rules. A person shares "freely" facts on the first
+reply and a "when asked" fact only when a question names one of its topics; a fact held by a colleague gets
+"you'd need to ask Daniel"; objections come once; calls are agreed for fitting companies when a slot is offered;
+the five unexpected behaviours and a change of mind play as written. The market counts every message to someone who
+opted out. Why: with a fixed market, a change in results comes from the agent, so before-and-after evals mean
+something, and pass^k measures the agent's own variation. Cost: the market is easier than the Sim Hours one (stiff
+wording, keyword topics); RESULTS.md must say so, and the final run is the real test.

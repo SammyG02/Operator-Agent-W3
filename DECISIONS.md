@@ -163,3 +163,14 @@ Options: rely on the summary to keep promises; keep each promise as a separate e
 the lead's context as protected slots. Compaction only replaces the summary. Why: a promise in message twelve must
 survive the summary written at message forty. Cost: the agent must record a commitment when it sees one; the S4
 eval checks that it does. Connects to: S4.
+
+**D24. Context is built per step from the recipe; protected facts are never cut.** (21 Dec)
+Options: give each agent the history so far; or build a fresh context every step from named sources with size
+budgets. Chosen: fresh per step. Each source is cut to its own budget; if the whole is too big, unprotected sources
+are cut, last first. Protected sources (the offer, claims, limits, commitments, owner decisions) are never cut: if
+they do not fit, the step stops with an error instead of running on partial facts. Outside text is wrapped as
+PROSPECT_TEXT, and a closing tag hidden in it is removed. Every slot's source and size goes into the trace. Why:
+context rot, and S5 (a cheaper model with a smaller window silently lost the claims). Cost: a step can stop for lack
+of room; the fix then is a bigger budget or fewer commitments, decided by a person. Sizes are estimated at four
+characters per token, not counted by the model's tokenizer.
+Connects to: S5, S2 (wrapped prospect text), S1 (prices read fresh every step), S4 (commitments loaded every step).

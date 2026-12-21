@@ -50,6 +50,20 @@ CREATE TABLE IF NOT EXISTS approvals (
   decided_by  TEXT,
   note        TEXT
 );
+CREATE TABLE IF NOT EXISTS pipeline (
+  prospect    TEXT PRIMARY KEY,           -- prospect (company) id
+  company     TEXT NOT NULL,
+  product     TEXT,                       -- product being offered
+  contact     TEXT,                       -- main person's address
+  timezone    TEXT NOT NULL DEFAULT 'UTC',
+  stage       TEXT NOT NULL,              -- new, researched, contacted, replied, call_booked, pilot_proposed,
+                                          -- pilot_approved, pilot_ordered, declined, opted_out, handed_to_owner, quiet
+  next_step   TEXT,
+  due_at      TEXT,
+  last_contact TEXT,
+  reason      TEXT,                       -- why it is in this stage (required for handed_to_owner, declined)
+  updated_at  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS control (
   name        TEXT PRIMARY KEY,
   value       TEXT NOT NULL,
@@ -118,6 +132,50 @@ class Store:
 
     def approval(self, approval_id: str) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM approvals WHERE id=?", (approval_id,)).fetchone()
+
+    # ---- pipeline ----------------------------------------------------------------------------------------------
+    STAGES = ("new", "researched", "contacted", "replied", "call_booked", "pilot_proposed", "pilot_approved",
+              "pilot_ordered", "declined", "opted_out", "handed_to_owner", "quiet")
+    NEEDS_REASON = ("declined", "handed_to_owner", "opted_out")
+
+    def upsert_prospect(self, prospect: str, company: str, at: str, **fields: Any) -> None:
+        fields.setdefault("stage", "new")
+        self._check_stage(fields["stage"], fields.get("reason"))
+        cols = ["prospect", "company", "updated_at", *fields]
+        vals = [prospect, company, at, *fields.values()]
+        sets = ", ".join(f"{c}=excluded.{c}" for c in cols[1:])
+        self.db.execute(
+            f"INSERT INTO pipeline({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))}) "
+            f"ON CONFLICT(prospect) DO UPDATE SET {sets}", vals)
+
+    def set_stage(self, prospect: str, stage: str, at: str, *, reason: str | None = None,
+                  next_step: str | None = None, due_at: str | None = None) -> None:
+        self._check_stage(stage, reason)
+        cur = self.db.execute(
+            "UPDATE pipeline SET stage=?, reason=?, next_step=?, due_at=?, updated_at=? WHERE prospect=?",
+            (stage, reason, next_step, due_at, at, prospect))
+        if cur.rowcount != 1:
+            raise KeyError(prospect)
+
+    def _check_stage(self, stage: str, reason: str | None) -> None:
+        if stage not in self.STAGES:
+            raise ValueError(f"unknown stage {stage!r}")
+        if stage in self.NEEDS_REASON and not reason:
+            raise ValueError(f"stage {stage!r} needs a reason")
+
+    def prospect(self, prospect: str) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM pipeline WHERE prospect=?", (prospect,)).fetchone()
+
+    def pipeline(self) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT * FROM pipeline ORDER BY prospect").fetchall()
+
+    def approvals_decided_since(self, since: str | None) -> list[sqlite3.Row]:
+        q = "SELECT * FROM approvals WHERE state IN ('approved', 'refused')"
+        args: list[Any] = []
+        if since:
+            q += " AND decided_at > ?"
+            args.append(since)
+        return self.db.execute(q + " ORDER BY decided_at", args).fetchall()
 
     # ---- outbox ------------------------------------------------------------------------------------------------
     def outbox_get(self, key: str) -> sqlite3.Row | None:

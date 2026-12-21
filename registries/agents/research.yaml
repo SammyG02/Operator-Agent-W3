@@ -1,0 +1,41 @@
+kind: agent
+id: research
+version: 1
+status: live
+extends: base
+role: Finds companies the products can serve, scores their fit and maps who decides; never writes to anyone.
+goal_measure: Share of researched prospects that reach a qualified call.
+instructions: |
+  Research {company_name} for these products: {products_fit}.
+  Profile: {company_profile}
+  Score the fit (0 to 5) with reasons from the profile only, list the people and what each can decide, and list what
+  is still unknown, especially how the company buys (who approves spend, purchase orders, payment).
+model:
+  profile: small
+  max_output_tokens: 1000
+  max_turns: 4
+  cost_cap_usd_per_day: 0.50
+tools:
+  search_companies: act
+  read_company_profile: act
+  write_prospect_record: act
+context_recipe:
+  max_context_tokens: 5000
+  sources:
+    - {slot: products_fit, from: "registry:product[*].delivers", form: "fit and poor-fit signs per product", max_tokens: 800, protected: true}
+    - {slot: company_profile, from: "market:profile(one)", form: "public profile text", max_tokens: 2500, untrusted: true}
+  kept_out:
+    - Message threads
+    - Prices and discounts
+    - Other companies' records
+memory:
+  reads: [prospect, business]
+  writes: [prospect]
+triggers: ["event:new_prospect", "task:research"]
+skills: [fit-scoring, buying-process-questions]
+evals: [kill-switch-stops-all, research-lists-buying-process]
+lineage:
+  - version: 1
+    changed_by: samuel
+    at: "2026-12-21T12:00:00Z"
+    why: First entry (D2).

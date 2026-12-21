@@ -84,3 +84,17 @@ Options: entries in a database; entries as files in the repo; JSON or YAML. Chos
 Why: diffs a reviewer can read, comments allowed, and a new product or agent is a new file, not new code. Cost: needs
 two small libraries (PyYAML, jsonschema), and history comes from git instead of database versions. Each entry carries
 its own version and lineage fields.
+
+**D13. Inheritance adds guards up; it never drops them.** (21 Dec)
+Options: a child agent replaces any field it sets; or some fields add up. Chosen: dicts merge key by key, context
+sources merge by slot name, and kept-out items, evals, skills and triggers are unions. Other values are replaced.
+Why: a child agent that forgets to repeat a base's guard (such as "API keys are kept out" or the opt-out eval) would
+otherwise lose it silently. Cost: a child cannot remove a base's eval or kept-out item; it needs a new base instead.
+Connects to: Appendix A's "a rule that must hold for every agent belongs in the base or the executor".
+
+**D14. Fail closed: a refused registry entry stops the system from starting.** (21 Dec)
+Options: run with the entries that passed; refuse to start if any entry was refused. Chosen: refuse to start, and
+the four "never" rules (opt-out, kill switch, claims need evidence, prospect text is data) are also built into the
+executor, so they hold even if their rule file is broken. Why: a broken opt-out file must never mean "no opt-out
+rule". Cost: one typo in any entry stops all work until it is fixed; `python -m opagent.registry` shows which.
+Connects to: control (opt-out, S2).

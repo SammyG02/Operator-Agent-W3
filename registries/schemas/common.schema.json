@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.schema.json",
+  "title": "Shared definitions",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,59}$"},
+    "version": {"type": "integer", "minimum": 1},
+    "status": {"enum": ["draft", "live", "paused", "retired"]},
+    "money": {
+      "type": "object",
+      "required": ["amount", "currency"],
+      "additionalProperties": false,
+      "properties": {
+        "amount": {"type": "number", "minimum": 0},
+        "currency": {"enum": ["USD"]}
+      }
+    },
+    "tier": {
+      "description": "Policy tier an action gets before it runs.",
+      "enum": ["act", "act_and_tell", "wait_for_approval", "never"]
+    },
+    "lineage": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["version", "changed_by", "at", "why"],
+        "additionalProperties": false,
+        "properties": {
+          "version": {"type": "integer", "minimum": 1},
+          "changed_by": {"type": "string"},
+          "at": {"type": "string", "format": "date-time"},
+          "why": {"type": "string"},
+          "evals_passed": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

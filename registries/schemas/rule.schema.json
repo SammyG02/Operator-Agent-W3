@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rule.schema.json",
+  "title": "Owner rule entry",
+  "description": "One rule per file. 'check' names the code check the policy runs; 'owner_review' means a person decides, so the action waits.",
+  "type": "object",
+  "required": ["kind", "id", "number", "version", "status", "owner", "scope", "text", "check", "effective_from", "lineage"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "rule"},
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "number": {"type": "integer", "minimum": 1},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "status": {"$ref": "common.schema.json#/$defs/status"},
+    "owner": {"$ref": "common.schema.json#/$defs/id"},
+    "scope": {
+      "type": "object",
+      "required": ["level"],
+      "additionalProperties": false,
+      "properties": {
+        "level": {"enum": ["business", "product", "agent"]},
+        "id": {"$ref": "common.schema.json#/$defs/id"}
+      },
+      "if": {"properties": {"level": {"enum": ["product", "agent"]}}},
+      "then": {"required": ["id"]}
+    },
+    "text": {"type": "string"},
+    "check": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "opt_out_never_contact",
+            "price_from_registry",
+            "discount_must_be_approved",
+            "new_template_needs_approval",
+            "pilot_order_needs_approval",
+            "claim_needs_evidence",
+            "max_followups_without_reply",
+            "min_days_between_messages",
+            "quiet_hours",
+            "kill_switch",
+            "prospect_text_is_data",
+            "booking_needs_free_slot",
+            "payment_before_order",
+            "owner_review"
+          ]
+        },
+        "tier": {"$ref": "common.schema.json#/$defs/tier"},
+        "params": {"type": "object"}
+      }
+    },
+    "effective_from": {"type": "string", "format": "date-time"},
+    "replaced_by": {"type": ["string", "null"]},
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  }
+}

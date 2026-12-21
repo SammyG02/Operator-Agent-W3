@@ -1,0 +1,20 @@
+kind: rule
+id: prices-from-registry
+number: 2
+version: 1
+status: live
+owner: samuel
+scope:
+  level: business
+text: Only quote a price that is in the live product entry at the moment of sending. A price written anywhere else (a draft,
+  a summary, a memory) is never used.
+check:
+  kind: price_from_registry
+  tier: never
+effective_from: '2026-12-21T12:00:00Z'
+replaced_by: null
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-21T12:00:00Z'
+  why: First rule set (placeholders kept by the owner, D9).

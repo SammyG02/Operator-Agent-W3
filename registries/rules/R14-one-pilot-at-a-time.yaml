@@ -1,0 +1,22 @@
+kind: rule
+id: one-pilot-at-a-time
+number: 14
+version: 1
+status: live
+owner: samuel
+scope:
+  level: product
+  id: delivery-harness
+text: Only one harness pilot may be open at a time; a second signed team waits for the first to finish, and is told so.
+check:
+  kind: owner_review
+  tier: wait_for_approval
+  params:
+    capacity_field: capacity.max_open
+effective_from: '2026-12-21T12:00:00Z'
+replaced_by: null
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-21T12:00:00Z'
+  why: First rule set (placeholders kept by the owner, D9).

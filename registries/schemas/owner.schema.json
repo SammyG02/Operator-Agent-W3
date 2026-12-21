@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "owner.schema.json",
+  "title": "Owner entry",
+  "type": "object",
+  "required": ["kind", "id", "version", "status", "name", "contact", "goal", "approves", "voice", "lineage"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "owner"},
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "status": {"$ref": "common.schema.json#/$defs/status"},
+    "name": {"type": "string"},
+    "contact": {
+      "type": "object",
+      "required": ["sandbox_address", "timezone"],
+      "additionalProperties": false,
+      "properties": {
+        "sandbox_address": {"type": "string", "pattern": "^[^@\\s]+@([a-z0-9-]+\\.)*sandbox\\.test$"},
+        "timezone": {"type": "string"}
+      }
+    },
+    "goal": {
+      "type": "object",
+      "required": ["statement", "measures", "horizon_days"],
+      "additionalProperties": false,
+      "properties": {
+        "statement": {"type": "string"},
+        "horizon_days": {"type": "integer", "minimum": 1},
+        "measures": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "description", "target"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "common.schema.json#/$defs/id"},
+              "description": {"type": "string"},
+              "target": {"type": "integer", "minimum": 1}
+            }
+          }
+        }
+      }
+    },
+    "approves": {
+      "description": "Actions that always wait for this owner, with an optional money limit above which they also wait.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["action"],
+        "additionalProperties": false,
+        "properties": {
+          "action": {"type": "string"},
+          "above": {"$ref": "common.schema.json#/$defs/money"}
+        }
+      }
+    },
+    "stand_in": {"type": ["string", "null"], "description": "Who decides when the owner is away; null means approvals wait."},
+    "people": {
+      "description": "The owner's own people and the topics to ask them about.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "role", "sandbox_address", "ask_about"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "role": {"type": "string"},
+          "sandbox_address": {"type": "string", "pattern": "^[^@\\s]+@([a-z0-9-]+\\.)*sandbox\\.test$"},
+          "ask_about": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "voice": {"type": "string", "description": "How messages in the owner's name should sound."},
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  }
+}

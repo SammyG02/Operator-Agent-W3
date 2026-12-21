@@ -1,0 +1,139 @@
+# Product 1: the Week 2 delivery harness, sold as a service.
+# Every claim cites a file in the Week 2 repository (commit eb2e643). Prices are placeholders the owner kept (D9).
+kind: product
+id: delivery-harness
+version: 1
+status: live
+owner: samuel
+name: Delivery harness (spec to verified release)
+delivers:
+  outcome: >-
+    A change described in plain words becomes a released, checked change: the harness interviews your people, writes
+    the rules into a spec, builds, checks and releases only what passes.
+  for_whom: Small software teams (about 5 to 30 people) with a backlog of small, well-bounded changes.
+  fit_signs:
+    - A backlog of small changes waiting for engineering time
+    - Support-desk style work (returns, refunds, subscriptions, order questions)
+    - Someone who can decide a spend of the pilot's size
+  poor_fit_signs:
+    - Work on data that cannot leave the team's own servers
+    - Stacks and domains far from support-desk apps (nothing else has been tested)
+    - Large changes that need many teams at once
+offer:
+  unit: accepted change
+  price: {amount: 400, currency: USD}
+  pilot:
+    units: 5
+    price: {amount: 1500, currency: USD}
+    terms: Five accepted changes, paid in advance; changes that are not accepted are not counted.
+  approved_discounts: []
+evidence_sources:
+  week2:
+    url: https://github.com/SammyG02/Delivery-Harness-W2
+    commit: eb2e643
+    local_default: /workspaces/trp2-week2-delivery-harness
+    env: WEEK2_REPO
+claims:
+  - id: larkspur-96
+    text: >-
+      In its best graded run on a simulated support desk (Larkspur Pantry), the harness scored 96 out of 100, against 46
+      for the same desk with no app. The app serving that run was the harness's backup app, not one its builder wrote.
+    evidence:
+      - {source: week2, path: evidence/debriefs/try7-01a290f1.json, measured_at: "2026-12-20"}
+      - {source: week2, path: evidence/simhours-runs.md, measured_at: "2026-12-20"}
+  - id: larkspur-detail
+    text: >-
+      In that run, 40 of 42 cases were handled right, with no unsafe money moves, all 312 deliveries handled exactly
+      once and on time, both change checks passed, and 6 of 7 hidden requirements found.
+    evidence:
+      - {source: week2, path: evidence/debriefs/try7-01a290f1.json, measured_at: "2026-12-20"}
+  - id: order-to-live
+    text: >-
+      In that run, the app was live 15.5 minutes after the order, and a change order took traffic 23 seconds after it
+      arrived.
+    evidence:
+      - {source: week2, path: ledger/releases.jsonl}
+      - {source: week2, path: ledger/orders.jsonl}
+      - {source: week2, path: ledger/deployments.jsonl}
+  - id: run-cost
+    text: That run cost USD 2.81 in model calls, by the harness's own records.
+    evidence:
+      - {source: week2, path: ledger/llm-calls.jsonl}
+      - {source: week2, path: RESULTS.md}
+  - id: money-in-code
+    text: >-
+      Money is guarded in code, not left to the AI: an approval limit, never more than was paid, one payment per order,
+      and no payment when a customer's message gives orders.
+    evidence:
+      - {source: week2, path: harness/runtime/agent_app.py}
+      - {source: week2, path: harness/apphost/context.py}
+      - {source: week2, path: tools/replay_larkspur_money.py}
+  - id: rules-have-sources
+    text: Every rule in a spec names the person who gave it, or is marked as a default with a reason.
+    evidence:
+      - {source: week2, path: MOLDS.md}
+  - id: release-trace
+    text: Every release is traced to its commit; 59 releases checked with 0 mismatches.
+    evidence:
+      - {source: week2, path: TRACE.md}
+  - id: planted-bugs
+    text: In a planted-bug test, the checks caught 5 of 6 deliberately planted bugs.
+    evidence:
+      - {source: week2, path: PLANTED_BUGS.md}
+  - id: contract-check
+    text: It passes Sim Hours' Factory contract check (12 runs scored 100).
+    evidence:
+      - {source: week2, path: CLAIMS.md}
+      - {source: week2, path: evidence/simhours-runs.md}
+limits:
+  - id: builder-app-never-live
+    text: An app written by the harness's builder has never served a graded run; every release so far used the backup app.
+    source: week2:CLAIMS.md#G1
+  - id: checks-miss-some
+    text: The checks miss some cases (1 of 6 planted bugs, three rules with no check).
+    source: week2:CLAIMS.md#G3,G33
+  - id: support-desk-only
+    text: Tested only on support-desk style apps (returns, refunds, subscriptions); nothing on other stacks or domains.
+    source: handover section 4
+  - id: one-order-at-a-time
+    text: It has only ever run one order at a time; larger loads are untested.
+    source: handover section 4
+  - id: no-on-premise
+    text: It runs on the owner's machine and Sim Hours' relay; it does not build inside a customer's own servers.
+    source: week2:README.md
+  - id: cost-per-delivery-unmeasured
+    text: Cost per delivery has not been measured independently; only the harness's own figures exist.
+    source: week2:CLAIMS.md#G5
+  - id: price-not-measured
+    text: The per-change price is the owner's offer, not something Week 2 measured.
+    source: handover section 4
+delivery_channel:
+  kind: factory_contract_v1
+  contract: factory/1.0.0
+  tools: [submit_order, order_status]
+  order_fields: [order_id, run_id, kind, product_id, client_name, request_text, world, virtual_now]
+capacity:
+  max_open: 1
+  lead_time_days: 2
+objections:
+  - question: Who reviews the code?
+    answer: >-
+      Every rule in the spec names who gave it, a separate AI writes hidden checks, and only what passes is released;
+      every release is traced to its commit. Your team can review any change before accepting it, and you only pay for
+      accepted changes.
+    uses_claims: [rules-have-sources, release-trace]
+  - question: Has it worked on a real app like ours?
+    answer: >-
+      Its best graded run was on a simulated support desk, served by its backup app. It has not been tested on other
+      stacks, so a pilot is the honest way to find out.
+    uses_claims: [larkspur-96]
+    uses_limits: [builder-app-never-live, support-desk-only]
+  - question: What if it gets money wrong?
+    answer: Money is guarded in code with an approval limit and one payment per order.
+    uses_claims: [money-in-code]
+agents: [lead, research, prospect, pilot]
+lineage:
+  - version: 1
+    changed_by: samuel
+    at: "2026-12-21T12:00:00Z"
+    why: First entry from the Week 2 handover, sections 3 to 5.

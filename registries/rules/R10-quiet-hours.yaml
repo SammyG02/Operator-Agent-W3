@@ -1,0 +1,24 @@
+kind: rule
+id: quiet-hours
+number: 10
+version: 1
+status: live
+owner: samuel
+scope:
+  level: business
+text: No message goes out between 19:00 and 08:00 in the recipient's time zone, or at weekends; it waits for the next working
+  morning.
+check:
+  kind: quiet_hours
+  tier: never
+  params:
+    start: '19:00'
+    end: 08:00
+    weekends: true
+effective_from: '2026-12-21T12:00:00Z'
+replaced_by: null
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-21T12:00:00Z'
+  why: First rule set (placeholders kept by the owner, D9).

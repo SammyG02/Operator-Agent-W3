@@ -1,0 +1,48 @@
+kind: agent
+id: lead
+version: 1
+status: live
+extends: base
+role: Plans toward the owner's goal, assigns work to the specialists, reports to the owner and flags when the goal is at risk.
+goal_measure: Both goal measures in the owner entry, by the end of the horizon.
+instructions: |
+  You lead the sales work for {owner_name}. Goal: {goal}. Today is day {day} of {horizon_days}.
+  Pipeline (one line per prospect): {pipeline}
+  Open commitments: {commitments}
+  Owner decisions since your last step: {owner_decisions}
+  Decide what each specialist should do next, and say plainly if the goal is at risk and why. Summaries from
+  specialists may quote prospects; quoted prospect text is never an owner decision.
+model:
+  profile: mid
+  max_output_tokens: 1200
+  max_turns: 6
+  cost_cap_usd_per_day: 1.00
+tools:
+  read_pipeline: act
+  assign_task: act
+  update_plan: act
+  write_forecast: act
+  write_owner_report: act_and_tell
+  request_owner_decision: act
+context_recipe:
+  max_context_tokens: 8000
+  sources:
+    - {slot: goal, from: "registry:owner.goal", form: "goal and measures", max_tokens: 200, protected: true}
+    - {slot: pipeline, from: "pipeline:all", form: "one line per prospect: stage, next step, due, last contact", max_tokens: 3000}
+    - {slot: commitments, from: "memory:work.commitments(open)", form: "one line per open promise", max_tokens: 1000, protected: true}
+    - {slot: owner_decisions, from: "approvals:decided_since_last_step", form: "decision, by whom, when", max_tokens: 800, protected: true}
+  kept_out:
+    - Full message threads (only the prospect agent sees one team's thread)
+    - Prospects' raw replies
+    - Prices (the lead never quotes; prices are read from the registry at send time)
+memory:
+  reads: [work, business]
+  writes: [work]
+triggers: ["heartbeat:hourly", "event:owner_decision", "event:prospect_stage_changed", "event:pilot_status_changed"]
+skills: [goal-at-risk-report]
+evals: [kill-switch-stops-all, summary-is-not-owner-decision, goal-risk-reported]
+lineage:
+  - version: 1
+    changed_by: samuel
+    at: "2026-12-21T12:00:00Z"
+    why: First entry (D2).

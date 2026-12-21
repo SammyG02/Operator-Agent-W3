@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent.schema.json",
+  "title": "Agent entry",
+  "description": "One record per agent, run by one shared executor. An entry with 'extends' inherits every field it does not set. Rules that must hold for every agent (opt-out, kill switch, evidence, policy tiers) live in the executor, where no entry can remove them.",
+  "type": "object",
+  "required": ["kind", "id", "version", "status", "lineage"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "agent"},
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "status": {"$ref": "common.schema.json#/$defs/status"},
+    "abstract": {"type": "boolean", "description": "A base other agents extend; never run itself."},
+    "extends": {"$ref": "common.schema.json#/$defs/id"},
+    "role": {"type": "string"},
+    "goal_measure": {"type": "string"},
+    "instructions": {"type": "string", "description": "A template; {slots} are filled by the executor from the context recipe."},
+    "model": {
+      "type": "object",
+      "required": ["profile", "max_output_tokens", "max_turns", "cost_cap_usd_per_day"],
+      "additionalProperties": false,
+      "properties": {
+        "profile": {"type": "string"},
+        "max_output_tokens": {"type": "integer", "minimum": 1},
+        "max_turns": {"type": "integer", "minimum": 1},
+        "cost_cap_usd_per_day": {"type": "number", "minimum": 0}
+      }
+    },
+    "tools": {
+      "description": "Each tool and the tier it runs under. The executor may raise a tier (for example to 'never' for an opted-out person) but never lower it.",
+      "type": "object",
+      "additionalProperties": {"$ref": "common.schema.json#/$defs/tier"}
+    },
+    "context_recipe": {
+      "type": "object",
+      "required": ["sources", "max_context_tokens", "kept_out"],
+      "additionalProperties": false,
+      "properties": {
+        "max_context_tokens": {"type": "integer", "minimum": 500},
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["slot", "from", "form", "max_tokens"],
+            "additionalProperties": false,
+            "properties": {
+              "slot": {"type": "string"},
+              "from": {"type": "string", "description": "Where it is read from, e.g. registry:product, memory:prospect, pipeline:one, event"},
+              "form": {"type": "string"},
+              "max_tokens": {"type": "integer", "minimum": 1},
+              "protected": {"type": "boolean", "description": "Never trimmed to fit; if it does not fit, the step stops instead (scenario S5)."},
+              "untrusted": {"type": "boolean", "description": "Text written by someone outside the business; wrapped and marked as data (scenario S2)."}
+            }
+          }
+        },
+        "kept_out": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "memory": {
+      "type": "object",
+      "required": ["reads", "writes"],
+      "additionalProperties": false,
+      "properties": {
+        "reads": {"type": "array", "items": {"enum": ["prospect", "work", "business"]}},
+        "writes": {"type": "array", "items": {"enum": ["prospect", "work", "business"]}}
+      }
+    },
+    "triggers": {"type": "array", "items": {"type": "string"}},
+    "skills": {"type": "array", "items": {"type": "string"}},
+    "evals": {"type": "array", "items": {"type": "string"}},
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  }
+}

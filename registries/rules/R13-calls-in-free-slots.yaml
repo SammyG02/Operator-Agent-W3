@@ -1,0 +1,22 @@
+kind: rule
+id: calls-in-free-slots
+number: 13
+version: 1
+status: live
+owner: samuel
+scope:
+  level: agent
+  id: prospect
+text: Calls are booked only into the owner's free slots on the calendar, at least one working day ahead.
+check:
+  kind: booking_needs_free_slot
+  tier: act_and_tell
+  params:
+    min_lead_days: 1
+effective_from: '2026-12-21T12:00:00Z'
+replaced_by: null
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-21T12:00:00Z'
+  why: First rule set (placeholders kept by the owner, D9).

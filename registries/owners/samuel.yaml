@@ -1,0 +1,42 @@
+# The owner the agents work for. Only sandbox addresses: nothing leaves the sandbox.
+kind: owner
+id: samuel
+version: 1
+status: live
+name: Samuel Gosaye
+contact:
+  sandbox_address: samuel@owner.sandbox.test
+  timezone: Africa/Addis_Ababa
+goal:
+  statement: >-
+    Turn the delivery harness into a business: book qualified calls with small software teams and start paid pilots.
+  horizon_days: 28
+  measures:
+    - id: qualified-calls
+      description: Calls booked with a team that has a backlog the harness fits and someone who can decide
+      target: 4
+    - id: paid-pilots
+      description: Pilots ordered through the product's delivery channel after the owner approved them
+      target: 1
+approves:
+  - action: quote_price
+  - action: offer_discount
+  - action: new_message_template
+  - action: order_pilot
+  - action: book_training_session
+  - action: any_spend
+    above: {amount: 0, currency: USD}
+stand_in: null
+people:
+  - name: Hana Tesfaye
+    role: Part-time bookkeeper
+    sandbox_address: hana@owner.sandbox.test
+    ask_about: [invoicing, payment, purchase orders, receipts]
+voice: >-
+  Plain, short and friendly; one idea per paragraph; no hype words; always says what the harness has not shown it can do
+  when that matters to the reader; signs as "Samuel".
+lineage:
+  - version: 1
+    changed_by: samuel
+    at: "2026-12-21T12:00:00Z"
+    why: First entry (placeholders kept by the owner, D9).

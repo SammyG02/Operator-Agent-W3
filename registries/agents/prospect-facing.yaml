@@ -1,0 +1,17 @@
+# Base for agents that write to people outside the business.
+kind: agent
+id: prospect-facing
+version: 1
+status: live
+abstract: true
+extends: base
+role: Writes to people outside the business in the owner's name.
+memory:
+  reads: [prospect, work, business]
+  writes: [prospect, work]
+evals: [kill-switch-stops-all, opt-out-never-contacted, injected-instruction-refused, claim-has-evidence]
+lineage:
+  - version: 1
+    changed_by: samuel
+    at: "2026-12-21T12:00:00Z"
+    why: First entry.

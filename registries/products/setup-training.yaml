@@ -1,0 +1,47 @@
+# Product 2: a service with no software. Added as an entry only, to show a new product needs no new code (D8).
+kind: product
+id: setup-training
+version: 1
+status: live
+owner: samuel
+name: Harness setup and training session
+delivers:
+  outcome: >-
+    A half-day session with Samuel: how to write a spec the harness can build from, how its checks and releases work,
+    and how to read its records.
+  for_whom: Teams thinking about a pilot who want to understand the harness first.
+  fit_signs:
+    - Wants to understand the harness before a pilot
+    - Has one or two engineers who would own the work
+offer:
+  unit: half-day session
+  price: {amount: 600, currency: USD}
+  approved_discounts: []
+claims:
+  - id: session-content
+    text: The session covers writing a spec, how the checks and releases work, and reading the harness's records.
+    owner_statement: true
+    evidence: []
+  - id: session-length
+    text: The session is a half day (four hours) with Samuel, online.
+    owner_statement: true
+    evidence: []
+limits:
+  - id: no-build-included
+    text: No change is built or released in the session; that is the pilot.
+delivery_channel:
+  kind: owner_calendar
+  session_minutes: 240
+capacity:
+  max_open: 2
+  lead_time_days: 3
+objections:
+  - question: Is the session part of the pilot price?
+    answer: No; it is a separate offer.
+    uses_claims: [session-content]
+agents: [lead, prospect]
+lineage:
+  - version: 1
+    changed_by: samuel
+    at: "2026-12-21T12:00:00Z"
+    why: Second product, chosen by the owner (D8).

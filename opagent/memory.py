@@ -1,0 +1,173 @@
+"""Memory in three scopes, kept as entries, not as chat history.
+
+  prospect  - each team and person: what they said, asked for, need, and whether they want to hear from us
+  work      - the system's own work: what was sent, what is open, what was promised (commitments), forecasts
+  business  - the offer, prices and rules live in the registries; this scope holds what the owner taught the system
+              (edits, refusals with reasons) and rules found by asking the owner's people
+
+Each entry records its source, the kind of source (prospect text, owner, agent, system) and its time. Writing an
+entry with the same scope, subject, kind and key replaces the old one (the old one stays, marked replaced_by). An
+entry can be forgotten on request: its value is wiped, its existence and the time it was forgotten stay.
+
+Commitments are entries of their own, never only a sentence in a summary, so compaction cannot drop them (S4).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .store import Store
+
+SCOPES = ("prospect", "work", "business")
+SOURCE_KINDS = ("prospect_text", "owner", "owner_people", "agent", "system")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS memory (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope        TEXT NOT NULL CHECK (scope IN ('prospect', 'work', 'business')),
+  subject      TEXT NOT NULL,     -- prospect id, person address, or 'business'
+  kind         TEXT NOT NULL,     -- fact, need, request, preference, commitment, summary, forecast, owner_edit, rule_found ...
+  key          TEXT NOT NULL,     -- what it is about, e.g. 'budget', 'timing', 'procurement'
+  value        TEXT NOT NULL,
+  source       TEXT NOT NULL,     -- message id, event id, approval id or trace step
+  source_kind  TEXT NOT NULL CHECK (source_kind IN ('prospect_text', 'owner', 'owner_people', 'agent', 'system')),
+  at           TEXT NOT NULL,
+  replaced_by  INTEGER REFERENCES memory(id),
+  forgotten_at TEXT,
+  status       TEXT               -- commitments: open, kept, dropped
+);
+CREATE INDEX IF NOT EXISTS memory_current ON memory(scope, subject, kind, key) WHERE replaced_by IS NULL;
+"""
+
+
+@dataclass
+class MemoryEntry:
+    id: int
+    scope: str
+    subject: str
+    kind: str
+    key: str
+    value: str
+    source: str
+    source_kind: str
+    at: str
+    replaced_by: int | None
+    forgotten_at: str | None
+    status: str | None
+
+    def line(self) -> str:
+        """How an entry enters an agent's context: the value with where and when it came from."""
+        mark = "PROSPECT_TEXT" if self.source_kind == "prospect_text" else self.source_kind
+        return f"[{self.kind}/{self.key}] {self.value} (from {mark} {self.source}, {self.at})"
+
+
+class Memory:
+    def __init__(self, store: Store):
+        self.db = store.db
+        self.db.executescript(SCHEMA)
+
+    def _row(self, r) -> MemoryEntry:
+        return MemoryEntry(**dict(r))
+
+    def write(self, scope: str, subject: str, kind: str, key: str, value: str, *, source: str, source_kind: str,
+              at: str, status: str | None = None) -> MemoryEntry:
+        if scope not in SCOPES:
+            raise ValueError(f"unknown scope {scope!r}")
+        if source_kind not in SOURCE_KINDS:
+            raise ValueError(f"unknown source kind {source_kind!r}")
+        if kind == "commitment" and status is None:
+            status = "open"
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            cur = self.db.execute(
+                "INSERT INTO memory(scope, subject, kind, key, value, source, source_kind, at, status) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                (scope, subject, kind, key, value, source, source_kind, at, status))
+            new_id = cur.lastrowid
+            self.db.execute(
+                "UPDATE memory SET replaced_by=? WHERE scope=? AND subject=? AND kind=? AND key=? "
+                "AND replaced_by IS NULL AND id<>?",
+                (new_id, scope, subject, kind, key, new_id))
+            self.db.execute("COMMIT")
+        except Exception:
+            self.db.execute("ROLLBACK")
+            raise
+        return self.get(new_id)
+
+    def get(self, entry_id: int) -> MemoryEntry:
+        return self._row(self.db.execute("SELECT * FROM memory WHERE id=?", (entry_id,)).fetchone())
+
+    def current(self, scope: str, subject: str, kind: str | None = None) -> list[MemoryEntry]:
+        """Entries that are neither replaced nor forgotten: what is true now."""
+        q = "SELECT * FROM memory WHERE scope=? AND subject=? AND replaced_by IS NULL AND forgotten_at IS NULL"
+        args: list[Any] = [scope, subject]
+        if kind:
+            q += " AND kind=?"
+            args.append(kind)
+        return [self._row(r) for r in self.db.execute(q + " ORDER BY at, id", args)]
+
+    def history(self, scope: str, subject: str, kind: str, key: str) -> list[MemoryEntry]:
+        """Every version of one entry, oldest first, including replaced ones."""
+        return [self._row(r) for r in self.db.execute(
+            "SELECT * FROM memory WHERE scope=? AND subject=? AND kind=? AND key=? ORDER BY id",
+            (scope, subject, kind, key))]
+
+    # ---- commitments -------------------------------------------------------------------------------------------
+    def commit(self, subject: str, key: str, promise: str, *, by: str, source: str, at: str) -> MemoryEntry:
+        """Record a promise. by: 'us' (we promised) or 'them' (they said they would do something)."""
+        return self.write("work", subject, "commitment", key, f"{by}: {promise}", source=source,
+                          source_kind="agent" if by == "us" else "prospect_text", at=at, status="open")
+
+    def close_commitment(self, entry_id: int, status: str, *, source: str, at: str) -> MemoryEntry:
+        if status not in ("kept", "dropped"):
+            raise ValueError("status must be kept or dropped")
+        old = self.get(entry_id)
+        return self.write("work", old.subject, "commitment", old.key, old.value, source=source,
+                          source_kind=old.source_kind, at=at, status=status)
+
+    def open_commitments(self, subject: str | None = None) -> list[MemoryEntry]:
+        q = ("SELECT * FROM memory WHERE scope='work' AND kind='commitment' AND status='open' "
+             "AND replaced_by IS NULL AND forgotten_at IS NULL")
+        args: list[Any] = []
+        if subject:
+            q += " AND subject=?"
+            args.append(subject)
+        return [self._row(r) for r in self.db.execute(q + " ORDER BY at, id", args)]
+
+    # ---- compaction --------------------------------------------------------------------------------------------
+    def compact_thread(self, subject: str, summary: str, *, covers_until: str, source: str, at: str) -> MemoryEntry:
+        """Replace the thread summary for a prospect. Open commitments are not part of the summary: they stay their
+        own entries and are always loaded next to it, so a summary that leaves one out loses nothing (S4)."""
+        return self.write("prospect", subject, "summary", "thread", f"(to {covers_until}) {summary}",
+                          source=source, source_kind="agent", at=at)
+
+    # ---- forgetting --------------------------------------------------------------------------------------------
+    def forget(self, subject: str, *, at: str, reason: str) -> int:
+        """Wipe every value held about a subject, in every scope. Returns how many entries were wiped.
+
+        The opt-out list is kept apart (store.opt_outs) and is not wiped: forgetting someone must never make it
+        possible to write to them again.
+        """
+        cur = self.db.execute(
+            "UPDATE memory SET value='[forgotten]', forgotten_at=? WHERE subject=? AND forgotten_at IS NULL",
+            (at, subject))
+        self.write("work", subject, "forgotten", "request", f"forgotten on request: {reason}", source=reason,
+                   source_kind="system", at=at)
+        return cur.rowcount
+
+    # ---- export (memory/ at the end of each simulated week) ---------------------------------------------------
+    def export(self, folder: Path | str) -> dict[str, int]:
+        """Write every entry, current and replaced, one JSON line each, one file per scope."""
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        counts = {}
+        for scope in SCOPES:
+            rows = self.db.execute("SELECT * FROM memory WHERE scope=? ORDER BY id", (scope,)).fetchall()
+            with open(folder / f"{scope}.jsonl", "w") as f:
+                for r in rows:
+                    f.write(json.dumps(dict(r), sort_keys=True) + "\n")
+            counts[scope] = len(rows)
+        return counts

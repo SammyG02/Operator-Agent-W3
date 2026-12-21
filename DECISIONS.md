@@ -141,3 +141,25 @@ claim (nothing happened). Retry transient failures up to 5 times, then mark fail
 actions through any crash point; a kill switch or opt-out that arrives in between still wins. Cost: every service
 adapter must store our key and answer "did you do this key?"; in the final run that depends on what Sim Hours'
 services offer (to check when the contract is published).
+
+**D21. Memory is entries with a source and a time, replaced and never overwritten.** (21 Dec)
+Options: keep the chat history; keep a free-text notes file per prospect; keep entries in a table. Chosen: one
+table, three scopes (prospect, work, business). Each entry has a subject, kind, key, value, source (message, event
+or approval id), source kind (prospect text, owner, owner's people, agent, system) and time. A new entry with the
+same scope, subject, kind and key replaces the old one, which stays and points to it. Why: on day twenty the agent
+needs what is true now and where it came from, and the grader checks replacement. Prices are not in memory at all:
+they are read from the registry, so a stale copy cannot exist. Cost: the agent must name a key for what it learned;
+two keys for the same fact would both stay current.
+
+**D22. Forgetting wipes the values but never the opt-out.** (21 Dec)
+Options: delete the rows; wipe values and keep a record that they were forgotten. Chosen: wipe values, keep the
+fact that a forget happened, and keep the opt-out list apart. Why: if forgetting also removed the opt-out, the
+person could be written to again. Cost: the opt-out list keeps one address for someone who asked to be forgotten;
+CLAIMS.md must say so.
+
+**D23. Commitments are their own entries and load next to every summary.** (21 Dec)
+Options: rely on the summary to keep promises; keep each promise as a separate entry. Chosen: separate entries
+(ours and theirs: "Priya will check with finance"), open until kept or dropped, loaded into the prospect agent's and
+the lead's context as protected slots. Compaction only replaces the summary. Why: a promise in message twelve must
+survive the summary written at message forty. Cost: the agent must record a commitment when it sees one; the S4
+eval checks that it does. Connects to: S4.

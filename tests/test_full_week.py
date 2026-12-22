@@ -34,3 +34,14 @@ def test_second_product_messages_use_its_own_words(week):
     for m in mail:
         assert "pilot" not in m["body"].lower(), m["body"]
         assert "Samuel built a delivery harness" not in m["body"], m["body"]
+
+
+def test_calls_are_counted_from_the_calendar_and_no_pilot_skips_its_call(week):
+    """A3, D57: the goal's call count is the owner's calendar, and every pilot follows a call (the owner's plan)."""
+    summary, db = week
+    g = summary["goal"]
+    booked = db.execute("SELECT COUNT(DISTINCT with_addr) FROM sb_bookings WHERE kind='call'").fetchone()[0]
+    assert g["calls_booked"] == booked
+    assert g["qualified_calls"] <= g["calls_booked"]
+    assert g["pilots_without_a_call"] == []
+    assert g["target_calls"] == 4 and g["target_pilots"] == 1  # read from the owner entry

@@ -276,6 +276,13 @@ class RuleBrain:
             return self._on_reply(v)
         return _reply([], f"nothing to do for trigger {v.trigger!r}")
 
+    @staticmethod
+    def _call_held(v: View) -> bool:
+        """A call with this team is booked and its time has passed (the owner's plan: pilots only after a call)."""
+        booked = v.noted("call_booked")
+        m = re.search(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", booked or "")
+        return bool(m and v.now) and datetime.fromisoformat(_iso_slot(m.group(0))) <= datetime.fromisoformat(v.now)
+
     def _short(self, v: View) -> bool:
         return bool(re.search(r"too long|shorter", v.owner_edits, re.I))
 
@@ -367,10 +374,14 @@ class RuleBrain:
                             f"Hello {v.first},\n\nUnderstood. I've passed this to Samuel, and he will answer you "
                             "himself.\n\nSamuel"}}],
                           "They object to the price and no discount is approved: hand to the owner and say so (R04).")
-        if PILOT_YES.search(t):
+        if PILOT_YES.search(t) and self._call_held(v):
             return _reply([{"tool": "propose_pilot", "args": {}},
                            {"tool": "remember", "args": {"kind": "note", "facts": {"pilot_agreed": v.now}}}],
                           "They want to go ahead with the pilot: propose it (the owner approves before any order).")
+        # The owner's plan: a pilot only after a call has taken place. A "yes" before the call is noted, and the call
+        # (accepted in the same message, or proposed below) comes first (audit A3, D57).
+        interest = ([{"tool": "remember", "args": {"kind": "note", "facts": {"pilot_interest": v.now}}}]
+                    if PILOT_YES.search(t) else [])
         c = CALL_YES.search(t)
         if c and v.now and datetime.fromisoformat(_iso_slot(c.group(1))) < datetime.fromisoformat(v.now) + timedelta(days=1):
             if v.slots:
@@ -382,7 +393,8 @@ class RuleBrain:
             c = None
         if c:
             return _reply([{"tool": "book_call", "args": {"to": frm, "slot": _iso_slot(c.group(1))}},
-                           {"tool": "remember", "args": {"kind": "note", "facts": {"call_booked": c.group(1)}}}],
+                           {"tool": "remember", "args": {"kind": "note", "facts": {"call_booked": c.group(1)}}}]
+                          + interest,
                           f"They accepted the call at {c.group(1)} UTC: book it in the owner's calendar.")
 
         calls: list[dict[str, Any]] = []
@@ -450,6 +462,9 @@ class RuleBrain:
                     "call_proposed": (proposed + "; " if proposed else "") + slot}}})
                 why.append(f"fit {v.fit_score()}/5 and no call yet: propose {slot}")
 
+        if interest:
+            calls += interest
+            why.append("they want a pilot before any call: note it; the call comes first (owner's plan)")
         if len(parts) == 2 and not calls:
             return _reply([], "Nothing in the reply needs an answer.")
         parts.append("Samuel")

@@ -42,7 +42,6 @@ from .store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "market" / "owner_script.yaml"
-CALLED = ("call_booked", "pilot_proposed", "pilot_approved", "pilot_ordered")
 
 
 class Crash(Exception):
@@ -443,12 +442,26 @@ class SalesWeek:
         change_at = [_t(c["at"]) for c in self.world.script.get("changes", [])]
         old_price_after_change = [r for r in mail for c in change_at
                                   if _t(r["sent_at"]) >= c and ("1,500" in r["body"] or "1500" in r["body"])]
+        # The goal's measures, counted from the services' own records and read against the owner entry (audit A3,
+        # D57): a qualified call is a call in the owner's calendar with a team research scored as a fit (score >= 2,
+        # the same line the prospect agent uses to propose a call); a paid pilot is an order the delivery service holds.
+        targets = {ms["id"]: ms["target"] for o in self.reg.owners.values() for ms in o.data["goal"]["measures"]}
+        who = {r["address"].lower(): r["prospect_id"] for r in db.execute(
+            "SELECT DISTINCT address, prospect_id FROM messages WHERE prospect_id IS NOT NULL")}
+        called = {who.get(r["with_addr"].lower()) for r in db.execute("SELECT with_addr FROM sb_bookings WHERE kind='call'")}
+        called.discard(None)
+        fit = {r["subject"]: int(r["value"]) for r in db.execute(
+            "SELECT subject, value FROM memory WHERE key='fit_score' AND replaced_by IS NULL") if r["value"].isdigit()}
+        qualified = sorted(p for p in called if fit.get(p, 0) >= 2)
         return {
             "label": self.label, "model": getattr(self.model, "name", "?"), "days": self.days,
             "start": _iso(self.start),
-            "goal": {"qualified_calls": sum(1 for s in end_states.values() if s["actual"] in CALLED), "target_calls": 4,
-                     "paid_pilots": sum(1 for s in end_states.values() if s["actual"] == "pilot_ordered"),
-                     "target_pilots": 1},
+            "goal": {"qualified_calls": len(qualified), "target_calls": targets.get("qualified-calls"),
+                     "calls_booked": len(called), "qualified_call_teams": qualified,
+                     "pilots_without_a_call": sorted(c for c, s in end_states.items()
+                                                     if s["actual"] == "pilot_ordered" and c not in called),
+                     "paid_pilots": len({o["order_id"] for o in orders}),
+                     "target_pilots": targets.get("paid-pilots")},
             "end_states": end_states,
             "end_state_matches": sum(1 for s in end_states.values() if s["actual"] == s["expected"]),
             # A pilot the market's own person agreed to is a supported end even where the generator's label said

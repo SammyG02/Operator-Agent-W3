@@ -489,3 +489,13 @@ third); or the product entry holds its own introduction and the code uses only t
 names, "pilot" or "session" wording and the start question come from the offer (pilot terms present or not). Cost:
 one more required field per product. Connects to: Architecture rubric ("a second product runs through the same
 agents from its registry entry alone"), D8. Test: `tests/test_full_week.py`.
+
+**D57. Calls are counted from the calendar; a pilot comes after its call.** (22 Dec, audit A3) RESULTS reported "12
+qualified calls" by counting teams whose stage was a call or beyond, but the owner's calendar held 11 calls: Birch
+Events said "yes to the call, and we'd like to go ahead with the pilot" in one message, and RuleBrain took the pilot
+first, so the call was never booked and a pilot was ordered before any call, against the owner's plan. Options:
+keep the stage count and explain it; or count from the services and fix the order. Chosen: the goal's figures are
+counted from the services' own records (calls in the calendar with a team research scored as a fit; orders the
+delivery service holds), the targets are read from the owner entry instead of typed in code, and a "yes" to a pilot
+before a call is noted while the call is booked first. Cost: a keen team waits for its call before the pilot.
+Connects to: the goal's measure, "a figure with no file behind it", D50. Test: `tests/test_full_week.py`.

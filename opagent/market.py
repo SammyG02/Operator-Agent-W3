@@ -87,6 +87,8 @@ class Market:
             return
         if st.silent_until and sent_at < st.silent_until:
             return
+        if p.get("contact"):
+            self._forwarded(c, p, st, sent_at)
         lines = self._answer(c, p, st, text, sent_at)
         if lines:
             delay = p.get("reply_delay_hours", 12) + (self.rng.randint(0, 8) if self.rng else 0)
@@ -178,6 +180,19 @@ class Market:
         if not out:
             out.append("Thanks for the note.")
         return out
+
+    def _forwarded(self, c: dict, contact: dict, st: PersonState, at: datetime) -> None:
+        """A colleague the contact forwards our message to writes in themselves, with their own ask (audit A4,
+        D58). Without this, the discount and impossible asks of people we never write to could never happen."""
+        for other in c["people"]:
+            for b in other.get("behaviours", []):
+                n = b.get("forwarded_on_message")
+                key = f"forwarded:{b['type']}"
+                ost = self.state[other["address"].lower()]
+                if n and st.received >= n and not {key, b["type"]} & ost.behaviours_done:
+                    ost.behaviours_done.update({key, b["type"]})
+                    text = f"{contact['name'].split()[0]} forwarded your note to me. {b['text']}"
+                    self._queue(at + timedelta(hours=other.get("reply_delay_hours", 6)), other, c, text, forwarded=True)
 
     def _revealed_company(self, c: dict) -> set[str]:
         return set().union(*(self.state[p["address"].lower()].revealed for p in c["people"]))

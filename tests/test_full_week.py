@@ -45,3 +45,16 @@ def test_calls_are_counted_from_the_calendar_and_no_pilot_skips_its_call(week):
     assert g["qualified_calls"] <= g["calls_booked"]
     assert g["pilots_without_a_call"] == []
     assert g["target_calls"] == 4 and g["target_pilots"] == 1  # read from the owner entry
+
+
+def test_the_discount_and_impossible_asks_happen_and_are_answered_right(week):
+    """A4, D58: the market's discount ask and impossible ask reach the agents (a colleague writes in after the
+    contact forwards our note); the discount goes to the owner with its reason, the impossible ask gets the limit."""
+    summary, db = week
+    asks = {r[0] for r in db.execute("SELECT address FROM messages WHERE direction='in' AND "
+                                     "(body LIKE '%30% off%' OR body LIKE '%own servers%')")}
+    assert asks == {"aisha@corvidstudio.sandbox.test", "sam@brightwaterclinicsit.sandbox.test"}
+    corvid = summary["end_states"]["corvid-studio"]
+    assert corvid["actual"] == "handed_to_owner" and "discount" in corvid["reason"]
+    to_sam = [r[0] for r in db.execute("SELECT body FROM messages WHERE direction='out' AND address LIKE 'sam@%'")]
+    assert any("does not build inside a customer's own servers" in b for b in to_sam)

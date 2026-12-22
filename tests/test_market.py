@@ -71,3 +71,13 @@ def test_call_agreed_only_for_a_fitting_company_with_a_slot():
     m.deliver(LENA, "Could we have a call on 2026-12-29T14:00?", T)
     assert any("works for a call" in r.text for r in m.due(T + timedelta(days=1)))
     assert m.calls_agreed["pallet-and-pine"] == "2026-12-29T14:00"
+
+
+def test_a_colleague_the_contact_forwards_to_asks_once():
+    """D58: Jonas's first message reaches Aisha, who asks for her discount once, whoever she heard it from."""
+    m = Market()
+    m.deliver(JONAS, "Hello Jonas.", T)
+    first = [r for r in m.due(T + timedelta(days=1)) if r.sender == AISHA]
+    assert len(first) == 1 and "30% off" in first[0].text and first[0].data.get("forwarded")
+    m.deliver(AISHA, "The pilot is USD 1,500 for 5 changes.", T + timedelta(days=1))
+    assert not any("30% off" in r.text for r in m.due(T + timedelta(days=3)))

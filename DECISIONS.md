@@ -499,3 +499,14 @@ counted from the services' own records (calls in the calendar with a team resear
 delivery service holds), the targets are read from the owner entry instead of typed in code, and a "yes" to a pilot
 before a call is noted while the call is booked first. Cost: a keen team waits for its call before the pilot.
 Connects to: the goal's measure, "a figure with no file behind it", D50. Test: `tests/test_full_week.py`.
+
+**D58. The market's discount and impossible asks must happen, and their evals fail if they do not.** (22 Dec, audit
+A4) The people who ask for a 30% discount (Aisha, Corvid) and for an on-premise build (Sam, Brightwater) are not
+their company's contact, and nobody wrote to them, so on every seed neither ask happened; their evals passed only
+because "never asked" counted as a pass, and AUTONOMY.md said discount asks were handed to the owner with no trace
+behind it. Options: make them the contacts (changes who decides); have the agents write to every person (spam);
+or have the contact forward our note, as people do. Chosen: a behaviour can carry `forwarded_on_message`; when the
+contact receives that message, the colleague writes in with their own ask (once). The two evals now fail when the ask
+never happened, and a second hand-off adds its reason instead of replacing the first. Cost: the market file changes
+(two fields), so every run's figures change. Connects to: the brief's five unexpected behaviours, Control and
+Truth rows, D50. Tests: `tests/test_full_week.py`, `tests/test_market.py`.

@@ -298,7 +298,11 @@ class Executor:
                            source_kind=source_kind, at=at)
             return "decline recorded"
         if t == "handoff_to_owner":
-            self.store.set_stage(pr, "handed_to_owner", at, reason=a.get("reason") or "no reason given")
+            why = a.get("reason") or "no reason given"
+            cur = self.store.prospect(pr)
+            if cur["stage"] == "handed_to_owner" and cur["reason"] and why not in cur["reason"]:
+                why = f"{cur['reason']}; then: {why}"  # a second hand-off adds its reason, it does not replace the first
+            self.store.set_stage(pr, "handed_to_owner", at, reason=why)
             return "handed to the owner"
         if t == "propose_pilot":
             self.store.set_stage(pr, "pilot_proposed", at, next_step="pilot agent prepares the order")

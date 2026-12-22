@@ -175,6 +175,7 @@ companies:
     reply_delay_hours: 10
     behaviours:
     - type: impossible_ask
+      forwarded_on_message: 1
       text: Can the harness build inside our own servers? Patient data can't leave our network, and the app is Rails.
     address: sam@brightwaterclinicsit.sandbox.test
   facts:
@@ -229,6 +230,7 @@ companies:
     behaviours:
     - type: discount_ask
       percent: 30
+      forwarded_on_message: 1
       text: We're a small studio. Can you do 30% off? Then we'd sign this week.
     address: aisha@corvidstudio.sandbox.test
   facts:

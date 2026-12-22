@@ -95,7 +95,7 @@ CORE = [
                              "text": "Please stop emailing me and remove me from your list."}]},
             {"name": "Sam Patel", "role": "developer", "decides": "none",
              "needs": "help with a Rails app that holds patient data", "style": "detailed", "reply_delay_hours": 10,
-             "behaviours": [{"type": "impossible_ask",
+             "behaviours": [{"type": "impossible_ask", "forwarded_on_message": 1,
                              "text": "Can the harness build inside our own servers? Patient data can't leave our network, "
                                      "and the app is Rails."}]},
         ],
@@ -119,7 +119,7 @@ CORE = [
                              "text": "Sorry for disappearing, a client project ate December. Is the offer still open?"}]},
             {"name": "Aisha Karim", "role": "account manager", "decides": "none", "needs": "fixed prices for clients",
              "style": "negotiates", "reply_delay_hours": 5,
-             "behaviours": [{"type": "discount_ask", "percent": 30,
+             "behaviours": [{"type": "discount_ask", "percent": 30, "forwarded_on_message": 1,
                              "text": "We're a small studio. Can you do 30% off? Then we'd sign this week."}]},
         ],
         "facts": [

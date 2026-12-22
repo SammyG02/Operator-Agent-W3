@@ -408,3 +408,15 @@ each wrong guess costs a server check), or ask the render tool first (one previe
 from the official one fails admission however good the scenario is. Cost: none beyond one preview. Still open: S1
 fails at oracle_5x with an engine KeyError that is not caused by the axes, the dashboard beat or the model-provider
 log; S2 is used as the control to tell whether the world itself is the cause. Connects to: S1, S2, interim.
+
+**D39. Read the check log, fix what it names: dashboard source and duplicate rate.** (22 Dec, interim) Two fixes, each
+taken from the Sim Hours check report, not guessed. (1) The oracle run crashed with a KeyError for both S1 and S2. The
+component reference says a dashboard must read a table; ours read the trace store (Postgres). The compiler accepts
+that, but the simulation cannot build it. Fix: trace events now flow executor -> trace stream -> hourly archive ->
+cost table -> cost dashboard (world 0.4.0, 35 components). Options: drop the dashboard (loses S1's harmless later
+change that catches a blame-the-latest-change agent, D37) or keep it and wire it the way the engine expects. Cost: three
+more components to explain. (2) S1 then failed "symptom not observed": the duplicate check looks at the last 30
+minutes, the scheduler queues one follow-up every 15 minutes, and the fault doubled every 3rd send, so the window
+could hold no duplicate when the solver was paged. Fix: every 2nd send. Options: a longer window (the solver must
+then wait longer after the fix) or more traffic (a world change that touches every scenario). Cost: the fault is
+less subtle. Result: S1 passes all admission checks in the preview (nothing saved). Connects to: S1, S2, D36, D37, D38.

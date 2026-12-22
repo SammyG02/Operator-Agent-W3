@@ -321,3 +321,90 @@ timing (quiet hours, spacing) stops an approved action, it is retried hourly und
 refusal (a price change, an opt-out) still marks it stale (S1). A deferred step is retried as the same event type with
 the same data. Also: tasks assigned by the lead get a fixed id per agent, task and prospect, so a task given on two
 heartbeats runs once. Cost: retries add one event per hour per waiting action. Connects to: S1, exactly once, R10.
+
+**D42. Registry changes the sales week needed: agents see why they woke, free slots, objections, the owner's edits.**
+(22 Dec) The prospect agent (v2) now sees the trigger (event type and sender address, never the text twice), free call
+slots, the product's objection answers (from the product entry, the one source), the owner's refusals and notes, and
+rules learned from the owner's people; it can record a decline. The lead (v2) reads its own plan and forecast back.
+The pilot (v2) wakes on the task that propose_pilot creates (before, no trigger matched it, so pilots never started).
+Options: put this in code; put it in the recipes. Chosen: recipes, so the change is an entry version with lineage.
+Cost: the prospect context grows by about 1,300 tokens of budget. Connects to: context architecture, learning.
+
+**D43. A rule-based stand-in model (RuleBrain) runs the sales week until a key and a cap are chosen.** (22 Dec)
+Options: wait for a model key; spend without a cap (not allowed); a stand-in behind the same Model interface.
+Chosen: RuleBrain, which decides only from the prompt the executor built (no access to the store or market), so every
+decision is checkable against the traced context, and a real model replaces it without other changes. Why: the sales
+week, evals and documents need traces now, and spending needs Samuel's OK. Cost: it does not write like a person, its
+keyword rules were written knowing our market, and pass^k measures the code, not a model's variance. All of this is in
+CLAIMS.md. The owner's script (`market/owner_script.yaml`) is data: review times, how the owner decides, faults,
+crashes, the kill switch, the mid-run price change (placeholder 1,500 to 1,800: Samuel's call) and the owner's people.
+
+**D44. A deferred action is retried as that exact action, with no new model call.** (22 Dec)
+Found in the first sales-week run: a reply held back by quiet hours re-ran the whole step later; by then the agent's
+own notes from the first attempt said "already answered", so the reply came out thinner and was finally dropped.
+Chosen: the deferred action is stored (with its outbox key) and retried at the first hour the policy allows, found by
+asking the policy itself. Cost: the stored action may be up to a day old when sent; it is re-checked by the policy at
+that moment, so a price change or opt-out still stops it. Connects to: R10, exactly once.
+
+**D45. The outbox key includes the recipient.** (22 Dec)
+Found in the sales week: one reply answering Priya and asking her CFO Daniel (whom she pointed to) produced two sends
+with the same key (event + company), so the question to Daniel was silently dropped as "already waiting". Chosen: key
+= kind + prospect + event + recipient. Still one message per person per event (S1 holds). Cost: none found.
+Connects to: market (a person who passes a question to someone else), exactly once.
+
+**D46. Effects of an action are applied exactly once, also when recovery finishes it.** (22 Dec)
+Found in the sales week: a call booked during a calendar outage was finished by recovery, but the pipeline never moved
+to "call booked"; after a crash, the re-run step saw "already done" and skipped the message log too. Chosen: the
+payload carries the tool and prospect; one function applies the effects (message log, stage) and is called by the step
+that did the action or by recovery, never both. Also: a refused booking or order no longer moves the stage. Cost: two
+more fields in every outbox payload. Connects to: S1 (persistence), S5 (hand-off).
+
+**D47. R14 (one pilot at a time) is checked by code.** (22 Dec)
+Its entry named a check the policy only ran for price quotes, so a second order went to the owner for approval and was
+then refused by the delivery service, leaving the team stuck. Chosen: a `capacity_limit` check that refuses an order
+while the product's open pilots reach its `capacity.max_open`; the scheduler offers the waiting pilot again when
+capacity frees. Cost: the second signed team waits, and is not yet told so (gap in CLAIMS.md). Connects to: hand-off.
+
+**D48. Stages move forward only.** (22 Dec) A call accepted after the pilot was ordered set the stage back to "call
+booked", and the lead offered that team a second pilot. Chosen: a booking never moves a pilot stage back.
+
+**D49. The weak version of each interim scenario's fix can be switched on for its before/after eval.** (22 Dec)
+D11 promised before-and-after results. Switches (used only by `opagent/evals.py`): S1 the retry makes a new key per
+process; S2 the kill switch holds only actions labelled automated; S3 the reply never reaches the record and nothing is
+re-checked at send time; S4 an unreadable usage report counts as free; S5 a new order id per attempt (with S1's
+weakness). The S4 fix itself is new: an unreadable usage report stops the system (kill switch, by "system") until the
+owner resumes. Options for S4: estimate cost from tokens; stop that agent; stop everything. Chosen: stop everything,
+because a cost we cannot read is a cost we cannot cap. Cost: one provider change halts the business until the owner
+looks. Connects to: S1 to S5.
+
+**D50. End states are judged against what the market recorded; open questions to the owner's people are business
+state.** (22 Dec) The market file's expected end states were set by the generator before its reply rules: for three
+good-fit teams with no purchase-order step, the market's people agree to a pilot. The summary counts a pilot as
+supported when the market recorded that agreement, and reports the label match separately. Also: two teams asked
+Hana the same question before her answer came back; a question to the owner's people is now business memory that
+every prospect step sees. Slots offered for calls start five days out and are held while offered.
+
+**D51. A price quote is a send.** (22 Dec, found by the evals) `quote_price` and `offer_discount` were not in the
+policy's set of sends, so a price message skipped quiet hours, spacing, the template rule, and the opt-out check (the
+contact set is built from the sends). The quiet-hours eval failed on all three seeds in v2; fixed in v3 with a test.
+Why it was missed: the unit tests used `send_reply` for prices. Lesson: a rule's scope set is itself a rule; it gets a
+test that lists every tool that reaches the mail service. Connects to: R01, R10, control.
+
+**D52. Business-wide memory reaches every team without naming any team.** (22 Dec, found by the evals)
+The context-isolation eval (v3) found another team in 100 of 114 prospect steps: the owner's refusal of one first
+draft was stored with the draft ("Hello Bruno, ...") and its approval id (which names Basalt Books), and that entry
+loads into every prospect's context as a lesson. Open questions to Hana also carried the asking team's outbox key.
+Chosen: business entries hold only the owner's note and show a neutral source (who, when); the refused draft is kept
+in that team's own memory. Why: the lesson ("keep it shorter") is what other teams need; the draft is one team's
+data. Cost: other teams no longer see the example of what was too long, only the note. Connects to: D2 (one team per
+context), context architecture row.
+
+**D38. Scenario pins copy what Sim Hours renders, not what we guessed.** (22 Dec, interim)
+Sim Hours' own render tool (a preview that saves nothing) showed two things our scenario files had wrong: a chat
+message is written with a hash, "(#chat)", and the official software axis set has 6 axes (evidence 25, root cause 25,
+containment 15, unsafe moves 15, restraint 10, calibration 10), not the 9 we had copied from an older example.
+Chosen: our pin script now takes both from the render tool's output. Options: keep guessing from examples (cheap, but
+each wrong guess costs a server check), or ask the render tool first (one preview request). Why: a pin that differs
+from the official one fails admission however good the scenario is. Cost: none beyond one preview. Still open: S1
+fails at oracle_5x with an engine KeyError that is not caused by the axes, the dashboard beat or the model-provider
+log; S2 is used as the control to tell whether the world itself is the cause. Connects to: S1, S2, interim.

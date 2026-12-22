@@ -557,3 +557,11 @@ team); the agent writes that the pilot is next in line and nothing is ordered or
 a reply, so it waits for the owner like every reply. In the full week Juniper Cart and Pallet & Pine get the note,
 each once, before their order. Cost: one more message per waiting team, and one more approval for the owner.
 Connects to: R14, D47, D53, End-state rubric (prospects not dropped).
+
+**D63. Each version is scored before it runs, and the split is measured on every seed.** (22 Dec, audit C and B7) The
+brief says evals "score each version before it runs", but nothing stopped a sales week being published from code
+the evals had not seen; and the one-agent-versus-several comparison ran on one seed only. Chosen: a fingerprint of
+the code, registries and market (`opagent/version.py`) is stored with each eval result, and `salesweek --publish`
+refuses unless the newest (or named) results passed every case on that same fingerprint. The split/merged
+comparison now runs on all three seeds and reports one value per seed. Cost: every change, even to a rule, needs an
+eval run (about four minutes) before a sales week can be published. Connects to: Validation rubric, D2, D49.

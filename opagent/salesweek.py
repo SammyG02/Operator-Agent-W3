@@ -37,6 +37,7 @@ from .model import Model
 from .outbox import Outbox
 from .policy import Policy
 from .registry import DEFAULT_REGISTRY_DIR
+from .version import evals_gate
 from .sandbox import CalendarSandbox, DeliverySandbox, MailSandbox
 from .store import Store
 
@@ -500,7 +501,13 @@ def main() -> int:
     ap.add_argument("--label", default="salesweek")
     ap.add_argument("--days", type=int, default=None)
     ap.add_argument("--publish", action="store_true", help="also write traces/ and memory/ at the repository root")
+    ap.add_argument("--evals", default=None, help="eval version that must have passed on this code (default: newest)")
     args = ap.parse_args()
+    if args.publish:
+        ok, why = evals_gate(args.evals)
+        print(why)
+        if not ok:
+            return 2  # a version is scored by the evals before its sales week is published (D63)
     sw = SalesWeek(Path(args.out), days=args.days, label=args.label)
     summary = sw.run(traces_dir=ROOT / "traces" if args.publish else None,
                      memory_dir=ROOT / "memory" if args.publish else None)

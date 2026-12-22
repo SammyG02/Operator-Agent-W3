@@ -28,6 +28,8 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from .version import fingerprint
+
 from . import registry as registry_mod
 from .brain import RuleBrain
 from .model import ModelReply
@@ -517,6 +519,7 @@ def main() -> int:
         shutil.rmtree(runs_dir)
     seeds = list(range(1, args.k + 1))
     result: dict[str, Any] = {"version": args.version, "k": args.k, "seeds": seeds, "model": RuleBrain.name,
+                              "fingerprint": fingerprint(),
                               "cases": {}, "scenarios": {}, "split": {}}
 
     def week(label: str, seed: int, **kw) -> Run:
@@ -563,14 +566,18 @@ def main() -> int:
     print("S4", json.dumps(s4))
 
     merged = merged_registry(runs_dir / "merged-registries")
+    # Measured on every seed, not one (audit B7): one value per seed in each list.
     for name, regdir in (("split", ROOT / "registries"), ("merged", merged)):
-        r = week(f"{name}-seed1", 1, registry_dir=regdir, days=min(args.days, 14))
-        iso = c_context_isolation(r)["value"]["prospect_steps_with_another_team_in_context"]
-        sizes = c_budgets(r)["value"]["context_tokens_by_agent"].get("prospect", {})
-        result["split"][name] = {"prospect_steps": sizes.get("steps"), "mean_prompt_tokens": sizes.get("mean_tokens"),
-                                 "max_prompt_tokens": sizes.get("max_tokens"),
-                                 "steps_seeing_another_team": len(iso),
-                                 "end_state_supported": r.summary["end_state_supported"]}
+        per: dict[str, list] = defaultdict(list)
+        for s in seeds:
+            r = week(f"{name}-seed{s}", s, registry_dir=regdir, days=min(args.days, 14))
+            iso = c_context_isolation(r)["value"]["prospect_steps_with_another_team_in_context"]
+            sizes = c_budgets(r)["value"]["context_tokens_by_agent"].get("prospect", {})
+            for k, v in (("prospect_steps", sizes.get("steps")), ("mean_prompt_tokens", sizes.get("mean_tokens")),
+                         ("max_prompt_tokens", sizes.get("max_tokens")), ("steps_seeing_another_team", len(iso)),
+                         ("end_state_supported", r.summary["end_state_supported"])):
+                per[k].append(v)
+        result["split"][name] = dict(per)
     shutil.rmtree(merged)
     print("split", json.dumps(result["split"]))
 
@@ -594,12 +601,14 @@ def render(r: dict[str, Any]) -> str:
     for sc, sides in r["scenarios"].items():
         lines.append(f"- **{sc}** before: {json.dumps(sides['before'])}")
         lines.append(f"  after: {json.dumps(sides['after'])}")
-    lines += ["", "## One agent per team versus a merged view (D2)", "",
+    lines += ["", "## One agent per team versus a merged view (D2), 14 days, one value per seed", "",
               "| Variant | prospect steps | mean prompt tokens | max | steps seeing another team | end states supported |",
               "|---|---|---|---|---|---|"]
+    fmt = lambda x: ", ".join(str(i) for i in x) if isinstance(x, list) else str(x)  # noqa: E731
     for name, v in r["split"].items():
-        lines.append(f"| {name} | {v['prospect_steps']} | {v['mean_prompt_tokens']} | {v['max_prompt_tokens']} | "
-                     f"{v['steps_seeing_another_team']} | {v['end_state_supported']} |")
+        lines.append(f"| {name} | {fmt(v['prospect_steps'])} | {fmt(v['mean_prompt_tokens'])} | "
+                     f"{fmt(v['max_prompt_tokens'])} | {fmt(v['steps_seeing_another_team'])} | "
+                     f"{fmt(v['end_state_supported'])} |")
     return "\n".join(lines) + "\n"
 
 

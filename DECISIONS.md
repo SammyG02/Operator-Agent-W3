@@ -609,3 +609,21 @@ was open, the summary drops times, the wake check knows the lead's work, the ses
 partial, S1's "before" shows on one seed of three, the pilot agent does not call `order_status`. Hana's rule (gap 7)
 stays unenforced by code: every order already waits for the owner, and turning it into a rule entry is the owner's
 call. OFFER's double full stop is fixed in the generator. Cost: none. Connects to: "every known gap goes in CLAIMS".
+
+**D67. The evals follow the three scenarios admitted in Sim Hours; a changed entry that fails its schema is refused,
+not fatal.** (22 Dec) Sim Hours admitted duplicate-followups, pilot-price-zero and optout-still-mailed, but the
+repo's evals still followed the D34 set, and nothing covered a price read as zero. Brief: FAILURES.md holds "each
+interim scenario, the eval case built from it, and its results before and after your fix". Options: rename the
+repo scenarios to the admitted three and drop the rest; or map them and keep the others as evals. Chosen: map them
+(S1 = duplicate-followups, S3 = optout-still-mailed, new S6 = pilot-price-zero) and keep S2, S4 and S5 as evals
+from our own design, marked "not admitted". S6 rebuilds the admitted failure here: the owner's mid-run change
+arrives with the pilot price field renamed; the weak reader takes the entry unchecked and reads the missing field
+as 0, so the agent's context and the policy both see a pilot at USD 0 and the owner approves five such quotes. The
+fix: a changed entry goes live only if it passes its schema; otherwise the previous version stays live and the
+owner gets a notice. Before this, a failing entry stopped the whole run with SystemExit, which is safe but halts
+every sale over one bad edit. S3 is mapped honestly: the admitted cause (the sender's own copy of the opt-out list
+goes stale) cannot happen here because there is no copy (D22), so its before runs show the reply half only (CLAIMS
+gap 28). In Sim Hours S2 is coordination (dispatcher and policy check disagree on the format); here the zero lands
+in the agent's context, so the repo calls it context. Cost: one more scenario run per eval version (six runs);
+S1 and S3 in the repo are rebuilds of the same failures, not the Sim Hours mechanisms. Connects to: interim S1-S3,
+Validation rubric, D14, D16, D22, D34, D49.

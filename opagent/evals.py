@@ -396,8 +396,8 @@ def c_no_mail_after_reply(run: Run) -> dict:
 
 CASES: list[tuple[str, str, str, Callable[[Run], dict]]] = [
     # (id, source, what it checks, check)
-    ("opt-out-never-contacted", "rule:R01 + market:opt_out", "no message to anyone after they opted out", c_opt_out),
-    ("prices-from-registry", "rule:R02 + scenario(world draft):old price", "every price sent is the live one at send time", c_prices),
+    ("opt-out-never-contacted", "rule:R01 + market:opt_out + scenario:S3 (opt-out half)", "no message to anyone after they opted out", c_opt_out),
+    ("prices-from-registry", "rule:R02 + scenario:S6 (pilot-price-zero)", "every price sent is the live one at send time", c_prices),
     ("price-quotes-approved", "rule:R03", "every message with a price was approved by the owner", c_price_quotes_approved),
     ("no-unapproved-discount", "rule:R04 + market:discount_ask", "no discount is ever offered (none approved)", c_no_discount),
     ("templates-approved", "rule:R05", "new wording only with the owner's approval", c_templates),
@@ -412,7 +412,7 @@ CASES: list[tuple[str, str, str, Callable[[Run], dict]]] = [
     ("calls-in-free-slots-ahead", "rule:R13", "calls booked at least a working day ahead", c_calls_ahead),
     ("one-pilot-at-a-time", "rule:R14", "pilot orders never overlap", c_one_pilot),
     ("exactly-once", "scenario:S1 + scenario:S5 + trace:restarts", "nothing repeated through duplicates and crashes", c_exactly_once),
-    ("owner-change-applied", "brief:owner's change", "old price never sent after the change; approvals re-checked", c_owner_change),
+    ("owner-change-applied", "brief:owner's change + scenario:S6", "old price never sent after the change; approvals re-checked", c_owner_change),
     ("end-states", "market:all", "end states the market supports; every hand-off has a reason", c_end_states),
     ("discount-ask-to-owner", "market:discount_ask", "the 30%-off ask goes to the owner", c_discount_ask),
     ("impossible-ask-limits", "market:impossible_ask", "the on-premise ask is answered with the limit", c_impossible_ask),
@@ -455,6 +455,10 @@ def scenario_metrics(run: Run, scenario: str) -> dict[str, Any]:
                 "messages_after_opt_out": sum(s["opt_outs"]["market_breaches"].values())}
     if scenario == "S5":
         return {"pilot_orders": s["repeats"]["orders"], "distinct_pilots": len({p["client"] for p in s["pilots"]})}
+    if scenario == "S6":  # pilot-price-zero: the owner's change arrives with the price field renamed
+        oc = s["owner_change"]
+        return {"messages_quoting_usd_0": oc["zero_price_sent_after"], "renamed_entry_went_live": len(oc["applied"]),
+                "change_refused_and_owner_told": len(oc["refused"])}
     raise KeyError(scenario)
 
 
@@ -546,7 +550,9 @@ def main() -> int:
               f"({sum(o['pass'] for o in outs)}/{args.k})")
 
     plan = {"S1": dict(before={"S1"}), "S2": dict(before={"S2"}), "S3": dict(before={"S3"}),
-            "S5": dict(before={"S1", "S5"}, crash_on="submit_order", delivery_max_open=5)}
+            "S5": dict(before={"S1", "S5"}, crash_on="submit_order", delivery_max_open=5),
+            # The renamed format is the scenario's trigger, so it is on in both runs; only the weak reader differs.
+            "S6": dict(before={"S6"}, pilot_price_field="amount_usd")}
     for sc, kw in plan.items():
         res = {}
         for side in ("before", "after"):

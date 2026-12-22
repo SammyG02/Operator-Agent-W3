@@ -196,4 +196,4 @@ Check: steps by day add up to 217 and by agent to 217; tokens in 272,937 and 272
 
 ## Evals
 
-Version v6: 31 of 31 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v6.md`; before and after per interim scenario: FAILURES.md.
+Version v7: 31 of 31 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v7.md`; before and after per interim scenario: FAILURES.md.

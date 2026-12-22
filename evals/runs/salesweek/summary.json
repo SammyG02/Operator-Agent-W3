@@ -387,7 +387,9 @@
     "applied": [
       "2027-01-18T09:00:00+00:00 delivery-harness pilot price 1500 -> 1800 (entry v2)"
     ],
-    "old_price_sent_after": 0
+    "old_price_sent_after": 0,
+    "refused": [],
+    "zero_price_sent_after": 0
   },
   "pilots": [
     {

@@ -73,7 +73,7 @@ class SalesWeek:
     def __init__(self, out: Path, *, script: Path = SCRIPT, model: Model | None = None, days: int | None = None,
                  registry_dir: Path = DEFAULT_REGISTRY_DIR, label: str = "run", protect_context: bool = True,
                  seed: int | None = None, before: frozenset[str] = frozenset(), crash_on: str | None = None,
-                 delivery_max_open: int = 1):
+                 delivery_max_open: int = 1, pilot_price_field: str = "amount"):
         self.out = Path(out)
         if self.out.exists():
             shutil.rmtree(self.out)
@@ -91,6 +91,10 @@ class SalesWeek:
         self.before = frozenset(before)
         self.crash_on = crash_on          # e.g. "submit_order": also crash right after the first such action
         self.delivery_max_open = delivery_max_open
+        # S6 (interim scenario pilot-price-zero): the owner's change is written in a new entry format whose pilot
+        # price field is renamed (e.g. "amount_usd"). The real system refuses such an entry; see _apply_change.
+        self.pilot_price_field = pilot_price_field
+        self.refused_changes: list[str] = []
         self.world = World(Market(seed=seed), doc, clock=self.start)
         if seed is not None:  # the seed also shuffles which companies arrive in which batch
             import random
@@ -282,15 +286,37 @@ class SalesWeek:
 
     def _apply_change(self, c: dict[str, Any], now: datetime) -> None:
         p = self.regdir / "products" / f"{c['product']}.yaml"
-        data = yaml.safe_load(p.read_text())
+        before_text = p.read_text()
+        data = yaml.safe_load(before_text)
         old = data["offer"]["pilot"]["price"]["amount"]
         data["version"] += 1
-        data["offer"]["pilot"]["price"]["amount"] = c["pilot_price"]
+        price = data["offer"]["pilot"]["price"]
+        if self.pilot_price_field != "amount":   # S6: the change arrives in the renamed format
+            price.pop("amount")
+        price[self.pilot_price_field] = c["pilot_price"]
         data["lineage"].append({"version": data["version"], "changed_by": "samuel", "at": _iso(now), "why": c["why"]})
         p.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
         new = registry_mod.load(self.regdir)
+        if new.errors and "S6" in self.before:
+            # S6 before (eval switch only): the weak reader takes the entry unchecked and reads the missing price
+            # field as its default, 0, so every reader (context, policy) sees a pilot at USD 0. This rebuilds the
+            # root cause of the admitted scenario pilot-price-zero in this system.
+            price.pop(self.pilot_price_field, None)
+            price["amount"] = 0
+            p.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+            new = registry_mod.load(self.regdir)
         if new.errors:
-            raise SystemExit("changed registry refused: " + "; ".join(new.errors))
+            # A changed entry that fails its schema never goes live (D14, D67): the old version stays, nothing reads
+            # a default, and the owner is told why. The run goes on.
+            p.write_text(before_text)
+            why = "; ".join(new.errors)
+            self.refused_changes.append(f"{_iso(now)} {c['product']} change refused: {why}")
+            self.ex.mem.write("work", "owner", "owner_notice", f"change_refused:{c['product']}",
+                              f"Your change to {c['product']} was not applied: {why}. The previous version "
+                              f"(v{data['version'] - 1}) stays live.", source=f"owner_change:{_iso(now)}",
+                              source_kind="system", at=_iso(now))
+            self._sys_trace(now, "owner_change", self.refused_changes[-1])
+            return
         # Every component reads the new entry from this moment: there is no other copy of the price.
         self.reg = new
         self.ex.reg = self.assembler.reg = self.policy.reg = new
@@ -443,6 +469,9 @@ class SalesWeek:
         change_at = [_t(c["at"]) for c in self.world.script.get("changes", [])]
         old_price_after_change = [r for r in mail for c in change_at
                                   if _t(r["sent_at"]) >= c and ("1,500" in r["body"] or "1500" in r["body"])]
+        # S6: messages after a change that quote a price of zero (the renamed field read as its default).
+        zero_price_after_change = [r for r in mail for c in change_at
+                                   if _t(r["sent_at"]) >= c and re.search(r"USD 0(?![\d,.]*\d)", r["body"])]
         # The goal's measures, counted from the services' own records and read against the owner entry (audit A3,
         # D57): a qualified call is a call in the owner's calendar with a team research scored as a fit (score >= 2,
         # the same line the prospect agent uses to propose a call); a paid pilot is an order the delivery service holds.
@@ -488,7 +517,9 @@ class SalesWeek:
                                                       for k in kill_windows
                                                       if _t(k["start"]) <= _t(r["at"]) < _t(k["end"])
                                                       and json.loads(r["record"]).get("agent_id") not in ("system",))},
-            "owner_change": {"applied": self.applied_changes, "old_price_sent_after": len(old_price_after_change)},
+            "owner_change": {"applied": self.applied_changes, "refused": self.refused_changes,
+                             "old_price_sent_after": len(old_price_after_change),
+                             "zero_price_sent_after": len(zero_price_after_change)},
             "pilots": [{"order_id": o["order_id"], "client": json.loads(o["payload"])["client_name"],
                         "submitted_at": o["submitted_at"], "state_at_end": self.delivery.status(o["order_id"])["state"]}
                        for o in orders],

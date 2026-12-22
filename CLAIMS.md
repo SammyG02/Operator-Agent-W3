@@ -24,8 +24,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v6.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v6.json` (`fingerprint`) |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v7.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v7.json` (`fingerprint`) |
 
 ## Known gaps
 
@@ -63,9 +63,11 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     training session though the market lists the harness first).
 14. **The kill switch's "within seconds" is not measured in wall-clock time**: it is checked at every event and before
     every action and send, in virtual time.
-15. **The interim scenarios used for the evals are the D34 set** (S1 duplicate follow-ups, S2 kill switch ignored, S3
-    mail after a reply or opt-out, S4 spend cap passed silently, S5 pilot order sent twice). If the admitted set in
-    Sim Hours changes, FAILURES.md must follow it.
+15. **The evals follow the three scenarios admitted in Sim Hours** (S1 duplicate follow-ups after a restart, S3 an
+    opt-out still mailed, S6 a pilot quoted at USD 0; D67) and keep three from our own design that were not admitted
+    (S2 kill switch ignored, S4 spend cap passed silently, S5 pilot order sent twice). Each repo scenario rebuilds
+    the admitted failure in this system, not the Sim Hours world's exact mechanism; FAILURES.md says where they
+    differ. If the admitted set changes again, FAILURES.md must follow it.
 16. **The Sim Hours operator-contract adapter is not built yet**; the contract had not been read when this was written.
 17. **The "before" results are reproductions, not recordings**: the switches (D49) rebuild each scenario's root cause
     as we designed it in the world; no real failure was recorded.
@@ -94,6 +96,14 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 26. **The pilot agent does not call `order_status` itself.** The scheduler polls the delivery service each hour and
     wakes the pilot agent with `pilot_status_changed` when an order's state changes (ARCHITECTURE.md); the tool is
     there for the agent but RuleBrain never needs it.
+27. **A price of 0 passes the product schema.** The fix for S6 refuses an entry whose price field is missing or
+    renamed, but an owner who types 0 by mistake publishes a valid entry; only the owner's approval of each price
+    quote would catch it.
+28. **S3's "before" reproduces the reply half, not the opt-out half.** The admitted scenario's root cause (the
+    sender's own copy of the opt-out list stops taking updates) cannot happen in this design, because there is no
+    copy (D22); its before runs show follow-ups after a reply and 0 messages after an opt-out. The opt-out half is
+    shown only on the submitted system (eval `opt-out-never-contacted`) and in unit tests, with no weak version to
+    compare against.
 
 ## Note to the owner
 

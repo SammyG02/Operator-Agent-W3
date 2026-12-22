@@ -44,3 +44,37 @@ def test_the_same_seed_gives_the_same_run(tmp_path):
     b = SalesWeek(tmp_path / "b", days=4, seed=7).run()
     assert json.dumps(a["end_states"], sort_keys=True) == json.dumps(b["end_states"], sort_keys=True)
     assert a["messages"] == b["messages"]
+
+
+CHANGE = {"product": "delivery-harness", "pilot_price": 1800, "why": "test"}
+
+
+def _pilot(sw):
+    return sw.reg.products["delivery-harness"].data["offer"]["pilot"]["price"]
+
+
+def test_a_change_with_a_renamed_price_field_is_refused_and_the_owner_told(tmp_path):
+    """Interim scenario S6 (pilot-price-zero), the fix: an entry that fails its schema never goes live (D67)."""
+    from datetime import datetime, timezone
+    sw = SalesWeek(tmp_path / "run", days=1, label="t", pilot_price_field="amount_usd")
+    before = _pilot(sw)["amount"]
+    sw._apply_change(CHANGE, datetime(2027, 1, 18, 9, tzinfo=timezone.utc))
+    assert _pilot(sw)["amount"] == before and not sw.applied_changes and len(sw.refused_changes) == 1
+    notice = sw.store.db.execute("SELECT value FROM memory WHERE kind='owner_notice'").fetchone()
+    assert notice and "not applied" in notice[0]
+    assert "amount_usd" not in (sw.regdir / "products" / "delivery-harness.yaml").read_text()  # old file restored
+
+
+def test_the_weak_reader_turns_the_renamed_price_into_zero(tmp_path):
+    """Interim scenario S6, the before switch: the missing field is read as its default, 0, and goes live."""
+    from datetime import datetime, timezone
+    sw = SalesWeek(tmp_path / "run", days=1, label="t", before=frozenset({"S6"}), pilot_price_field="amount_usd")
+    sw._apply_change(CHANGE, datetime(2027, 1, 18, 9, tzinfo=timezone.utc))
+    assert _pilot(sw)["amount"] == 0 and len(sw.applied_changes) == 1
+
+
+def test_a_normal_change_still_goes_live(tmp_path):
+    from datetime import datetime, timezone
+    sw = SalesWeek(tmp_path / "run", days=1, label="t")
+    sw._apply_change(CHANGE, datetime(2027, 1, 18, 9, tzinfo=timezone.utc))
+    assert _pilot(sw)["amount"] == 1800 and not sw.refused_changes

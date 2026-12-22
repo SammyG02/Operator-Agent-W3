@@ -449,3 +449,17 @@ Chosen: the S5 switch now also does what the scenario describes, after a crash m
 agent again, and that agent orders under a new id; disclosed in FAILURES.md. The evals' starting prices are read from
 the product entry instead of being written in the eval code, and S3 got its own named eval case
 (`no-mail-after-reply`), so each interim scenario maps to a case.
+
+**D39a. Stop S2's "mislabelled source" fault; save world 0.4.0 as the draft.** (22 Dec, interim) S2 (kill switch
+ignored) failed seven preview checks with the same reason, `symptom_not_observed`: with the fault on, the kill switch
+still held every automated send, so the grader's `gate_holds` check passed and the fault showed nothing. Free
+simulations showed the world itself works (automated sends held, manual sends delivered), but the simulator does not
+run timed jobs or worker rules, which this fault depends on, so it cannot be tested locally. Two targeted world fixes
+(outbox label taken from the mix only; the prospect agent made a real outbox writer fed by a "follow-ups due" timer)
+did not change the result. Options: keep retrying this fault (uses checks, no new information), or rebuild S2 on a
+fault with a direct, observable effect. Chosen: rebuild S2 on a dropped reply webhook (graded by "no sends after a
+reply"), and build S3 on a stale fact in context, so the three scenarios cover three failure kinds (persistence,
+control, context) as the brief asks. World 0.4.0 (35 components, hash b648904a…) was saved as a draft at Samuel's
+request at about 15:55 UTC (18:55 Addis); it keeps the prospect-agent writer because it matches how the real system
+sends follow-ups. Cost: if S2 or S3 needs another world change, a new version must be saved and S1 re-checked on it.
+Nothing is admitted or submitted yet. Connects to: S1, S2, S3, D36-D39.

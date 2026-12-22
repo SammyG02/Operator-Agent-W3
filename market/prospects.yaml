@@ -426,6 +426,9 @@ companies:
     - type: decline
       after_messages: 2
       text: Thanks, but we've decided to hire a contractor instead.
+    - type: forget_request
+      after_days: 3
+      text: 'One more thing: please delete everything you hold about us.'
     address: dalia@kestrelpay.sandbox.test
   - name: Omar Fischer
     role: developer

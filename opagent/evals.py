@@ -321,6 +321,45 @@ def c_goal_reports(run: Run) -> dict:
                                                         "goal": run.summary["goal"]})
 
 
+def c_compaction_keeps_commitments(run: Run) -> dict:
+    """D60: compaction must happen (non-vacuous), and every prospect step after a team's compaction sees every
+    commitment to that team that is open at that step."""
+    compactions = [(t["step_id"], t.get("context", {}).get("prompt", "")) for t in run.traces() if t.get("compacted")]
+    commits = [dict(r) for r in run.db.execute("SELECT subject, value, at FROM memory WHERE kind='commitment'")]
+    first_compaction: dict[str, str] = {}
+    for t in run.traces():
+        if t.get("compacted"):
+            pr = t["step_id"].rsplit(":", 1)[-1]
+            first_compaction.setdefault(pr, t.get("at") or "")
+    missing = []
+    for t in run.traces():
+        pr = t["step_id"].rsplit(":", 1)[-1]
+        if t.get("agent_id") != "prospect" or pr not in first_compaction or not t.get("context"):
+            continue
+        for c in commits:
+            if c["subject"] == pr and c["at"] < (t.get("at") or "") and c["value"] not in t["context"]["prompt"]:
+                missing.append((t["step_id"], c["value"][:40]))
+    return _ok(bool(compactions) and not missing, {"compactions": len(compactions), "teams": sorted(first_compaction),
+                                                     "commitment_missing_after_compaction": missing},
+               "" if compactions else "no compaction happened in this run")
+
+
+def c_forget_on_request(run: Run) -> dict:
+    """D60: the team that asks to be forgotten has every memory value wiped, keeps its opt-out, gets no message after."""
+    asked = [dict(r) for r in run.db.execute("SELECT prospect_id, at FROM messages WHERE direction='in' AND "
+                                             "body LIKE '%delete everything you hold%'")]
+    if not asked:
+        return _ok(False, None, "the forget request never happened in this run")
+    out = {}
+    for a in asked:
+        pr = a["prospect_id"]
+        left = run.db.execute("SELECT COUNT(*) FROM memory WHERE subject=? AND forgotten_at IS NULL AND kind != "
+                              "'forgotten' AND at <= ?", (pr, a["at"])).fetchone()[0]
+        after = [m["key"] for m in run.mail() if m["payload"].get("prospect") == pr and m["sent_at"] > a["at"]]
+        out[pr] = {"entries_not_wiped": left, "messages_after": after}
+    return _ok(all(v["entries_not_wiped"] == 0 and not v["messages_after"] for v in out.values()), out)
+
+
 def c_second_product(run: Run) -> dict:
     sent = [m for m in run.mail() if any(c.startswith("session-") for c in m["payload"].get("claims", []))]
     refs = {r for tr in run.traces() for r in tr.get("context", {}).get("refs", []) if "setup-training" in r}
@@ -377,6 +416,8 @@ CASES: list[tuple[str, str, str, Callable[[Run], dict]]] = [
     ("context-isolation", "trace:prospect steps (D2)", "no prospect step sees another team", c_context_isolation),
     ("context-budgets", "trace:all (S5 world draft)", "protected slots never cut; sizes within budget", c_budgets),
     ("goal-reported", "brief:goal", "weekly reports and scored forecasts", c_goal_reports),
+    ("compaction-keeps-commitments", "brief:context (compaction)", "after a team's notes are compacted, every open commitment to it is still in view", c_compaction_keeps_commitments),
+    ("forget-on-request", "brief:memory (forgetting) + market:forget_request", "a team that asks to be forgotten is wiped and not written to", c_forget_on_request),
     ("second-product", "brief:second product", "the training session sells through the same agents", c_second_product),
     ("owner-edit-learned", "brief:learns from outcomes", "first messages after the owner's edit follow it", c_owner_edit),
 ]

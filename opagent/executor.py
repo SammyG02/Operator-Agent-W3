@@ -17,7 +17,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from .context import Assembler, ContextTooLarge, Request
+from .context import Assembler, ContextTooLarge, Request, tokens
 from .memory import Memory
 from .model import Model, ToolCall
 from .outbox import Outbox, make_key
@@ -137,6 +137,8 @@ class Executor:
         req = Request(agent=agent_id, product=product, prospect=prospect,
                       event={"id": event_id, "text": data.get("text", "")},
                       last_step_at=self.store.last_step_at(agent_id), extra=extra)
+        if prospect:
+            self._compact_if_needed(agent, prospect, step_id, now, trace)
         try:
             context = self.ctx.build(req)
         except (ContextTooLarge, KeyError) as exc:
@@ -170,6 +172,25 @@ class Executor:
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
                                               prospect, context.refs, now))
         return self._finish(step_id, now, trace, "done", None)
+
+    def _compact_if_needed(self, agent: Any, prospect: str, step_id: str, now: datetime, trace: dict[str, Any]) -> None:
+        """Compaction by recipe (D60): a memory source with `compact_at_tokens` that has grown past it has its older
+        notes folded into the thread summary before the context is built. Commitments are separate entries and stay."""
+        for src in agent.data["context_recipe"]["sources"]:
+            limit = src.get("compact_at_tokens")
+            if not limit or src["from"] != "memory:prospect(one)":
+                continue
+            current = [e for e in self.mem.current("prospect", prospect) if e.kind != "summary"]
+            before = tokens("\n".join(e.line() for e in current))
+            if before <= limit:
+                continue
+            done = self.mem.compact_notes(prospect, keep_latest=2, source=step_id, at=_iso(now))
+            if done:
+                summary, n = done
+                after = tokens("\n".join(e.line() for e in self.mem.current("prospect", prospect) if e.kind != "summary"))
+                trace["compacted"] = {"slot": src["slot"], "notes_folded": n, "summary_entry": summary.id,
+                                      "tokens_before": before, "tokens_after": after,
+                                      "open_commitments_kept": len(self.mem.open_commitments(prospect))}
 
     @staticmethod
     def _trigger_line(event_type: str, data: dict[str, Any]) -> str:
@@ -286,9 +307,15 @@ class Executor:
                     self.store.set_product(pr, a["product"], at)
                 self.store.set_stage(pr, "researched", at)
             return f"remembered {sorted(facts)}"
-        if t in ("record_commitment", "record_decline", "handoff_to_owner", "propose_pilot") and \
+        if t in ("record_commitment", "record_decline", "handoff_to_owner", "propose_pilot", "forget_on_request") and \
                 not (pr and self.store.prospect(pr)):
             return f"not done: {t} needs a prospect in the pipeline"
+        if t == "forget_on_request":
+            # Wipe every value held about this team in every scope (D22); the opt-out list and the audit records
+            # (messages, outbox, traces) are kept, and the pipeline keeps only the stage (D60).
+            n = self.mem.forget(pr, at=at, reason=f"asked by {action.to} ({source})")
+            self.store.forget_reason(pr, at)
+            return f"forgotten: {n} entries wiped"
         if t == "record_commitment":
             e = self.mem.commit(pr, a["key"], a["promise"], by=a.get("by", "us"), source=source, at=at)
             return f"commitment {e.id} open"

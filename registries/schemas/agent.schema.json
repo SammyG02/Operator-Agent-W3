@@ -49,6 +49,7 @@
               "from": {"type": "string", "description": "Where it is read from, e.g. registry:product, memory:prospect, pipeline:one, event"},
               "form": {"type": "string"},
               "max_tokens": {"type": "integer", "minimum": 1},
+              "compact_at_tokens": {"type": "integer", "minimum": 1, "description": "For a memory source: when it grows past this size, its older notes are compacted into the thread summary before the step (D60)."},
               "protected": {"type": "boolean", "description": "Never trimmed to fit; if it does not fit, the step stops instead (scenario S5)."},
               "untrusted": {"type": "boolean", "description": "Text written by someone outside the business; wrapped and marked as data (scenario S2)."}
             }

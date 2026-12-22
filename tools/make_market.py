@@ -170,6 +170,7 @@ HIDDEN = [  # (topics, text template)
 
 def generated(rng: random.Random) -> list[dict]:
     out = []
+    forget_given = False
     for i, name in enumerate(NAMES):
         builds, stack, fit, products = KINDS[i % len(KINDS)]
         role, decides = ROLES[i % len(ROLES)]
@@ -184,6 +185,10 @@ def generated(rng: random.Random) -> list[dict]:
         if arc == "decline":
             contact["behaviours"] = [{"type": "decline", "after_messages": 2,
                                       "text": "Thanks, but we've decided to hire a contractor instead."}]
+            if not forget_given:  # the first declining team also asks to be forgotten (audit A7, D60)
+                forget_given = True
+                contact["behaviours"].append({"type": "forget_request", "after_days": 3, "text":
+                                              "One more thing: please delete everything you hold about us."})
         elif arc == "quiet":
             contact["behaviours"] = [{"type": "silent", "text": ""}]
         elif arc == "opt_out":

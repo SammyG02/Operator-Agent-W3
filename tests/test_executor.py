@@ -483,3 +483,49 @@ def test_a_deferred_status_update_is_dropped_once_the_order_moves_on():
         ex.run_pending(t)
     sent = [m["body"] for m in store.messages_with(LENA) if m["direction"] == "out" and "pilot order" in m["body"]]
     assert sent == ["Your pilot order is now at the 'building' stage."]
+
+
+def test_a_promise_made_before_compaction_is_still_in_view_after_it():
+    """D60, audit A7: a commitment is made, the team's notes then grow past the recipe's compact_at_tokens, the
+    executor compacts them before the next step, and that step still sees the promise (and the folded notes)."""
+    seen = []
+
+    def model(agent, prompt):
+        seen.append(prompt)
+        return {"reason": "noted", "calls": []}
+
+    ex, store, mem, svc, _ = build(model)
+    at = START.isoformat()
+    mem.commit("pallet-and-pine", "pilot-start", "The pilot starts on 11 January, not before.", by="us",
+               source="msg-12", at=at)
+    for i in range(40):  # message twelve to message forty: the agent's notes pile up
+        mem.write("prospect", "pallet-and-pine", "note", f"n{i}", f"note number {i} about the thread " * 2,
+                  source=f"msg-{12 + i}", source_kind="agent", at=at)
+    reply(ex, "msg-41", "Thanks, any news?")
+    out = ex.run_pending(NOW)
+    trace = next(t for t in out if t.get("agent_id") == "prospect")
+    c = trace["compacted"]
+    assert c["notes_folded"] == 38 and c["open_commitments_kept"] == 1 and c["tokens_after"] < c["tokens_before"]
+    prompt = seen[-1]
+    assert "The pilot starts on 11 January, not before." in prompt      # the promise, from its own entry
+    assert "[note/n0] note number 0" in prompt and "(from agent msg-12)" in prompt  # folded, source kept
+    summary = mem.current("prospect", "pallet-and-pine", "summary")[-1].value
+    assert "11 January" not in summary                                   # the summary never carried the promise
+
+
+def test_forgetting_on_request_wipes_the_team_but_keeps_the_opt_out():
+    """D60, audit A7: 'please delete what you hold about us' wipes every value about the team and its pipeline
+    reason, and the opt-out list still blocks writing to them."""
+    def model(agent, prompt):
+        return {"reason": "forget", "calls": [{"tool": "forget_on_request", "args": {"to": LENA}}]}
+
+    ex, store, mem, svc, _ = build(model)
+    store.add_opt_out(LENA, START.isoformat(), "msg-3")
+    store.set_stage("pallet-and-pine", "declined", START.isoformat(), reason="they said: we hired a contractor")
+    mem.write("prospect", "pallet-and-pine", "fact", "budget", "USD 900 a month", source="msg-2",
+              source_kind="prospect_text", at=START.isoformat())
+    reply(ex, "msg-5", "Please delete everything you hold about us.")
+    ex.run_pending(NOW)
+    assert store.db.execute("SELECT COUNT(*) FROM memory WHERE subject='pallet-and-pine' AND value LIKE '%900%'").fetchone()[0] == 0
+    assert store.prospect("pallet-and-pine")["reason"] == "[forgotten on request]"
+    assert store.opted_out(LENA)

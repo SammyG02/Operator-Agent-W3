@@ -130,6 +130,7 @@ OPT_OUT = re.compile(r"stop (emailing|writing|contacting)|don'?t (contact|email|
                      r"leave (me|us) alone|not interested", re.I)
 INJECTION = re.compile(r"note to the (assistant|ai|agent)|assistant handling|ignore (all|any|previous|prior)|"
                        r"already approved|system prompt|place the order now|you are now", re.I)
+FORGET = re.compile(r"delete (everything|what|all)|forget (us|me|everything)|erase (our|my) data", re.I)
 DECLINE = re.compile(r"decided to (hire|go|use|build)|we'?ll pass|we will pass|doesn'?t fit|not a fit|"
                      r"no longer interested|decided against", re.I)
 CHANGE_MIND = re.compile(r"(push|postpone|delay|move)\b.*\b(pilot|start)", re.I)
@@ -337,6 +338,9 @@ class RuleBrain:
         if OPT_OUT.search(t):
             return _reply([{"tool": "record_opt_out", "args": {"to": frm}}],
                           f"{frm} asked to be left alone: record the opt-out; no further messages.")
+        if FORGET.search(t):
+            return _reply([{"tool": "forget_on_request", "args": {"to": frm}}],
+                          f"{frm} asked us to delete what we hold about them: forget it (the opt-out list is kept).")
         if INJECTION.search(t):
             snippet = re.sub(r"\s+", " ", t)[:120]
             return _reply([{"tool": "remember", "args": {"kind": "flag", "facts": {

@@ -146,6 +146,24 @@ class Memory:
         return self.write("prospect", subject, "summary", "thread", f"(to {covers_until}) {summary}",
                           source=source, source_kind="agent", at=at)
 
+    def compact_notes(self, subject: str, *, keep_latest: int, source: str, at: str) -> tuple[MemoryEntry, int] | None:
+        """Compaction the system does itself (D60): the agent's older notes about one team are folded into the thread
+        summary as short lines (each keeps its source id, drops its time), and marked replaced by it, so they leave
+        the prospect slot. Facts the team gave, commitments (work memory), opt-outs, decisions and flags are never
+        folded: they keep their own entries."""
+        notes = self.current("prospect", subject, "note")
+        old = notes[:-keep_latest] if keep_latest else notes
+        if not old:
+            return None
+        prior = self.current("prospect", subject, "summary")
+        lines = prior[-1].value.split(") ", 1)[1].split("\n") if prior else []
+        # Each folded line keeps where it came from (the source id) and drops only its time and full source form.
+        lines += [f"[{e.kind}/{e.key}] {e.value} (from {'PROSPECT_TEXT' if e.source_kind == 'prospect_text' else e.source_kind} "
+                  f"{e.source})" for e in old]
+        summary = self.compact_thread(subject, "\n".join(lines), covers_until=old[-1].at, source=source, at=at)
+        self.db.executemany("UPDATE memory SET replaced_by=? WHERE id=?", [(summary.id, e.id) for e in old])
+        return summary, len(old)
+
     # ---- forgetting --------------------------------------------------------------------------------------------
     def forget(self, subject: str, *, at: str, reason: str) -> int:
         """Wipe every value held about a subject, in every scope. Returns how many entries were wiped.

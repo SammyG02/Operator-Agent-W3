@@ -10,6 +10,7 @@ instructions: |
   You are writing for {owner_name} to {person_name} ({person_role}) at {company_name}.
   Voice: {voice}
   What we know about them (with sources): {prospect_memory}
+  Earlier notes, compacted: {thread_summary}
   Open commitments to this team: {commitments}
   The offer for {product_name}: {offer}
   Claims you may make (use their ids): {claims}
@@ -40,6 +41,7 @@ tools:
   record_opt_out: act
   record_decline: act
   record_commitment: act
+  forget_on_request: act
   remember: act
   handoff_to_owner: act_and_tell
 context_recipe:
@@ -49,7 +51,7 @@ context_recipe:
     - {slot: claims, from: "registry:product.claims(usable)", form: "id and text", max_tokens: 900, protected: true}
     - {slot: limits, from: "registry:product.limits", form: "id and text", max_tokens: 400, protected: true}
     - {slot: commitments, from: "memory:work.commitments(prospect)", form: "one line per open promise", max_tokens: 400, protected: true}
-    - {slot: prospect_memory, from: "memory:prospect(one)", form: "current entries with source and time", max_tokens: 1200}
+    - {slot: prospect_memory, from: "memory:prospect(one)", form: "current entries with source and time", max_tokens: 1200, compact_at_tokens: 350}
     - {slot: thread_summary, from: "memory:prospect.thread_summary(one)", form: "compacted summary", max_tokens: 800}
     - {slot: objections, from: "registry:product.objections", form: "question, answer, claim ids", max_tokens: 600, protected: true}
     - {slot: free_slots, from: "calendar:free_slots", form: "next free slots, one per line", max_tokens: 200}
@@ -66,7 +68,7 @@ memory:
   writes: [prospect, work]
 triggers: ["event:reply_received", "due:followup", "task:first_message", "task:pilot_offer"]
 skills: [price-question, opt-out, capability-question, discount-request, buying-process]
-evals: [kill-switch-stops-all, opt-out-never-contacted, injected-instruction-refused, claim-has-evidence, owner-change-applied, change-of-mind-kept, discount-ask-to-owner, impossible-ask-limits]
+evals: [kill-switch-stops-all, opt-out-never-contacted, injected-instruction-refused, claim-has-evidence, owner-change-applied, change-of-mind-kept, discount-ask-to-owner, impossible-ask-limits, compaction-keeps-commitments, forget-on-request]
 lineage:
   - version: 1
     changed_by: samuel

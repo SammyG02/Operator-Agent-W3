@@ -58,3 +58,14 @@ def test_the_discount_and_impossible_asks_happen_and_are_answered_right(week):
     assert corvid["actual"] == "handed_to_owner" and "discount" in corvid["reason"]
     to_sam = [r[0] for r in db.execute("SELECT body FROM messages WHERE direction='out' AND address LIKE 'sam@%'")]
     assert any("does not build inside a customer's own servers" in b for b in to_sam)
+
+
+def test_compaction_and_forgetting_happen_in_the_week(week, tmp_path_factory):
+    """A7, D60: the week compacts long threads (commitments stay in view) and honours a request to be forgotten."""
+    from opagent.evals import Run, c_compaction_keeps_commitments, c_forget_on_request
+    summary, db = week
+    folder = next(p for p in tmp_path_factory.getbasetemp().glob("full*/run"))
+    run = Run.load(folder)
+    comp, forget = c_compaction_keeps_commitments(run), c_forget_on_request(run)
+    assert comp["pass"] and comp["value"]["compactions"] >= 1, comp
+    assert forget["pass"], forget

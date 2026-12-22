@@ -522,3 +522,18 @@ refused at load. Skills give know-how only: every rule they mention is still che
 ids now name real cases, and a test fails if one does not. Cost: up to 300 more tokens per step; RuleBrain does not
 read the slot, so its decisions do not change (a model would). Connects to: brief Appendix A (skills, evals fields),
 Context rubric (sizes measured), D13.
+
+**D60. Compaction and forgetting happen in the sales week, by rule.** (22 Dec, audit A7) Compaction and forgetting
+were only in unit tests: nothing in the week compacted a thread or asked to be forgotten, and the prospect agent's
+instructions did not even show its `thread_summary` slot. Options: disclose it as a gap; or make both happen.
+Chosen: (1) a recipe source may carry `compact_at_tokens`; when a team's notes pass it (350 of the 1,200-token slot),
+the executor folds the agent's older notes into the summary before the step (each line keeps its source id, drops
+its time; the two newest notes stay), and the trace records what was folded and how many commitments stayed. Facts
+the team gave, commitments, opt-outs, decisions and flags are never folded. The summary now appears in the prompt.
+(2) The first declining team asks three days later to have its data deleted; a `forget_on_request` tool (act) wipes
+every value about it, and its pipeline reason, and keeps the opt-out list and audit records. Two eval cases check
+both and fail if they did not happen. Measured in the week: 9 compactions; the one commitment (Pallet & Pine) is made
+in the step after that team's last compaction, so "a promise made before compaction stays in view" is shown by
+`tests/test_executor.py`, not by the week (CLAIMS gap). Cost: a summary loses the time of folded notes; messages,
+outbox and traces keep a forgotten team's text as audit records (CLAIMS gap). Connects to: Context and Memory rows,
+D21 to D23.

@@ -210,6 +210,11 @@ class Store:
         if cur.rowcount != 1:
             raise KeyError(prospect)
 
+    def forget_reason(self, prospect: str, at: str) -> None:
+        """Forgetting a team (D60): the pipeline keeps its stage, but the reason (often their own words) is wiped."""
+        self.db.execute("UPDATE pipeline SET reason=CASE WHEN reason IS NULL THEN NULL ELSE '[forgotten on request]' END, "
+                        "next_step=NULL, updated_at=? WHERE prospect=?", (at, prospect))
+
     def set_next_step(self, prospect: str, next_step: str, at: str) -> None:
         self.db.execute("UPDATE pipeline SET next_step=?, updated_at=? WHERE prospect=?", (next_step, at, prospect))
 

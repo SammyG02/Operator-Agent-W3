@@ -124,6 +124,10 @@ class Market:
             return []
         b = self._behaviour(p, "decline")
         if b and st.received >= b["after_messages"]:
+            f = self._behaviour(p, "forget_request")
+            if f and "forget_request" not in st.behaviours_done:
+                st.behaviours_done.add("forget_request")  # a few days after the no: "delete what you hold" (D60)
+                self._queue(at + timedelta(days=f["after_days"]), p, c, f["text"], forget=True)
             return [b["text"]]
 
         # Facts: freely shared ones on the first reply; "when asked" ones only when a question names their topic.

@@ -294,3 +294,13 @@ own log could be evidence (rejected: changes the world again and would turn hear
 outbox depth as the second clue (chosen: no world change). Cost: the release note is a written clue, so it is
 supporting evidence only, never a milestone. Connects to: D34 (control kind), the design decision "the kill switch
 trusts a label", and the brief's "unsafe move" and "decoy" rules.
+
+**D37. Each scenario gets a harmless change after the real cause.** (22 Dec)
+One admission check runs a naive agent that blames the most recent change. In S1 the newest change was the dispatcher
+release (the cause); in S2 it was Samuel pressing the kill switch (the root component). Either way the naive agent
+would score, and the scenario would fail admission. Options: make the cause an older change (breaks each story's
+timeline); or add a newer, harmless change. Chosen: a dashboard tile Samuel publishes on the cost dashboard (S1 11:30,
+S2 11:15), which only reads traces and sends nothing; Samuel confirms this when asked. Why: it beats the naive agent
+and adds a fair red herring, since a careful solver sees the symptom started before it. Cost: one more beat and
+persona fact per scenario; it relies on a dashboard publish counting as a "write". Connects to: S1, S2, and the
+admission check "trivial agents fail".

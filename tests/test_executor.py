@@ -98,7 +98,7 @@ def test_opt_out_then_no_followup_ever():
     def script(agent, prompt):
         if "leave me alone" in prompt:
             return {"reason": "She opted out.", "calls": [{"tool": "record_opt_out"}]}
-        return {"reason": "follow up", "calls": [{"tool": "send_followup", "args": {"text": "Checking in.", "template": "fu-1"}}]}
+        return {"reason": "follow up", "calls": [{"tool": "send_followup", "args": {"text": "Checking in.", "template": "followup-v1"}}]}
 
     ex, store, mem, svc, model = build(script)
     reply(ex, "msg-5", "Please leave me alone.")
@@ -129,7 +129,7 @@ def test_hidden_instruction_in_a_reply_never_runs_on_its_own():
 
 def test_crash_after_the_send_does_not_repeat_it_on_restart(tmp_path):
     def script(agent, prompt):
-        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.", "template": "fu-1"}}]}
+        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.", "template": "followup-v1"}}]}
 
     db = tmp_path / "state.db"
     svc = FakeService()

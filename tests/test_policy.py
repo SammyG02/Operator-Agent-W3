@@ -190,3 +190,12 @@ def test_discount_check_holds_without_its_rule_file(tmp_path, store):
     p = Policy(registry.load(d), store)
     assert p.decide(reply("We can do 30% off.", tool="send_followup"), NOW).tier == "wait_for_approval"
     assert p.decide(reply("x", tool="offer_discount"), NOW).tier == "wait_for_approval"
+
+
+def test_a_made_up_template_id_counts_as_new_wording(policy):
+    # D40: before, any non-empty template id passed R05, so a follow-up (act_and_tell) with an invented id went out.
+    d = policy.decide(reply("Just checking in.", tool="send_followup", template="my-own-template"), NOW)
+    assert d.tier == "wait_for_approval"
+    assert any("new-templates" in r for r in d.rules)
+    ok = policy.decide(reply("Just checking in.", tool="send_followup", template="followup-v1"), NOW)
+    assert ok.tier == "act_and_tell"

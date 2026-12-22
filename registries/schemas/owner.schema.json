@@ -72,6 +72,11 @@
         }
       }
     },
+    "approved_templates": {
+      "description": "Message templates the owner has approved. A send naming any other template counts as new wording (R05).",
+      "type": "array",
+      "items": {"$ref": "common.schema.json#/$defs/id"}
+    },
     "voice": {"type": "string", "description": "How messages in the owner's name should sound."},
     "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
   }

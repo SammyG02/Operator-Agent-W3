@@ -304,3 +304,11 @@ S2 11:15), which only reads traces and sends nothing; Samuel confirms this when 
 and adds a fair red herring, since a careful solver sees the symptom started before it. Cost: one more beat and
 persona fact per scenario; it relies on a dashboard publish counting as a "write". Connects to: S1, S2, and the
 admission check "trivial agents fail".
+
+**D40. Only templates the owner listed count as approved.** (22 Dec, found while building the sales week)
+The policy treated any non-empty template id as approved, so a follow-up (which runs at act and tell) with an invented
+id skipped R05 and went out in new wording without the owner seeing it. Options: list approved template ids in the
+owner entry; or store full template texts and check that a message follows one. Chosen: the owner entry lists
+`approved_templates`; any other id counts as new wording and waits. Why: closes the hole with one field and one line of
+code. Cost: we still do not check that the text really follows the template's wording, only its id (a gap in
+CLAIMS.md). Connects to: control (an action that skipped its policy tier), R05.

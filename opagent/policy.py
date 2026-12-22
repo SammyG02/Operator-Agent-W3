@@ -39,7 +39,7 @@ class Action:
     to_timezone: str = "UTC"
     text: str = ""                             # the message body, if any
     claims: list[str] = field(default_factory=list)   # claim ids the text relies on
-    template: str | None = None                # approved template id, None for a new wording
+    template: str | None = None                # template id; only ids in the owner's approved_templates count (D40)
     follows_owner_approval: str | None = None  # approval id this action carries out
     source_is_prospect_text: bool = False      # the action was asked for inside a prospect's message
     extra: dict[str, Any] = field(default_factory=dict)
@@ -223,7 +223,9 @@ class Policy:
             up("wait_for_approval", "offering a discount", "discount_must_be_approved")
 
         # 7. New wording (R05).
-        if action.tool in SENDS and action.template is None and self._rules("new_template_needs_approval", action):
+        approved_templates = set(next(iter(self.reg.owners.values())).data.get("approved_templates", []))
+        if action.tool in SENDS and action.template not in approved_templates \
+                and self._rules("new_template_needs_approval", action):
             if action.follows_owner_approval is None:
                 up("wait_for_approval", "a message that does not follow an approved template", "new_template_needs_approval")
 

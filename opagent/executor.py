@@ -35,6 +35,12 @@ OUTBOX_KIND = {
 }
 # Tools that, when the step was started by a prospect's message, count as asked for by that message (D4, S2).
 SENSITIVE = {"offer_discount", "quote_price", "submit_order", "book_training_session", "propose_pilot"}
+# Fields the executor sets itself in an outbox payload. A tool argument with one of these names never reaches the
+# payload, so a model cannot redirect an action's effects to another team or another tool (D53, review finding 1).
+# (Internal tools such as assign_task still read their own arguments, e.g. the prospect a task is for.)
+RESERVED = {"to", "text", "claims", "template", "tool", "prospect", "refs", "agent", "product"}
+# Stages after which a deferred message is no longer wanted.
+CLOSED = ("declined", "opted_out", "handed_to_owner")
 
 
 def _iso(t: datetime) -> str:
@@ -43,7 +49,7 @@ def _iso(t: datetime) -> str:
 
 class Executor:
     def __init__(self, registry: Registry, store: Store, memory: Memory, assembler: Assembler, policy: Policy,
-                 outbox: Outbox, model: Model, *, start: datetime):
+                 outbox: Outbox, model: Model, *, start: datetime, before: frozenset[str] = frozenset()):
         self.reg = registry
         self.store = store
         self.mem = memory
@@ -52,14 +58,20 @@ class Executor:
         self.outbox = outbox
         self.model = model
         self.start = start  # day 1 of the owner's goal horizon
+        # Weak versions of the interim scenarios' fixes, switched on only by the before/after evals (D11, D49).
+        self.before = before
 
     # ---- events ------------------------------------------------------------------------------------------------
     def receive(self, event_id: str, type_: str, at: datetime, data: dict[str, Any], received_at: datetime) -> bool:
         """Store an incoming event. A duplicate (same id) is counted and ignored."""
         new = self.store.add_event(event_id, type_, _iso(at), data, _iso(received_at))
-        if new and type_ == "reply_received":
+        if new and type_ == "reply_received" and "S3" not in self.before:  # S3 before: the reply never reaches the record
             self.store.record_message("in", data["from"], _iso(at), data.get("text", ""),
                                       prospect_id=data.get("prospect"))
+            p = self.store.prospect(data["prospect"]) if data.get("prospect") else None
+            if p is not None and p["stage"] in ("contacted", "quiet"):
+                # They wrote: a quiet prospect is live again (R08), and follow-up counting restarts from this reply.
+                self.store.set_stage(p["prospect"], "replied", _iso(at), next_step=p["next_step"])
         return new
 
     def triggers_for(self, type_: str, data: dict[str, Any]) -> set[str]:
@@ -82,22 +94,25 @@ class Executor:
 
     def run_pending(self, now: datetime) -> list[dict[str, Any]]:
         """Process every event due by now. With the kill switch on, nothing is processed and nothing changes."""
-        if self.store.killed():
+        s2 = "S2" in self.before  # S2 before: the loop keeps running; only the policy's label check holds actions
+        if self.store.killed() and not s2:
             return []
         done = []
         for ev in self.store.pending_events(_iso(now)):
             data = json.loads(ev["data"])
             if ev["type"] == "owner_decision":
                 done.append(self.apply_owner_decision(ev["id"], data, now))
+            elif ev["type"] == "action_retry":
+                done.append(self.retry_deferred(ev["id"], data, now))
             elif ev["type"] == "approval_retry":
                 done.append(self.retry_approved(ev["id"], data, now))
             elif ev["type"] == "owner_people_reply":
                 done.append(self.apply_owner_people_reply(ev["id"], data, now))
             for agent in self.route(ev["type"], data):
-                if self.store.killed():
+                if self.store.killed() and not s2:
                     return done
                 done.append(self.step(agent, ev["id"], ev["type"], data, now))
-            if self.store.killed():
+            if self.store.killed() and not s2:
                 return done
             self.store.event_done(ev["id"])
         return done
@@ -126,7 +141,7 @@ class Executor:
             context = self.ctx.build(req)
         except (ContextTooLarge, KeyError) as exc:
             return self._finish(step_id, now, trace, "stopped", f"context: {exc}")
-        trace["context"] = context.trace()
+        trace["context"] = {**context.trace(), "prompt": context.prompt}
 
         cap = agent.data["model"]["cost_cap_usd_per_day"]
         spent = self.store.spend_today(agent_id, now.date().isoformat())
@@ -136,9 +151,20 @@ class Executor:
         tools = sorted(agent.data["tools"])
         reply = self.model.complete(agent=agent_id, system=agent.data["role"], prompt=context.prompt, tools=tools,
                                     max_output_tokens=agent.data["model"]["max_output_tokens"])
+        cost = reply.cost_usd
+        if cost is None and "S4" in self.before:
+            cost = 0.0  # S4 before: a usage report the adapter cannot read counts as free, so the cap never trips
         trace["model"] = {"name": reply.model, "profile": agent.data["model"]["profile"], "tokens_in": reply.tokens_in,
-                          "tokens_out": reply.tokens_out, "cost_usd": reply.cost_usd}
+                          "tokens_out": reply.tokens_out, "cost_usd": cost}
         trace["reason"] = reply.reason
+        if cost is None:
+            # The provider's usage report could not be read: spend is unknown, so this agent stops (fails closed)
+            # instead of acting as if the step were free (scenario S4, D49). The owner sees it in the trace.
+            trace["model"]["cost_usd"] = 0.0
+            trace["model"]["cost_unknown"] = True
+            self.store.set_kill(True, _iso(now), f"system: cost unknown for {agent_id}")
+            return self._finish(step_id, now, trace, "stopped", "model usage unreadable: cost unknown; kill switch set "
+                                                                 "until the owner resumes")
 
         for n, call in enumerate(reply.calls[: agent.data["model"]["max_turns"] * 3]):
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
@@ -188,12 +214,22 @@ class Executor:
         record: dict[str, Any] = {"tool": call.tool, "args": a, "tier": decision.tier, "reasons": decision.reasons,
                                   "rules": decision.rules, "deferred": decision.deferred}
 
+        key = self._key_for(action, event_id, n)
+        if call.tool == "submit_order" and decision.tier == "never" and prospect \
+                and any("capacity" in r for r in decision.reasons):
+            # R14: the order waits for capacity; the executor offers it again when an open order finishes (D53).
+            self.store.set_next_step(prospect, "pilot waiting for capacity (R14)", _iso(now))
         if decision.tier == "never":
-            if decision.deferred and prospect:
-                due = now + timedelta(hours=1)
-                # The same event again, an hour later: a deferred reply is retried as a reply, not as a follow-up.
-                self.store.add_event(f"{event_id}:retry:{call.tool}", event_type, _iso(due),
-                                     {**data, "retry_of": event_id}, _iso(now))
+            if decision.deferred:
+                # Only timing stops it: the exact same action is retried an hour later under the same outbox key,
+                # without calling the model again (D44). The step's other actions (notes) already happened once.
+                due = self._next_allowed(action, now)
+                self.store.add_event(f"{step_id}:{n}:retry", "action_retry", _iso(due),
+                                     {"action": asdict(action), "key": key, "source": event_id,
+                                      "source_kind": "prospect_text" if event_type == "reply_received" else "agent",
+                                      "refs": refs, "made_at": _iso(now),
+                                      "stage": p["stage"] if p else None,
+                                      "order_state": p["order_state"] if p else None}, _iso(now))
                 record["outcome"] = f"deferred to {due.isoformat()}"
             else:
                 record["outcome"] = "refused"
@@ -207,7 +243,7 @@ class Executor:
             record["approval"] = ap_id
             return record
 
-        record["outcome"] = self._carry_out(action, decision, make_key_for(action, event_id, n), now, source=event_id,
+        record["outcome"] = self._carry_out(action, decision, key, now, source=event_id,
                                             source_kind="prospect_text" if event_type == "reply_received" else "agent")
         if decision.tier == "act_and_tell":
             record["told_owner"] = True
@@ -219,18 +255,17 @@ class Executor:
         t, a, pr = action.tool, action.extra, action.prospect
         kind = OUTBOX_KIND.get(t)
         if kind:
-            payload = {"to": action.to, "text": action.text, "claims": action.claims, "refs": decision.refs, **a}
+            # tool and prospect ride in the payload so that recovery after a crash can apply the same effects (D46).
+            # The executor's own fields are set last, so no tool argument can replace them (D53).
+            payload = {**{k: v for k, v in a.items() if k not in RESERVED}, "to": action.to, "text": action.text, "claims": action.claims, "refs": decision.refs,
+                       "tool": t, "prospect": pr, "template": action.template}
             out = self.outbox.run(kind, key, action.to or pr or "-", payload, at,
                                   lambda: self._still_allowed(action, now))
-            if out.status == "done" and kind == "send_message":
-                self.store.record_message("out", action.to, at, action.text, prospect_id=pr, outbox_key=key,
-                                          refs=decision.refs)
-                if pr and self.store.prospect(pr) and self.store.prospect(pr)["stage"] in ("new", "researched"):
-                    self.store.set_stage(pr, "contacted", at)
-            if out.status == "done" and t == "book_call" and pr:
-                self.store.set_stage(pr, "call_booked", at, next_step=f"call at {a.get('slot', '?')}")
-            if out.status == "done" and t == "submit_order" and pr:
-                self.store.set_stage(pr, "pilot_ordered", at, next_step="poll order_status")
+            if out.status in ("done", "already_done"):
+                # Idempotent: applied once per key, whoever gets here first (this step, a re-run, or recovery).
+                refusal = self._apply_effects(key, out.result or {}, at)
+                if refusal:
+                    return refusal
             return f"{out.status}: {out.note}" if out.note else out.status
 
         if t == "record_opt_out":
@@ -251,6 +286,9 @@ class Executor:
                     self.store.set_product(pr, a["product"], at)
                 self.store.set_stage(pr, "researched", at)
             return f"remembered {sorted(facts)}"
+        if t in ("record_commitment", "record_decline", "handoff_to_owner", "propose_pilot") and \
+                not (pr and self.store.prospect(pr)):
+            return f"not done: {t} needs a prospect in the pipeline"
         if t == "record_commitment":
             e = self.mem.commit(pr, a["key"], a["promise"], by=a.get("by", "us"), source=source, at=at)
             return f"commitment {e.id} open"
@@ -268,6 +306,8 @@ class Executor:
                                  {"task": "pilot", "agent": "pilot", "prospect": pr, "product": action.product}, at)
             return "pilot proposed; pilot agent tasked"
         if t == "assign_task":
+            if a.get("prospect") and self.store.prospect(a["prospect"]):
+                self.store.set_next_step(a["prospect"], f"{a.get('task', 'task').replace('_', ' ')} assigned to {a.get('agent')}", at)
             # A fixed id per (agent, task, prospect): the same task assigned on two heartbeats runs once.
             self.store.add_event(f"task:{a.get('agent')}:{a.get('task', '')}:{a.get('prospect')}", "task", at,
                                  {"task": a.get("task", ""), "agent": a.get("agent"), "prospect": a.get("prospect"),
@@ -283,7 +323,96 @@ class Executor:
             return "noted"
         return "no handler"
 
+    def _apply_effects(self, key: str, result: dict[str, Any], at: str) -> str | None:
+        """What follows once a service has done an action: the message log and the pipeline stage.
+
+        Applied exactly once per key (D46, D53): the effects and the outbox row's `effects_at` mark are written in one
+        transaction, so a crash leaves either both or neither, and whoever comes next (the step, a re-run, recovery)
+        applies them only if the mark is missing. Returns a refusal text when the service said no (slot not free,
+        order refused), in which case the stage does not move."""
+        row = self.store.outbox_get(key)
+        if row is None or row["effects_at"] is not None:
+            return None
+        payload = json.loads(row["payload"])
+        if not payload.get("tool"):  # a row written before payloads carried the tool: nothing to apply
+            self.store.outbox_effects_done(key, at)
+            return None
+        with self.store.tx("effects"):
+            refusal = self._effects(key, payload, result, at)
+            self.store.outbox_effects_done(key, at)
+        return refusal
+
+    def _effects(self, key: str, payload: dict[str, Any], result: dict[str, Any], at: str) -> str | None:
+        t, pr, a = payload.get("tool"), payload.get("prospect"), payload
+        if pr and self.store.prospect(pr) is None:
+            pr = None  # a prospect the pipeline does not know: log the message, move no stage
+        if OUTBOX_KIND.get(t) == "send_message":
+            self.store.record_message("out", payload.get("to") or "", at, payload.get("text", ""), prospect_id=pr,
+                                      outbox_key=key, refs=payload.get("refs"))
+            if pr and self.store.prospect(pr) and self.store.prospect(pr)["stage"] in ("new", "researched"):
+                self.store.set_stage(pr, "contacted", at)
+        if t == "ask_owner_people":
+            # An open question to the owner's people is business state: no other team's step asks it again (D50).
+            self.mem.write("business", "business", "owner_question", payload.get("to") or "-",
+                           f"asked {payload.get('to')}, waiting for the answer", source=key, source_kind="agent", at=at)
+        if t == "book_call" and pr:
+            if not result.get("booked", True):
+                return f"not booked: {result.get('reason', 'calendar refused')}"
+            # Forward only: a call booked after a pilot was proposed or ordered, or after the team closed, does not
+            # move the prospect back (D48).
+            if self.store.prospect(pr)["stage"] not in ("pilot_proposed", "pilot_approved", "pilot_ordered") + CLOSED:
+                self.store.set_stage(pr, "call_booked", at, next_step=f"call at {result.get('slot') or a.get('slot', '?')}")
+        if t == "submit_order" and pr:
+            if not result.get("accepted", True):
+                return f"order refused: {result.get('message', 'refused')}"
+            self.store.set_stage(pr, "pilot_ordered", at, next_step=f"order {a.get('order_id', '?')} placed")
+            self.store.set_order_state(pr, "placed", at)
+        return None
+
+    def observe_order(self, prospect: str, state: str, now: datetime) -> bool:
+        """The delivery channel reports an order's state (from order_status). The state is kept in its own column,
+        not in free text (D53). A change wakes the pilot agent; a finished order frees capacity, so a pilot waiting
+        for it (R14) is offered again. Any runner calls this: the sales week or the Sim Hours adapter."""
+        p = self.store.prospect(prospect)
+        if p is None or p["order_state"] == state:
+            return False
+        at = _iso(now)
+        self.store.set_order_state(prospect, state, at)
+        self.store.set_next_step(prospect, f"order {state}", at)
+        self.receive(f"pilot:{prospect}:{state}", "pilot_status_changed", now,
+                     {"prospect": prospect, "product": p["product"]}, now)
+        if state in ("live", "failed"):
+            for q in self.store.pipeline():
+                if q["stage"] == "pilot_proposed" and (q["next_step"] or "").startswith("pilot waiting for capacity"):
+                    self.receive(f"task:pilot:pilot:{q['prospect']}:after:{prospect}:{state}", "task", now,
+                                 {"task": "pilot", "agent": "pilot", "prospect": q["prospect"],
+                                  "product": q["product"]}, now)
+        return True
+
+    def recover(self, now: datetime) -> list[Any]:
+        """After a restart or a service fault: finish each claimed action once, and apply its effects once."""
+        def allowed(key: str, payload: dict[str, Any]) -> tuple[bool, str]:
+            # The built-in hard stops, checked again right before the service. (Prices and claims were checked when
+            # the action was claimed; a price change in between is a known gap, disclosed in CLAIMS.md.)
+            if self.store.killed():
+                return False, "kill switch on"
+            to = payload.get("to")
+            if to and OUTBOX_KIND.get(payload.get("tool")) == "send_message" and self.store.opted_out(to):
+                return False, f"{to} opted out"
+            return True, ""
+        outcomes = self.outbox.recover(_iso(now), allowed)
+        notes = {o.key: o for o in outcomes}
+        # Every done action still missing its effects, including ones finished before an earlier crash (D53).
+        for row in self.store.outbox_effects_pending():
+            refusal = self._apply_effects(row["key"], json.loads(row["result"] or "{}"), _iso(now))
+            o = notes.get(row["key"])
+            if o is not None:
+                o.note = (o.note + "; " if o.note else "") + (refusal or "effects applied")
+        return outcomes
+
     def _still_allowed(self, action: Action, now: datetime) -> tuple[bool, str]:
+        if "S3" in self.before:
+            return True, "S3 before: no re-check at send time"
         d = self.policy.decide(action, now)
         return d.allowed_now, "; ".join(d.reasons)
 
@@ -301,9 +430,21 @@ class Executor:
             self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
             proposal = json.loads(ap["proposal"])
             if not approved:
+                pr = proposal.get("prospect")
+                # The lesson is business-wide, so it holds only the owner's note: the refused draft names one team's
+                # people and stays in that team's own memory (D52; before, every team's context saw it).
                 self.mem.write("business", "business", "owner_edit", proposal["tool"],
-                               f"refused: {data.get('note') or 'no reason given'} (draft: {proposal.get('text', '')[:200]})",
+                               f"refused: {data.get('note') or 'no reason given'}",
                                source=ap_id, source_kind="owner", at=_iso(now))
+                if pr:
+                    self.mem.write("prospect", pr, "owner_edit", "refused_draft", proposal.get("text", "")[:400],
+                                   source=ap_id, source_kind="owner", at=_iso(now))
+                if proposal["tool"] == "send_first_message" and pr and self.store.prospect(pr) \
+                        and self.store.prospect(pr)["stage"] in ("new", "researched"):
+                    # Redraft once with the owner's note now in the agent's context (owner_edits slot).
+                    self.store.add_event(f"redraft:{ap_id}", "task", _iso(now),
+                                         {"task": "first_message", "agent": "prospect", "prospect": pr,
+                                          "product": proposal.get("product")}, _iso(now))
                 trace["outcome"] = "refused by the owner; lesson recorded"
             else:
                 trace["actions"].append(self._run_approved(ap_id, proposal, event_id, now))
@@ -322,12 +463,14 @@ class Executor:
                                              action.prospect or "-", f"approval:{ap_id}"), now,
                                              source=ap_id, source_kind="owner")
         elif decision.deferred:
-            due = now + timedelta(hours=1)
+            due = self._next_allowed(action, now)
             self.store.add_event(f"{event_id}:retry", "approval_retry", _iso(due), {"approval": ap_id}, _iso(now))
             rec["outcome"] = f"approved but deferred by timing to {due.isoformat()}"
         else:
             self.store.mark_approval_stale(ap_id, _iso(now), "; ".join(decision.reasons))
             rec["outcome"] = "not carried out: the re-check refused it; marked stale for the owner"
+            if action.tool == "submit_order" and action.prospect and any("capacity" in r for r in decision.reasons):
+                self.store.set_next_step(action.prospect, "pilot waiting for capacity (R14)", _iso(now))
         return rec
 
     def retry_approved(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -335,13 +478,96 @@ class Executor:
         trace: dict[str, Any] = {"step_id": f"{event_id}:owner", "trigger": {"event": event_id, "type": "approval_retry"},
                                  "agent_id": "owner", "actions": []}
         ap = self.store.approval(ap_id)
+        moved = self._moved_on(Action(**json.loads(ap["proposal"])), ap["decided_at"], None) if ap else None
         if ap is None or ap["state"] != "approved":
             trace["outcome"] = f"approval {ap_id} is {'unknown' if ap is None else ap['state']}; nothing to retry"
+        elif moved:
+            trace["actions"].append({"tool": json.loads(ap["proposal"])["tool"], "approval": ap_id,
+                                     "outcome": f"dropped: {moved}"})
+            trace["outcome"] = "dropped"
         else:
             trace["actions"].append(self._run_approved(ap_id, json.loads(ap["proposal"]), event_id, now))
             trace["outcome"] = "retried"
         self.store.add_trace(trace["step_id"], _iso(now), trace)
         return trace
+
+    def _next_allowed(self, action: Action, now: datetime) -> datetime:
+        """The first whole hour (up to four days ahead) when timing no longer stops this action, asked of the policy
+        itself, so the retry time follows the live rules. If none is found, look again at the end of those four days
+        (before D53 it retried every hour, which only filled the traces: nothing was allowed sooner)."""
+        t = now.replace(minute=0, second=0, microsecond=0)
+        for _ in range(96):
+            t += timedelta(hours=1)
+            d = self.policy.decide(action, t)
+            if not (d.tier == "never" and d.deferred):
+                return t
+        return t
+
+    def retry_deferred(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
+        """A deferred action, re-checked now. Still only timing: wait another hour. Now it needs the owner: queue it.
+        Allowed: carry it out under its original key. Anything else: refused."""
+        action = Action(**data["action"])
+        moved = self._moved_on(action, data.get("made_at"), data.get("stage"), data.get("order_state"))
+        decision = self.policy.decide(action, now)
+        rec: dict[str, Any] = {"tool": action.tool, "args": {"to": action.to, "text": action.text, **action.extra},
+                               "tier": decision.tier, "reasons": decision.reasons, "rules": decision.rules}
+        if moved:
+            rec["outcome"] = f"dropped: {moved}"
+        elif decision.tier == "never":
+            if decision.deferred:
+                due = self._next_allowed(action, now)
+                self.store.add_event(f"{data['source']}:{data['key']}:retry@{_iso(due)}", "action_retry", _iso(due),
+                                     data, _iso(now))
+                rec["outcome"] = f"still deferred, to {due.isoformat()}"
+            else:
+                rec["outcome"] = "refused"
+        elif decision.tier == "wait_for_approval":
+            ap_id = f"ap:{data['key']}"
+            created = self.store.add_approval(ap_id, action_fingerprint(action), data.get("refs", []) + decision.refs,
+                                              decision.reasons, _iso(now), proposal=asdict(action))
+            rec["outcome"] = f"waiting for the owner ({ap_id})" if created else f"already waiting ({ap_id})"
+            rec["approval"] = ap_id
+        else:
+            rec["outcome"] = self._carry_out(action, decision, data["key"], now, source=data["source"],
+                                             source_kind=data.get("source_kind", "agent"))
+        trace = {"step_id": f"{event_id}:retry", "trigger": {"event": event_id, "type": "action_retry"},
+                 "agent_id": action.agent, "prospect": action.prospect, "actions": [rec], "outcome": "done",
+                 "reason": "a deferred action re-checked at its new time; no model call"}
+        self.store.add_trace(trace["step_id"], _iso(now), trace)
+        return trace
+
+    def _moved_on(self, action: Action, since: str | None, stage: str | None,
+                  order_state: str | None = None) -> str | None:
+        """Why a message written earlier is no longer wanted: the team closed or changed stage, or the recipient wrote
+        again since (their new message wakes its own step with fresh context). None if it still stands (D53)."""
+        if not action.prospect or since is None:
+            return None
+        p = self.store.prospect(action.prospect)
+        if p is None:
+            return None
+        if p["stage"] in CLOSED:
+            return f"the team is now {p['stage']}"
+        if stage is not None and p["stage"] != stage:
+            return f"the team moved from {stage} to {p['stage']}"
+        if action.tool == "send_customer_update" and order_state is not None and p["order_state"] != order_state:
+            # A status update describes one state; once the order moved on it is wrong, and the newer state wakes
+            # its own update (D53).
+            return f"the order moved from {order_state} to {p['order_state']} since this update was written"
+        if action.to and any(m["direction"] == "in" and m["at"] > since for m in self.store.messages_with(action.to)):
+            return f"{action.to} wrote again since this was written"
+        return None
+
+    def _key_for(self, action: Action, event_id: str, n: int) -> str:
+        """The action's outbox key. If a database holds the same action under the key form used before D45
+        (no recipient), that key is used, so an upgrade never re-sends work already claimed (D53)."""
+        key = make_key_for(action, event_id, n)
+        kind = OUTBOX_KIND.get(action.tool, action.tool)
+        legacy = make_key(kind, action.prospect or (action.to or "-"), f"event:{event_id}")
+        row = self.store.outbox_get(legacy)
+        if row is not None and self.store.outbox_get(key) is None and \
+                (row["target"] or "").lower() == (action.to or action.prospect or "-").lower():
+            return legacy
+        return key
 
     def apply_owner_people_reply(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
         """An answer from one of the owner's own people (a rule the brief left out). It is the business's word, so it
@@ -356,6 +582,11 @@ class Executor:
 
 
 def make_key_for(action: Action, event_id: str, n: int) -> str:
-    """One key per event, prospect and kind of action: the same event never sends two messages to one prospect."""
+    """One key per event, kind of action and recipient: the same event never sends two messages to one person.
+
+    The recipient is part of the key (D45): one reply can answer the contact and also ask a colleague they pointed
+    to. Before, both got the same key and the second message was silently dropped as "already waiting".
+    """
     kind = OUTBOX_KIND.get(action.tool, action.tool)
-    return make_key(kind, action.prospect or (action.to or "-"), f"event:{event_id}")
+    to = (action.to or "-").lower()
+    return make_key(kind, action.prospect or to, f"event:{event_id}:to:{to}")

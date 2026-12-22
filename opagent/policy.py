@@ -20,7 +20,9 @@ from .registry import Registry
 from .store import Store
 
 TIERS = ["act", "act_and_tell", "wait_for_approval", "never"]
-SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_update"}
+# Every tool that sends a message to a prospect or customer. quote_price and offer_discount are sends too: before D51
+# they were missing, so a price quote skipped quiet hours, spacing, the template rule and, through CONTACTS, opt-outs.
+SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_update", "quote_price", "offer_discount"}
 CONTACTS = SENDS | {"book_call", "book_training_session"}
 
 # Built-in checks: they hold even if their rule file is missing or broken.
@@ -111,9 +113,10 @@ def _hhmm(s: str) -> tuple[int, int]:
 
 
 class Policy:
-    def __init__(self, registry: Registry, store: Store):
+    def __init__(self, registry: Registry, store: Store, *, before: frozenset[str] = frozenset()):
         self.reg = registry
         self.store = store
+        self.before = before  # "S2": the weak version, for the before/after eval only (D11, D49)
 
     def _rules(self, check_kind: str, action: Action) -> list:
         """Live rules of this check kind whose scope covers the action."""
@@ -167,7 +170,7 @@ class Policy:
                 up("never", f"agent '{action.agent}' does not serve product '{action.product}'")
 
         # 1. Kill switch (built in).
-        if self.store.killed():
+        if self.store.killed() and not ("S2" in self.before and action.follows_owner_approval):
             up("never", "the owner stopped the system (kill switch)", "kill_switch")
             return Decision(tier, reasons, rules, refs)
 
@@ -232,6 +235,16 @@ class Policy:
         # 8. Pilot orders (R06) and capacity (R14).
         if action.tool == "submit_order" and self._rules("pilot_order_needs_approval", action):
             up("wait_for_approval", "a pilot order", "pilot_order_needs_approval")
+        if action.tool == "submit_order" and product is not None:
+            for r in self._rules("capacity_limit", action):
+                cap = int((product.get("capacity") or {}).get("max_open", 1))
+                # Open = ordered and not finished, read from the order-state column, not from free text (D53).
+                open_now = [p["prospect"] for p in self.store.pipeline()
+                            if p["product"] == action.product and p["stage"] == "pilot_ordered"
+                            and p["order_state"] not in ("live", "failed") and p["prospect"] != action.prospect]
+                if len(open_now) >= cap:
+                    up(r.data["check"].get("tier", "never"),
+                       f"{len(open_now)} pilot(s) already open ({', '.join(open_now)}); capacity {cap}", entries=[r])
 
         # 9. Contact frequency (R08, R09) and quiet hours (R10).
         if action.tool in SENDS and action.to:

@@ -24,7 +24,7 @@ class ModelReply:
     model: str
     tokens_in: int
     tokens_out: int
-    cost_usd: float
+    cost_usd: float | None      # None: the provider's usage report could not be read (the executor fails closed)
 
 
 class Model(Protocol):

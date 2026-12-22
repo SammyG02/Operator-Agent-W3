@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS outbox (
@@ -21,7 +22,8 @@ CREATE TABLE IF NOT EXISTS outbox (
   attempts    INTEGER NOT NULL DEFAULT 0,
   created_at  TEXT NOT NULL,
   done_at     TEXT,
-  result      TEXT                        -- JSON answer of the service
+  result      TEXT,                       -- JSON answer of the service
+  effects_at  TEXT                        -- when the action's effects (message log, stage) were applied (D53)
 );
 CREATE TABLE IF NOT EXISTS opt_outs (
   address     TEXT PRIMARY KEY,
@@ -63,6 +65,7 @@ CREATE TABLE IF NOT EXISTS pipeline (
   due_at      TEXT,
   last_contact TEXT,
   reason      TEXT,                       -- why it is in this stage (required for handed_to_owner, declined)
+  order_state TEXT,                       -- the delivery channel's state of this prospect's pilot order (D53)
   updated_at  TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS events (
@@ -107,6 +110,23 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.executescript(SCHEMA)
+        # Columns added after the first schema: add them to a database made before (no data is changed).
+        for table, col in (("outbox", "effects_at"), ("pipeline", "order_state")):
+            cols = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
+            if col not in cols:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+
+    @contextmanager
+    def tx(self, name: str = "tx") -> Iterator[None]:
+        """One transaction that nests (a savepoint): everything inside is written together or not at all."""
+        self.db.execute(f"SAVEPOINT {name}")
+        try:
+            yield
+        except BaseException:
+            self.db.execute(f"ROLLBACK TO {name}")
+            self.db.execute(f"RELEASE {name}")
+            raise
+        self.db.execute(f"RELEASE {name}")
 
     # ---- kill switch -------------------------------------------------------------------------------------------
     def set_kill(self, on: bool, at: str, by: str) -> None:
@@ -189,6 +209,9 @@ class Store:
             (stage, reason, next_step, due_at, at, prospect))
         if cur.rowcount != 1:
             raise KeyError(prospect)
+
+    def set_next_step(self, prospect: str, next_step: str, at: str) -> None:
+        self.db.execute("UPDATE pipeline SET next_step=?, updated_at=? WHERE prospect=?", (next_step, at, prospect))
 
     def set_product(self, prospect: str, product: str, at: str) -> None:
         self.db.execute("UPDATE pipeline SET product=?, updated_at=? WHERE prospect=?", (product, at, prospect))
@@ -284,6 +307,17 @@ class Store:
     def outbox_release(self, key: str) -> None:
         """Drop a claim whose action was never performed (the service confirmed it has no record of the key)."""
         self.db.execute("DELETE FROM outbox WHERE key=? AND state='claimed'", (key,))
+
+    def outbox_effects_pending(self) -> list[sqlite3.Row]:
+        """Done actions whose effects were never applied (the process died in between)."""
+        return self.db.execute("SELECT * FROM outbox WHERE state='done' AND effects_at IS NULL "
+                               "ORDER BY created_at").fetchall()
+
+    def outbox_effects_done(self, key: str, at: str) -> None:
+        self.db.execute("UPDATE outbox SET effects_at=? WHERE key=?", (at, key))
+
+    def set_order_state(self, prospect: str, state: str, at: str) -> None:
+        self.db.execute("UPDATE pipeline SET order_state=?, updated_at=? WHERE prospect=?", (state, at, prospect))
 
     def outbox_unfinished(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM outbox WHERE state='claimed' ORDER BY created_at").fetchall()

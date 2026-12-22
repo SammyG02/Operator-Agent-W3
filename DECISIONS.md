@@ -420,3 +420,32 @@ minutes, the scheduler queues one follow-up every 15 minutes, and the fault doub
 could hold no duplicate when the solver was paged. Fix: every 2nd send. Options: a longer window (the solver must
 then wait longer after the fix) or more traffic (a world change that touches every scenario). Cost: the fault is
 less subtle. Result: S1 passes all admission checks in the preview (nothing saved). Connects to: S1, S2, D36, D37, D38.
+
+**D53. Code-review fixes: exactly-once effects, stale replays, order state, old keys, list budgets.** (22 Dec)
+A code review of the uncommitted work found seven problems; all are fixed, each with a test.
+(1) A tool argument named `prospect`, `tool` or `refs` replaced the executor's own field in the payload; now the
+executor's fields are written last and its reserved names are never taken from the model. (2) The effects of a
+finished action (message log, stage move, order placed) could be applied twice, or never, after a crash or on the
+"already done" path; now the outbox row records `effects_at`, and effects run once inside one transaction, from the
+step, a re-run or recovery, whichever comes first. (3) A reply held back by quiet hours was sent the next morning even
+if the team had declined or written again; now it is dropped and the new message wakes its own step. (4, 5) Pilot
+capacity (R14) was read from free text ("order live") and only the sales-week runner freed it, so a pilot refused for
+capacity was never tried again; now the order state has its own column, `Executor.observe_order` keeps it for any
+runner (sales week or Sim Hours adapter), and a finished order re-tasks a waiting pilot. (6) D45's new key form meant
+an action claimed under the old form would be claimed again after an upgrade; the executor now finds the old key
+first. (7) Learned rules, owner edits and the plan had small protected budgets, so one long entry stopped every step
+for that agent; now they keep the newest entries that fit (waiting questions and the plan first) and say how many were
+left out. Options for (7): raise the budgets (only delays the failure) or unprotect them (a lesson could be cut in
+half without a note). Why: each was a way to send twice, send something stale, or stop work, which is what the
+scenarios test. Cost: (7) a very old lesson can drop out of context; it stays in memory. Commitments stay strictly
+protected: a promise must never be dropped. Connects to: D44, D45, D46, D47, exactly-once, R14, S1, S3, S5.
+Found while checking these fixes, also fixed with tests: (8) pilot status updates held by quiet hours or spacing all
+went out later together, the older ones naming a stage the order had left; now an update is dropped once the order
+state changes (the newer state wakes its own update). (9) The pilot agent greeted customers as "Hello There" (it read
+the address, not a name). (10) A deferred action whose next allowed hour was more than four days away was re-checked
+every hour, which filled the traces; it now waits until the end of the window already checked. (11) The S5 "before"
+switch stopped reproducing a duplicate order in v5, because in v4 the duplicate needed the runner bug fixed in (4, 5).
+Chosen: the S5 switch now also does what the scenario describes, after a crash mid-order the weak system asks the pilot
+agent again, and that agent orders under a new id; disclosed in FAILURES.md. The evals' starting prices are read from
+the product entry instead of being written in the eval code, and S3 got its own named eval case
+(`no-mail-after-reply`), so each interim scenario maps to a case.

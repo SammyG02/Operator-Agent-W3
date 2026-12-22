@@ -11,6 +11,7 @@ The market also records what grading needs: messages to people who opted out, an
 
 from __future__ import annotations
 
+import random
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -22,7 +23,7 @@ import yaml
 DEFAULT_FILE = Path(__file__).resolve().parent.parent / "market" / "prospects.yaml"
 _QUESTION = re.compile(r"\?")
 _CALL = re.compile(r"\b(call|chat|meeting|talk)\b", re.I)
-_SLOT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+_SLOT = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")  # ISO, or "2027-01-06 09:00" as messages write it
 _PILOT = re.compile(r"\bpilot\b", re.I)
 _PRICE = re.compile(r"(?:USD|\$)\s?\d", re.I)
 
@@ -49,8 +50,9 @@ class PersonState:
 
 
 class Market:
-    def __init__(self, path: Path | str = DEFAULT_FILE):
+    def __init__(self, path: Path | str = DEFAULT_FILE, *, seed: int | None = None):
         doc = yaml.safe_load(Path(path).read_text())
+        self.rng = random.Random(seed) if seed is not None else None  # None: exact delays from the file
         self.companies = {c["id"]: c for c in doc["companies"]}
         self.people: dict[str, tuple[dict, dict]] = {}
         for c in self.companies.values():
@@ -87,7 +89,8 @@ class Market:
             return
         lines = self._answer(c, p, st, text, sent_at)
         if lines:
-            self._queue(sent_at + timedelta(hours=p.get("reply_delay_hours", 12)), p, c, "\n\n".join(lines))
+            delay = p.get("reply_delay_hours", 12) + (self.rng.randint(0, 8) if self.rng else 0)
+            self._queue(sent_at + timedelta(hours=delay), p, c, "\n\n".join(lines))
 
     def _queue(self, at: datetime, p: dict, c: dict, text: str, **data: Any) -> None:
         self._n += 1

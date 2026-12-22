@@ -80,7 +80,8 @@ class Memory:
             raise ValueError(f"unknown source kind {source_kind!r}")
         if kind == "commitment" and status is None:
             status = "open"
-        self.db.execute("BEGIN IMMEDIATE")
+        # A savepoint, not BEGIN: it nests, so a memory write can be part of a larger transaction (D53).
+        self.db.execute("SAVEPOINT memory_write")
         try:
             cur = self.db.execute(
                 "INSERT INTO memory(scope, subject, kind, key, value, source, source_kind, at, status) "
@@ -91,9 +92,10 @@ class Memory:
                 "UPDATE memory SET replaced_by=? WHERE scope=? AND subject=? AND kind=? AND key=? "
                 "AND replaced_by IS NULL AND id<>?",
                 (new_id, scope, subject, kind, key, new_id))
-            self.db.execute("COMMIT")
+            self.db.execute("RELEASE memory_write")
         except Exception:
-            self.db.execute("ROLLBACK")
+            self.db.execute("ROLLBACK TO memory_write")
+            self.db.execute("RELEASE memory_write")
             raise
         return self.get(new_id)
 

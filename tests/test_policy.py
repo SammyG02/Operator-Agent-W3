@@ -199,3 +199,42 @@ def test_a_made_up_template_id_counts_as_new_wording(policy):
     assert any("new-templates" in r for r in d.rules)
     ok = policy.decide(reply("Just checking in.", tool="send_followup", template="followup-v1"), NOW)
     assert ok.tier == "act_and_tell"
+
+
+def test_second_pilot_order_is_refused_while_one_is_open(policy, store):
+    """D47: R14 is checked by code. Before, its rule named a check the policy never ran."""
+    store.upsert_prospect("juniper", "Juniper", NOW.isoformat(), product="delivery-harness", stage="pilot_ordered",
+                          next_step="order queued")
+    order = Action(tool="submit_order", agent="pilot", product="delivery-harness", prospect="pallet-and-pine",
+                   extra={"order_id": "pilot-pp"})
+    d = policy.decide(order, NOW)
+    assert d.tier == "never" and any("one-pilot-at-a-time" in r for r in d.rules)
+    store.set_order_state("juniper", "live", NOW.isoformat())
+    assert policy.decide(order, NOW).tier == "wait_for_approval"
+
+
+def test_a_price_quote_is_a_send_opt_outs_and_quiet_hours_hold(policy, store):
+    """D51: quote_price was not in SENDS, so it skipped opt-out, quiet hours, spacing and the template rule."""
+    store.add_opt_out(LENA, NOW.isoformat(), "msg-1")
+    d = policy.decide(reply("The pilot is 5 accepted changes for USD 1,500.", tool="quote_price"), NOW)
+    assert d.tier == "never" and any("left alone" in r for r in d.reasons)
+    night = datetime(2026, 12, 22, 22, 0, tzinfo=timezone.utc)
+    d2 = policy.decide(reply("The pilot is 5 accepted changes for USD 1,500.", tool="quote_price",
+                             to="other@palletandpine.sandbox.test"), night)
+    assert d2.tier == "never" and d2.deferred
+
+
+def test_every_tool_that_mails_a_prospect_is_a_send():
+    """D51: the scope set of the send rules is itself checked against the executor's routing to the mail service."""
+    from opagent.executor import OUTBOX_KIND
+    from opagent.policy import SENDS
+    internal = {"ask_owner_people"}  # mail to the owner's own people, never to a prospect
+    mails = {t for t, k in OUTBOX_KIND.items() if k == "send_message"} - internal
+    assert mails <= SENDS, f"tools that mail a prospect but skip the send rules: {sorted(mails - SENDS)}"
+
+
+def test_a_tool_the_agent_does_not_list_is_never_allowed(policy):
+    """AUTONOMY.md 'never' line: an agent cannot use a tool its registry entry does not list."""
+    d = policy.decide(Action(tool="submit_order", agent="prospect", product="delivery-harness",
+                             prospect="pallet-and-pine", extra={"order_id": "x"}), NOW)
+    assert d.tier == "never" and "has no tool" in d.reasons[0]

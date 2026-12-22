@@ -138,11 +138,12 @@ class DeliverySandbox:
     STATES = [("queued", 0), ("discovering", 1), ("building", 6), ("testing", 20), ("deploying", 30), ("live", 32)]
     FIELDS = ("order_id", "run_id", "kind", "client_name", "request_text", "virtual_now")
 
-    def __init__(self, store: Store, clock: Callable[[], datetime]):
+    def __init__(self, store: Store, clock: Callable[[], datetime], *, max_open: int = 1):
         self.db = store.db
         self.db.executescript(SCHEMA)
         self.clock = clock
         self.faults = _Faults(clock)
+        self.max_open = max_open  # the Week 2 front door has run one order at a time
 
     def perform(self, kind: str, key: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.faults.check("delivery")
@@ -153,7 +154,7 @@ class DeliverySandbox:
         if r:
             return {"accepted": True, "product_id": f"prod-{payload['order_id']}", "message": "same order; first answer"}
         open_orders = [o for o in self._orders() if self.status(o["order_id"])["state"] != "live"]
-        if open_orders:
+        if len(open_orders) >= self.max_open:
             return {"accepted": False, "message": "one order at a time: another order is still open"}
         self.db.execute("INSERT INTO sb_orders VALUES (?,?,?,?)",
                         (payload["order_id"], key, self.clock().isoformat(), json.dumps(payload, sort_keys=True)))

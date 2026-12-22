@@ -54,7 +54,10 @@ class Outcome:
 
 class Outbox:
     def __init__(self, store: Store, services: dict[str, Service], *, max_attempts: int = 5,
-                 after_perform: Callable[[str], None] | None = None):
+                 after_perform: Callable[[str], None] | None = None, before: frozenset[str] = frozenset(),
+                 generation: int = 0):
+        self.before = before              # "S1": the weak version, for the before/after eval only (D11, D49)
+        self.generation = generation      # process restarts so far
         self.store = store
         self.services = services          # kind -> service
         self.max_attempts = max_attempts
@@ -67,6 +70,10 @@ class Outbox:
         still_allowed() is the policy check run at this moment; the outbox calls it right before the service, so a
         kill switch, opt-out or price change since the action was decided still stops it.
         """
+        if "S1" in self.before:
+            # Scenario S1's root cause: after a redeploy, the retry path builds its own key, so the step-key check
+            # cannot recognise work the previous process already did.
+            key = f"{key}#gen{self.generation}"
         if not self.store.outbox_claim(key, kind, target, payload, at):
             row = self.store.outbox_get(key)
             if row["state"] == "done":

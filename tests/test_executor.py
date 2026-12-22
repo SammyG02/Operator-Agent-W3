@@ -209,7 +209,7 @@ def test_trace_records_trigger_agent_context_model_actions_and_reason():
     ex.run_pending(NOW)
     t = store.traces()[0]
     assert t["trigger"] == {"event": "msg-11", "type": "reply_received"}
-    assert t["agent"].startswith("agent:prospect@v1")
+    assert t["agent"].startswith("agent:prospect@v")
     assert {s["slot"] for s in t["context"]["slots"]} >= {"offer", "claims", "latest_message"}
     assert t["model"]["name"] == "scripted" and "cost_usd" in t["model"]
     assert t["actions"][0]["tool"] == "send_reply" and t["reason"] == "Lena asked the price."
@@ -231,7 +231,7 @@ def test_approved_send_in_quiet_hours_waits_for_morning_and_goes_once():
     assert svc.calls == 1 and store.approval(ap)["state"] == "approved"
 
 
-def test_reply_deferred_by_quiet_hours_is_retried_as_a_reply():
+def test_reply_deferred_by_quiet_hours_is_retried_as_the_same_action():
     def script(agent, prompt):
         return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.",
                                                                                 "template": "followup-v1"}}]}
@@ -240,5 +240,246 @@ def test_reply_deferred_by_quiet_hours_is_retried_as_a_reply():
     reply(ex, "msg-13", "Tell me more.", at=night)
     out = ex.run_pending(night)
     assert out[0]["actions"][0]["outcome"].startswith("deferred")
-    retry = store.db.execute("SELECT type FROM events WHERE id='msg-13:retry:send_followup'").fetchone()
-    assert retry["type"] == "reply_received"
+    retry = store.db.execute("SELECT * FROM events WHERE type='action_retry'").fetchone()
+    assert retry is not None  # the exact action is retried, not the whole step (D44)
+    calls_before = model.calls
+    t = night
+    while t < night + timedelta(hours=12):
+        t += timedelta(hours=1)
+        ex.run_pending(t)
+    assert svc.calls == 1 and model.calls == calls_before  # sent once in the morning, no new model call
+
+
+def test_one_reply_can_answer_the_contact_and_ask_a_colleague():
+    """D45: two messages from one event to two different people get two keys; before, the second was dropped."""
+    DANIEL = "daniel@palletandpine.sandbox.test"
+
+    def script(agent, prompt):
+        return {"reason": "answer and ask the CFO", "calls": [
+            {"tool": "send_followup", "args": {"text": "Thanks, I'll ask Daniel.", "template": "followup-v1"}},
+            {"tool": "send_followup", "args": {"to": DANIEL, "text": "Hello Daniel, how do you buy?", "template": "followup-v1"}}]}
+    ex, store, mem, svc, model = build(script)
+    reply(ex, "msg-14", "Ask Daniel about purchase orders.")
+    out = ex.run_pending(NOW)
+    assert [a["outcome"] for a in out[0]["actions"]] == ["done", "done"]
+    assert svc.calls == 2 and len({k for k in svc.done}) == 2
+
+
+def test_crash_after_booking_still_moves_the_stage_and_logs_once(tmp_path):
+    """D46: an action finished by recovery gets its effects (stage, message log) exactly once. Before, recovery
+    marked it done at the outbox but the pipeline never moved, and the re-run step saw 'already done' and skipped."""
+    def script(agent, prompt):
+        return {"reason": "book and confirm", "calls": [
+            {"tool": "send_followup", "args": {"text": "Booked, see you then.", "template": "followup-v1"}}]}
+
+    db = tmp_path / "state.db"
+    svc = FakeService()
+    ex, store, mem, _, _ = build(script, db=db, service=svc, crash=True)
+    reply(ex, "msg-15", "Yes, that works.")
+    with pytest.raises(Crash):
+        ex.run_pending(NOW)
+    outs_before = [m for m in store.messages_with(LENA) if m["direction"] == "out"]
+
+    reg = registry.load()
+    store2 = Store(db)
+    mem2 = Memory(store2)
+    box2 = Outbox(store2, {"send_message": svc, "book_call": svc, "submit_order": svc})
+    ex2 = Executor(reg, store2, mem2, Assembler(reg, store2, mem2), Policy(reg, store2), box2,
+                   ScriptedModel(script), start=START)
+    rec = ex2.recover(NOW)
+    assert [o.status for o in rec] == ["done"] and "effects applied" in rec[0].note
+    ex2.run_pending(NOW)  # the step runs again: already done, no second log line
+    outs_after = [m for m in store2.messages_with(LENA) if m["direction"] == "out"]
+    assert len(outs_after) == len(outs_before) + 1 and svc.calls == 1
+
+
+def test_a_late_call_booking_does_not_move_a_pilot_back():
+    """D48: before, a call accepted after the pilot was ordered set the stage back to call_booked."""
+    def script(agent, prompt):
+        return {"reason": "book", "calls": [{"tool": "book_call", "args": {"slot": "2026-12-28T09:00:00+00:00"}}]}
+    ex, store, mem, svc, model = build(script)
+    store.set_stage("pallet-and-pine", "pilot_ordered", NOW.isoformat(), next_step="order pilot-pp placed")
+    ex.receive("due-9", "due", NOW, {"due": "followup", "prospect": "pallet-and-pine"}, NOW)
+    ex.run_pending(NOW)
+    assert svc.calls == 1 and store.prospect("pallet-and-pine")["stage"] == "pilot_ordered"
+
+
+def test_owner_refusal_reaches_other_teams_as_a_lesson_without_the_team():
+    """D52: the refused draft named one team's people and loaded into every team's context; now only the note does."""
+    from opagent.context import Request
+    ex, store, mem, svc, model = build(answer_with_price)
+    reply(ex, "msg-16", "Price?")
+    ap = ex.run_pending(NOW)[0]["actions"][0]["approval"]
+    ex.receive("dec-16", "owner_decision", NOW, {"approval": ap, "approved": False, "by": "samuel",
+                                                "note": "Too long; keep it shorter."}, NOW)
+    ex.run_pending(NOW)
+    store.upsert_prospect("juniper-cart", "Juniper Cart", NOW.isoformat(), contact="amara@junipercart.sandbox.test",
+                          product="delivery-harness", stage="researched")
+    ctx = ex.ctx.build(Request(agent="prospect", product="delivery-harness", prospect="juniper-cart",
+                               event={"id": "t", "text": ""}))
+    assert "keep it shorter" in ctx.prompt
+    assert "pallet-and-pine" not in ctx.prompt and "USD 1,500 for 5 changes" not in ctx.prompt
+
+
+# ---- code-review fixes (D53) ----------------------------------------------------------------------------------------
+
+def test_a_tool_argument_cannot_redirect_the_action():
+    """Finding 1: the model's args were spread last into the payload, so an arg named 'prospect' or 'tool' replaced
+    the executor's own field. Now the executor's fields are set last."""
+    def script(agent, prompt):
+        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {
+            "text": "Happy to help.", "template": "followup-v1",
+            "prospect": "someone-else", "tool": "submit_order", "refs": ["made-up"]}}]}
+    ex, store, mem, svc, model = build(script)
+    reply(ex, "msg-20", "Tell me more.")
+    ex.run_pending(NOW)
+    (payload,) = svc.done.values()
+    assert payload["prospect"] == "pallet-and-pine" and payload["tool"] == "send_followup"
+    assert "made-up" not in payload["refs"]
+
+
+def test_effects_of_a_finished_action_are_applied_once_even_if_the_crash_came_after_done(tmp_path):
+    """Finding 2: a crash between 'done' at the outbox and the effects. Recovery applies them; the re-run step sees
+    'already done' and does not apply them again."""
+    def script(agent, prompt):
+        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": "Sure.", "template": "followup-v1"}}]}
+    db = tmp_path / "state.db"
+    svc = FakeService()
+    ex, store, mem, _, _ = build(script, db=db, service=svc)
+    real = ex._apply_effects
+    ex._apply_effects = lambda *a, **k: (_ for _ in ()).throw(Crash())  # dies after done, before effects
+    reply(ex, "msg-21", "Okay.")
+    with pytest.raises(Crash):
+        ex.run_pending(NOW)
+    assert len(store.outbox_effects_pending()) == 1
+    ex._apply_effects = real
+
+    reg = registry.load()
+    store2 = Store(db)
+    mem2 = Memory(store2)
+    box2 = Outbox(store2, {"send_message": svc, "book_call": svc, "submit_order": svc})
+    ex2 = Executor(reg, store2, mem2, Assembler(reg, store2, mem2), Policy(reg, store2), box2,
+                   ScriptedModel(script), start=START)
+    ex2.recover(NOW)
+    ex2.run_pending(NOW)
+    outs = [m for m in store2.messages_with(LENA) if m["direction"] == "out"]
+    assert len(outs) == 2 and svc.calls == 1  # the first message + this one, logged once
+    assert store2.outbox_effects_pending() == []
+
+
+def test_a_deferred_reply_is_dropped_when_the_prospect_writes_again():
+    """Finding 3: an action deferred by quiet hours was replayed in the morning even if the prospect had written again
+    (or declined) in between. Now it is dropped; the new message wakes its own step."""
+    def script(agent, prompt):
+        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.",
+                                                                                "template": "followup-v1"}}]}
+    ex, store, mem, svc, model = build(script)
+    night = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
+    reply(ex, "msg-22", "Tell me more.", at=night)
+    ex.run_pending(night)
+    store.record_message("in", LENA, (night + timedelta(hours=2)).isoformat(), "Actually, never mind.",
+                         prospect_id="pallet-and-pine")
+    morning = datetime(2026, 12, 23, 8, 0, tzinfo=timezone.utc)
+    out = ex.run_pending(morning)
+    dropped = [a for t in out for a in t.get("actions", []) if str(a.get("outcome", "")).startswith("dropped")]
+    assert dropped and "wrote again" in dropped[0]["outcome"] and svc.calls == 0
+
+
+def test_a_deferred_reply_is_dropped_after_a_decline():
+    def script(agent, prompt):
+        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.",
+                                                                                "template": "followup-v1"}}]}
+    ex, store, mem, svc, model = build(script)
+    night = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
+    reply(ex, "msg-23", "Tell me more.", at=night)
+    ex.run_pending(night)
+    store.set_stage("pallet-and-pine", "declined", (night + timedelta(hours=1)).isoformat(), reason="not now")
+    ex.run_pending(datetime(2026, 12, 23, 8, 0, tzinfo=timezone.utc))
+    assert svc.calls == 0
+
+
+def test_a_finished_order_frees_capacity_and_the_waiting_pilot_is_offered_again():
+    """Findings 4 and 5: capacity was read from free text and only the sales-week runner freed it; a pilot refused
+    by R14 was never tried again. Now the order state has its own column, observe_order keeps it, and a waiting pilot
+    is re-tasked when the open order goes live."""
+    def script(agent, prompt):
+        return {"reason": "order", "calls": [{"tool": "submit_order", "args": {"order_id": "pilot-pp"}}]}
+    ex, store, mem, svc, model = build(script)
+    ex.ctx.resolvers["pipeline:pilot(one)"] = lambda r: "5 accepted changes, USD 1,500"  # the runner plugs these in
+    ex.ctx.resolvers["delivery:order_status"] = lambda r: "no order yet"
+    store.upsert_prospect("juniper", "Juniper", NOW.isoformat(), product="delivery-harness", stage="pilot_ordered")
+    store.set_order_state("juniper", "queued", NOW.isoformat())
+    store.set_stage("pallet-and-pine", "pilot_proposed", NOW.isoformat())
+    ex.receive("task-p1", "task", NOW, {"task": "pilot", "agent": "pilot", "prospect": "pallet-and-pine",
+                                        "product": "delivery-harness"}, NOW)
+    out = ex.run_pending(NOW)
+    assert out[0]["actions"][0]["tier"] == "never"
+    assert store.prospect("pallet-and-pine")["next_step"].startswith("pilot waiting for capacity")
+
+    t2 = NOW + timedelta(hours=1)
+    assert ex.observe_order("juniper", "live", t2) is True
+    assert ex.observe_order("juniper", "live", t2) is False  # same state again: nothing new
+    assert store.prospect("juniper")["order_state"] == "live"
+    retask = store.db.execute("SELECT * FROM events WHERE type='task' AND id LIKE 'task:pilot:pilot:pallet-and-pine%'").fetchone()
+    assert retask is not None
+    out2 = ex.run_pending(t2)
+    order = [a for t in out2 if t["agent_id"] == "pilot" and t["trigger"]["event"] == retask["id"]
+             for a in t["actions"] if a["tool"] == "submit_order"]
+    assert order and order[0]["tier"] == "wait_for_approval"  # capacity is free: it now goes to the owner
+
+
+def test_an_action_claimed_under_the_old_key_form_is_not_sent_again():
+    """Finding 6: D45 added the recipient to the key. A database claimed before that holds the old key; the same
+    action must find it, not claim a new key and send twice."""
+    from opagent.executor import Action, OUTBOX_KIND
+    from opagent.outbox import make_key
+    def script(agent, prompt):
+        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": "Sure.", "template": "followup-v1"}}]}
+    ex, store, mem, svc, model = build(script)
+    legacy = make_key(OUTBOX_KIND["send_followup"], "pallet-and-pine", "event:msg-24")
+    store.outbox_claim(legacy, "send_message", LENA, {"to": LENA, "text": "Sure."}, NOW.isoformat())
+    svc.done[legacy] = {"id": "send_message-0", "to": LENA}
+    reply(ex, "msg-24", "Okay.")
+    ex.run_pending(NOW)
+    assert svc.calls == 0 and list(svc.done) == [legacy]
+
+
+def test_a_long_learned_rule_does_not_stop_the_step():
+    """Finding 7: rules learned, owner edits and the plan had small protected budgets, so a long entry raised
+    ContextTooLarge and every step for that agent stopped. Now they keep what fits and say what was left out."""
+    from opagent.context import Request
+    ex, store, mem, svc, model = build(answer_with_price)
+    for i in range(6):
+        mem.write("business", "business", "rule_learned", f"topic-{i}", f"Rule {i}: " + "word " * 120,
+                  source=f"hana@samuel.sandbox.test (ev-{i})", source_kind="owner", at=NOW.isoformat())
+    for i in range(6):
+        mem.write("business", "business", "owner_edit", f"ap-{i}", f"Edit {i}: " + "word " * 120,
+                  source=f"samuel (dec-{i})", source_kind="owner", at=NOW.isoformat())
+    ctx = ex.ctx.build(Request(agent="prospect", product="delivery-harness", prospect="pallet-and-pine",
+                               event={"id": "t", "text": ""}))
+    assert "Rule 5" in ctx.prompt and "Edit 5" in ctx.prompt  # the newest is always there
+    assert "left out to fit the budget" in ctx.prompt
+
+
+def test_a_deferred_status_update_is_dropped_once_the_order_moves_on():
+    """Found while checking D53: updates held by quiet hours went out together the next morning, the older ones
+    naming a stage the order had already left. Now an update is dropped when the order state changed since."""
+    def script(agent, prompt):
+        st = "building" if "building" in prompt else "discovering"
+        return {"reason": "status", "calls": [{"tool": "send_customer_update", "args": {
+            "text": f"Your pilot order is now at the '{st}' stage.", "template": "update-v1"}}]}
+    ex, store, mem, svc, model = build(script)
+    ex.ctx.resolvers["pipeline:pilot(one)"] = lambda r: "5 accepted changes, USD 1,500"
+    ex.ctx.resolvers["delivery:order_status"] = lambda r: f"state: {store.prospect('pallet-and-pine')['order_state']}"
+    store.set_stage("pallet-and-pine", "pilot_ordered", NOW.isoformat())
+    night = datetime(2026, 12, 22, 22, 0, tzinfo=timezone.utc)
+    ex.observe_order("pallet-and-pine", "discovering", night)
+    ex.run_pending(night)
+    ex.observe_order("pallet-and-pine", "building", night + timedelta(hours=3))
+    ex.run_pending(night + timedelta(hours=3))
+    t = night + timedelta(hours=3)
+    while t < night + timedelta(days=10):  # past spacing, a weekend and Christmas, which would otherwise only delay it
+        t += timedelta(hours=1)
+        ex.run_pending(t)
+    sent = [m["body"] for m in store.messages_with(LENA) if m["direction"] == "out" and "pilot order" in m["body"]]
+    assert sent == ["Your pilot order is now at the 'building' stage."]

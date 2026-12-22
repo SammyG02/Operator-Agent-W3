@@ -72,6 +72,38 @@ def wrap_untrusted(text: str, source: str) -> str:
     return f'<PROSPECT_TEXT source="{source}">\n{clean}\n</PROSPECT_TEXT>'
 
 
+def fit_entries(entries: list[str], budget: int, *, chronological: bool = False) -> str:
+    """Keep the most important entries that fit the budget, whole, and say how many were left out (D53).
+
+    `entries` come in priority order (most important first) and are shown in that order, or reversed when
+    `chronological` (for newest-first entries shown oldest-first). A single entry longer
+    than the whole budget is shortened rather than dropped, so the most important fact is always there in part.
+    Used for list-like protected sources (owner edits, learned rules, the plan), where a long history must not stop
+    the step: older entries are left out on purpose and the note says so, which is not the same as cutting a fact
+    in half without saying so."""
+    if not entries:
+        return ""
+    room = max(1, budget - 12)  # room for the "left out" note
+    kept: list[int] = []
+    used = 0
+    for i, e in enumerate(entries):
+        t = tokens(e) + 1
+        if used + t <= room:
+            kept.append(i)
+            used += t
+        elif not kept:
+            entries = list(entries)
+            entries[i] = e[: max(0, room * 4 - 30)] + " [... shortened to fit]"
+            kept.append(i)
+            used = room
+            break
+    lines = [entries[i] for i in sorted(kept, reverse=chronological)]
+    left = len(entries) - len(kept)
+    if left:
+        lines.append(f"[{left} older entr{'y' if left == 1 else 'ies'} left out to fit the budget]")
+    return "\n".join(lines)
+
+
 def _cut(text: str, budget: int) -> tuple[str, bool]:
     if tokens(text) <= budget:
         return text, False
@@ -101,11 +133,20 @@ class Assembler:
             "memory:prospect.thread_summary(one)": self._summary,
             "memory:work.commitments(prospect)": lambda r: self._commitments(r.prospect),
             "memory:work.commitments(open)": lambda r: self._commitments(None),
+            "registry:product.objections": self._objections,
+            # Plugged in by whoever runs the system (the sales-week runner, or the Sim Hours adapter).
+            "calendar:free_slots": lambda r: "No calendar connected: propose no time.",
             "pipeline:all": self._pipeline,
             "approvals:decided_since_last_step": self._decisions,
             "event": self._event,
         }
         self.resolvers.update(extra_resolvers or {})
+        # List-like sources that pick what fits their slot's budget instead of failing the step (D53).
+        self.fitted: dict[str, Callable[[Request, int], str]] = {
+            "memory:business.owner_edits": lambda r, b: self._owner_edits(b),
+            "memory:business.rules_learned": lambda r, b: self._rules_learned(b),
+            "memory:work.plan": lambda r, b: self._plan(b),
+        }
 
     # ---- resolvers -----------------------------------------------------------------------------------------------
     def _owner_entry(self):
@@ -165,11 +206,40 @@ class Assembler:
         es = self.mem.open_commitments(prospect)
         return "\n".join(f"- ({e.subject}) {e.value} [since {e.at}, {e.source}]" for e in es) or "None open."
 
+    # Business-wide entries are shown with a neutral source (who and when), never the event or approval id they came
+    # from: those ids name the team that caused them, and one team's context must not carry another team (D52).
+    def _owner_edits(self, budget: int) -> str:
+        es = self.mem.current("business", "business", "owner_edit")[-5:]
+        lines = [f"- [{e.key}] {e.value} (from the owner, {e.at})" for e in reversed(es)]
+        return fit_entries(lines, budget, chronological=True) or "None."
+
+    def _rules_learned(self, budget: int) -> str:
+        """Rules the owner's people gave, and questions to them still waiting for an answer.
+
+        Waiting questions come first in priority (they stop the agent asking twice), then rules, newest first."""
+        learned = self.mem.current("business", "business", "rule_learned")
+        answered = {e.source.split(" ")[0] for e in learned}
+        pending = [e for e in self.mem.current("business", "business", "owner_question") if e.key not in answered]
+        lines = ([f"- asked {e.key}; waiting for the answer since {e.at}" for e in pending] +
+                 [f"- {e.value} (from {e.source.split(' ')[0]}, {e.at})" for e in reversed(learned[-5:])])
+        return fit_entries(lines, budget) or "None."
+
+    def _plan(self, budget: int) -> str:
+        """The plan first, then the forecast, newest first within each."""
+        es = (list(reversed(self.mem.current("work", "business", "plan"))) +
+              list(reversed(self.mem.current("work", "business", "forecast"))))
+        return fit_entries([e.line() for e in es], budget) or "No plan yet."
+
+    def _objections(self, r: Request) -> str:
+        return "\n".join(f"- Q: {o['question']} A: {o['answer']} [claims: {', '.join(o['uses_claims'])}]"
+                         for o in self._product(r).get("objections", [])) or "None listed."
+
     def _pipeline(self, r: Request) -> str:
         rows = self.store.pipeline()
         return "\n".join(
             f"{p['prospect']}: {p['stage']}; next: {p['next_step'] or '-'}; due: {p['due_at'] or '-'}; "
             f"last contact: {p['last_contact'] or '-'}" + (f"; reason: {p['reason']}" if p['reason'] else "")
+            + (f"; order: {p['order_state']}" if p['order_state'] else "")
             for p in rows) or "No prospects yet."
 
     def _decisions(self, r: Request) -> str:
@@ -189,10 +259,11 @@ class Assembler:
         slots: list[Slot] = []
 
         for src in recipe["sources"]:
+            fitted = self.fitted.get(src["from"])
             resolver = self.resolvers.get(src["from"])
-            if resolver is None:
+            if fitted is None and resolver is None:
                 raise KeyError(f"no resolver for context source {src['from']!r} ({agent.ref})")
-            text = resolver(req)
+            text = fitted(req, src["max_tokens"]) if fitted else resolver(req)
             if src.get("untrusted"):
                 text = wrap_untrusted(text, (req.event or {}).get("id", src["from"]))
             size = tokens(text)

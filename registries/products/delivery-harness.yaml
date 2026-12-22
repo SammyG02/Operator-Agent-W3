@@ -1,5 +1,6 @@
 # Product 1: the Week 2 delivery harness, sold as a service.
-# Every claim cites a file in the Week 2 repository (commit eb2e643). Prices are placeholders the owner kept (D9).
+# Every claim cites a file in the Week 2 repository (commit eb2e643); every limit names its source. Prices are
+# placeholders the owner kept (D9).
 kind: product
 id: delivery-harness
 version: 1
@@ -60,7 +61,7 @@ claims:
     text: That run cost USD 2.81 in model calls, by the harness's own records.
     evidence:
       - {source: week2, path: ledger/llm-calls.jsonl}
-      - {source: week2, path: RESULTS.md}
+      - {source: week2, path: evidence/simhours-runs.md}
   - id: money-in-code
     text: >-
       Money is guarded in code, not left to the AI: an approval limit, never more than was paid, one payment per order,
@@ -94,11 +95,13 @@ limits:
     text: The checks miss some cases (1 of 6 planted bugs, three rules with no check).
     source: week2:CLAIMS.md#G3,G33
   - id: support-desk-only
-    text: Tested only on support-desk style apps (returns, refunds, subscriptions); nothing on other stacks or domains.
-    source: handover section 4
+    text: >-
+      Tested only on the three clients of its Sim Hours runs (Larkspur Pantry, Halden Trail and a contract-check shop);
+      nothing on other stacks or domains.
+    source: week2:evidence/simhours-runs.md (every run listed; client names)
   - id: one-order-at-a-time
-    text: It has only ever run one order at a time; larger loads are untested.
-    source: handover section 4
+    text: It has only ever run one order at a time (its 34 Sim Hours runs never overlapped); larger loads are untested.
+    source: week2:evidence/simhours-runs.md (start and end of each run)
   - id: no-on-premise
     text: It runs on the owner's machine and Sim Hours' relay; it does not build inside a customer's own servers.
     source: week2:README.md
@@ -107,7 +110,7 @@ limits:
     source: week2:CLAIMS.md#G5
   - id: price-not-measured
     text: The per-change price is the owner's offer, not something Week 2 measured.
-    source: handover section 4
+    source: this repository, DECISIONS.md D9 (prices are the owner's placeholders)
 delivery_channel:
   kind: factory_contract_v1
   contract: factory/1.0.0

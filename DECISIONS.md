@@ -565,3 +565,11 @@ the code, registries and market (`opagent/version.py`) is stored with each eval 
 refuses unless the newest (or named) results passed every case on that same fingerprint. The split/merged
 comparison now runs on all three seeds and reports one value per seed. Cost: every change, even to a rule, needs an
 eval run (about four minutes) before a sales week can be published. Connects to: Validation rubric, D2, D49.
+
+**D64. Every limit and claim cites a file a grader can open.** (22 Dec, audit B11 and E) Three limits cited "handover
+section 4", which lives in the git-ignored `private/` folder, and the $2.81 claim cited Week 2's `RESULTS.md`, which
+does not contain that figure. Chosen: the two capacity and scope limits cite Week 2's `evidence/simhours-runs.md`
+(its 34 runs never overlap; its three clients are Larkspur Pantry, Halden Trail and a contract-check shop, so the
+limit now names them rather than saying "support-desk style"); the price limit cites DECISIONS D9; the $2.81 claim
+cites `ledger/llm-calls.jsonl` (actual cost of run 01a290f1: 2.81) and `evidence/simhours-runs.md`. A test refuses a
+limit that cites the handover. Cost: none. Connects to: hard rule "every claim about the harness cites a Week 2 file".

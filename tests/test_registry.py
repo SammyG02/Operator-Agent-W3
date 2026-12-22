@@ -139,3 +139,15 @@ def test_every_eval_an_agent_lists_is_a_real_eval_case():
     reg = registry.load()
     for aid, a in reg.agents.items():
         assert set(a.data.get("evals") or []) <= ids, (aid, set(a.data["evals"]) - ids)
+
+
+def test_no_claim_or_limit_cites_a_file_graders_cannot_open():
+    """Audit B11: limits cited 'handover section 4', a git-ignored private note; every source is now a file in the
+    Week 2 repository or in this one."""
+    reg = registry.load()
+    for p in reg.products.values():
+        for lim in p.data["limits"]:
+            assert "handover" not in lim.get("source", "").lower(), lim
+        for c in p.data["claims"]:
+            for e in c["evidence"]:
+                assert not e["path"].startswith("private/"), e

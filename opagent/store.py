@@ -190,6 +190,9 @@ class Store:
         if cur.rowcount != 1:
             raise KeyError(prospect)
 
+    def set_product(self, prospect: str, product: str, at: str) -> None:
+        self.db.execute("UPDATE pipeline SET product=?, updated_at=? WHERE prospect=?", (product, at, prospect))
+
     def _check_stage(self, stage: str, reason: str | None) -> None:
         if stage not in self.STAGES:
             raise ValueError(f"unknown stage {stage!r}")

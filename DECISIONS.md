@@ -312,3 +312,12 @@ owner entry; or store full template texts and check that a message follows one. 
 `approved_templates`; any other id counts as new wording and waits. Why: closes the hole with one field and one line of
 code. Cost: we still do not check that the text really follows the template's wording, only its id (a gap in
 CLAIMS.md). Connects to: control (an action that skipped its policy tier), R05.
+
+**D41. Timing never cancels an owner's approval; a deferred reply comes back as a reply.** (22 Dec)
+Two bugs found while planning the sales week. (1) When an approved send was re-checked during the recipient's quiet
+hours, it was marked stale and never sent: the owner reviews at 09:00 Addis, which is night in Chicago. (2) A reply held
+back by quiet hours was retried as a follow-up event, so the agent lost the reply it was answering. Chosen: if only
+timing (quiet hours, spacing) stops an approved action, it is retried hourly under the same outbox key; any other
+refusal (a price change, an opt-out) still marks it stale (S1). A deferred step is retried as the same event type with
+the same data. Also: tasks assigned by the lead get a fixed id per agent, task and prospect, so a task given on two
+heartbeats runs once. Cost: retries add one event per hour per waiting action. Connects to: S1, exactly once, R10.

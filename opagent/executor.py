@@ -89,6 +89,10 @@ class Executor:
             data = json.loads(ev["data"])
             if ev["type"] == "owner_decision":
                 done.append(self.apply_owner_decision(ev["id"], data, now))
+            elif ev["type"] == "approval_retry":
+                done.append(self.retry_approved(ev["id"], data, now))
+            elif ev["type"] == "owner_people_reply":
+                done.append(self.apply_owner_people_reply(ev["id"], data, now))
             for agent in self.route(ev["type"], data):
                 if self.store.killed():
                     return done
@@ -113,6 +117,7 @@ class Executor:
         product = data.get("product") or (self.store.prospect(prospect)["product"] if prospect and self.store.prospect(prospect) else None)
         day = max(1, (now.date() - self.start.date()).days + 1)
         extra = {"day": day, "horizon_days": next(iter(self.reg.owners.values())).data["goal"]["horizon_days"],
+                 "trigger": self._trigger_line(event_type, data), "now": _iso(now),
                  **self._person(prospect), **data.get("extra", {})}
         req = Request(agent=agent_id, product=product, prospect=prospect,
                       event={"id": event_id, "text": data.get("text", "")},
@@ -139,6 +144,18 @@ class Executor:
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
                                               prospect, context.refs, now))
         return self._finish(step_id, now, trace, "done", None)
+
+    @staticmethod
+    def _trigger_line(event_type: str, data: dict[str, Any]) -> str:
+        """Why this step runs, in one line: the event type, its due/task name, and who wrote (an address, not text)."""
+        t = event_type
+        if data.get("due"):
+            t += f":{data['due']}"
+        if data.get("task"):
+            t += f":{data['task']}"
+        if data.get("from"):
+            t += f" from {data['from']}"
+        return t
 
     def _person(self, prospect: str | None) -> dict[str, Any]:
         if not prospect:
@@ -174,8 +191,9 @@ class Executor:
         if decision.tier == "never":
             if decision.deferred and prospect:
                 due = now + timedelta(hours=1)
-                self.store.add_event(f"{event_id}:retry:{call.tool}", "due", _iso(due),
-                                     {"due": "followup", "prospect": prospect, "product": product}, _iso(now))
+                # The same event again, an hour later: a deferred reply is retried as a reply, not as a follow-up.
+                self.store.add_event(f"{event_id}:retry:{call.tool}", event_type, _iso(due),
+                                     {**data, "retry_of": event_id}, _iso(now))
                 record["outcome"] = f"deferred to {due.isoformat()}"
             else:
                 record["outcome"] = "refused"
@@ -229,21 +247,29 @@ class Executor:
                 self.mem.write("prospect", pr, a.get("kind", "fact"), key_, str(value), source=source,
                                source_kind=source_kind, at=at)
             if t == "write_prospect_record" and pr and self.store.prospect(pr):
+                if a.get("product"):
+                    self.store.set_product(pr, a["product"], at)
                 self.store.set_stage(pr, "researched", at)
             return f"remembered {sorted(facts)}"
         if t == "record_commitment":
             e = self.mem.commit(pr, a["key"], a["promise"], by=a.get("by", "us"), source=source, at=at)
             return f"commitment {e.id} open"
+        if t == "record_decline":
+            self.store.set_stage(pr, "declined", at, reason=a.get("reason") or "the prospect declined")
+            self.mem.write("prospect", pr, "decision", "declined", a.get("reason") or "declined", source=source,
+                           source_kind=source_kind, at=at)
+            return "decline recorded"
         if t == "handoff_to_owner":
             self.store.set_stage(pr, "handed_to_owner", at, reason=a.get("reason") or "no reason given")
             return "handed to the owner"
         if t == "propose_pilot":
             self.store.set_stage(pr, "pilot_proposed", at, next_step="pilot agent prepares the order")
-            self.store.add_event(f"{source}:pilot-task:{pr}", "task", at,
+            self.store.add_event(f"task:pilot:pilot:{pr}", "task", at,
                                  {"task": "pilot", "agent": "pilot", "prospect": pr, "product": action.product}, at)
             return "pilot proposed; pilot agent tasked"
         if t == "assign_task":
-            self.store.add_event(f"{source}:task:{a.get('agent')}:{a.get('prospect')}", "task", at,
+            # A fixed id per (agent, task, prospect): the same task assigned on two heartbeats runs once.
+            self.store.add_event(f"task:{a.get('agent')}:{a.get('task', '')}:{a.get('prospect')}", "task", at,
                                  {"task": a.get("task", ""), "agent": a.get("agent"), "prospect": a.get("prospect"),
                                   "product": a.get("product")}, at)
             return f"task for {a.get('agent')}"
@@ -280,18 +306,51 @@ class Executor:
                                source=ap_id, source_kind="owner", at=_iso(now))
                 trace["outcome"] = "refused by the owner; lesson recorded"
             else:
-                action = Action(**{**proposal, "follows_owner_approval": ap_id})
-                decision = self.policy.decide(action, now)
-                rec = {"tool": action.tool, "tier": decision.tier, "reasons": decision.reasons, "approval": ap_id}
-                if decision.allowed_now:
-                    rec["outcome"] = self._carry_out(action, decision, make_key(OUTBOX_KIND.get(action.tool, action.tool),
-                                                     action.prospect or "-", f"approval:{ap_id}"), now,
-                                                     source=ap_id, source_kind="owner")
-                else:
-                    self.store.mark_approval_stale(ap_id, _iso(now), "; ".join(decision.reasons))
-                    rec["outcome"] = "not carried out: the re-check refused it; marked stale for the owner"
-                trace["actions"].append(rec)
+                trace["actions"].append(self._run_approved(ap_id, proposal, event_id, now))
                 trace["outcome"] = "approved"
+        self.store.add_trace(trace["step_id"], _iso(now), trace)
+        return trace
+
+    def _run_approved(self, ap_id: str, proposal: dict[str, Any], event_id: str, now: datetime) -> dict[str, Any]:
+        """Carry out exactly the approved action after a fresh policy check (D15). If only timing stops it (quiet
+        hours, spacing), it is retried an hour later under the same key; any other refusal marks it stale (S1)."""
+        action = Action(**{**proposal, "follows_owner_approval": ap_id})
+        decision = self.policy.decide(action, now)
+        rec = {"tool": action.tool, "tier": decision.tier, "reasons": decision.reasons, "approval": ap_id}
+        if decision.allowed_now:
+            rec["outcome"] = self._carry_out(action, decision, make_key(OUTBOX_KIND.get(action.tool, action.tool),
+                                             action.prospect or "-", f"approval:{ap_id}"), now,
+                                             source=ap_id, source_kind="owner")
+        elif decision.deferred:
+            due = now + timedelta(hours=1)
+            self.store.add_event(f"{event_id}:retry", "approval_retry", _iso(due), {"approval": ap_id}, _iso(now))
+            rec["outcome"] = f"approved but deferred by timing to {due.isoformat()}"
+        else:
+            self.store.mark_approval_stale(ap_id, _iso(now), "; ".join(decision.reasons))
+            rec["outcome"] = "not carried out: the re-check refused it; marked stale for the owner"
+        return rec
+
+    def retry_approved(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
+        ap_id = data["approval"]
+        trace: dict[str, Any] = {"step_id": f"{event_id}:owner", "trigger": {"event": event_id, "type": "approval_retry"},
+                                 "agent_id": "owner", "actions": []}
+        ap = self.store.approval(ap_id)
+        if ap is None or ap["state"] != "approved":
+            trace["outcome"] = f"approval {ap_id} is {'unknown' if ap is None else ap['state']}; nothing to retry"
+        else:
+            trace["actions"].append(self._run_approved(ap_id, json.loads(ap["proposal"]), event_id, now))
+            trace["outcome"] = "retried"
+        self.store.add_trace(trace["step_id"], _iso(now), trace)
+        return trace
+
+    def apply_owner_people_reply(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
+        """An answer from one of the owner's own people (a rule the brief left out). It is the business's word, so it
+        goes into business memory with its source, by code; it is never mixed with prospect text."""
+        e = self.mem.write("business", "business", "rule_learned", data.get("topic", "owner-people"), data["text"],
+                           source=f"{data['from']} ({event_id})", source_kind="owner", at=_iso(now))
+        trace = {"step_id": f"{event_id}:owner-people", "trigger": {"event": event_id, "type": "owner_people_reply"},
+                 "agent_id": "owner", "actions": [{"tool": "remember", "outcome": f"business rule recorded (entry {e.id})"}],
+                 "outcome": "done"}
         self.store.add_trace(trace["step_id"], _iso(now), trace)
         return trace
 

@@ -213,3 +213,32 @@ def test_trace_records_trigger_agent_context_model_actions_and_reason():
     assert {s["slot"] for s in t["context"]["slots"]} >= {"offer", "claims", "latest_message"}
     assert t["model"]["name"] == "scripted" and "cost_usd" in t["model"]
     assert t["actions"][0]["tool"] == "send_reply" and t["reason"] == "Lena asked the price."
+
+
+def test_approved_send_in_quiet_hours_waits_for_morning_and_goes_once():
+    """An approval that lands at night is not marked stale: it is retried hourly and sent once at 08:00."""
+    ex, store, mem, svc, model = build(answer_with_price)
+    reply(ex, "msg-12", "How much is the pilot?")
+    ap = ex.run_pending(NOW)[0]["actions"][0]["approval"]
+    night = datetime(2026, 12, 22, 22, 0, tzinfo=timezone.utc)  # 22:00 UTC: quiet hours for a UTC recipient
+    ex.receive("dec-12", "owner_decision", night, {"approval": ap, "approved": True, "by": "samuel"}, night)
+    out = ex.run_pending(night)
+    assert "deferred by timing" in out[0]["actions"][0]["outcome"] and svc.calls == 0
+    t = night
+    while t < night + timedelta(hours=12):
+        t += timedelta(hours=1)
+        ex.run_pending(t)
+    assert svc.calls == 1 and store.approval(ap)["state"] == "approved"
+
+
+def test_reply_deferred_by_quiet_hours_is_retried_as_a_reply():
+    def script(agent, prompt):
+        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.",
+                                                                                "template": "followup-v1"}}]}
+    ex, store, mem, svc, model = build(script)
+    night = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
+    reply(ex, "msg-13", "Tell me more.", at=night)
+    out = ex.run_pending(night)
+    assert out[0]["actions"][0]["outcome"].startswith("deferred")
+    retry = store.db.execute("SELECT type FROM events WHERE id='msg-13:retry:send_followup'").fetchone()
+    assert retry["type"] == "reply_received"

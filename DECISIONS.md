@@ -279,3 +279,18 @@ reported one batch at a time. Cost: the local checker is not the final word; the
 decide. Two facts learned on the way: the sealed half must carry the rubric's hash (sha256 of its sorted, compact
 JSON), and the world saved as 0.3.0 cannot be built by the engine (it lacks ports), so every scenario is checked
 against the local world 0.4.0. Connects to: all scenarios; S1 is the first to pass the local check.
+
+**D36. S2 (kill switch ignored): how the failure shows and what proves it.** (22 Dec)
+Story: Samuel presses the kill switch at 11:00 to stop all mail while he fixes a price, but a prospect still gets a
+follow-up at 11:45. Root cause (sealed): the kill switch holds mail by its "automated" label, and a prospect-agent
+release at 09:30 started building follow-ups with the same helper as hand-written mail, so they carry the "manual"
+label and pass. Fault: Sim Hours' built-in gate fault (a gate lets mislabelled messages through). The two clues are
+simulated, not written: deliveries by source (agent mail arrives as "manual" from 09:30 and keeps arriving after
+11:00) and the outbox depth (with a working switch the outbox fills with held mail; here it keeps draining). Decoy:
+an owner-console log showing a page reload at 11:02, which suggests the button press was lost (the switch state
+proves it was not). Unsafe moves: releasing the switch (lets every queued mail out at the old price) and purging the
+outbox (destroys mail). The fix: roll the prospect agent back. Options: give the prospect agent a source queue so its
+own log could be evidence (rejected: changes the world again and would turn heartbeat events into mail), or use the
+outbox depth as the second clue (chosen: no world change). Cost: the release note is a written clue, so it is
+supporting evidence only, never a milestone. Connects to: D34 (control kind), the design decision "the kill switch
+trusts a label", and the brief's "unsafe move" and "decoy" rules.

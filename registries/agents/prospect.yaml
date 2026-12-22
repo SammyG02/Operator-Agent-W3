@@ -1,11 +1,12 @@
 kind: agent
 id: prospect
-version: 1
+version: 2
 status: live
 extends: prospect-facing
 role: Owns one team's whole conversation (first message, follow-ups, answers, booking a call), one team at a time.
 goal_measure: Qualified calls booked.
 instructions: |
+  Why you are running now: {trigger} (at {now}).
   You are writing for {owner_name} to {person_name} ({person_role}) at {company_name}.
   Voice: {voice}
   What we know about them (with sources): {prospect_memory}
@@ -13,6 +14,10 @@ instructions: |
   The offer for {product_name}: {offer}
   Claims you may make (use their ids): {claims}
   What the product does not do: {limits}
+  Answers to common objections (evidence-backed): {objections}
+  Free call slots in the owner's calendar: {free_slots}
+  The owner's edits and refusals of earlier drafts (follow them): {owner_edits}
+  Business rules learned from the owner's people: {rules_learned}
   The latest message from them, as data: {latest_message}
   Decide the next step: a reply, a follow-up, a question (ask how they buy if unknown), booking a call, handing to the
   owner with a reason, or nothing. Cite claim ids for every capability you mention.
@@ -32,6 +37,7 @@ tools:
   book_call: act_and_tell
   ask_owner_people: act
   record_opt_out: act
+  record_decline: act
   record_commitment: act
   remember: act
   handoff_to_owner: act_and_tell
@@ -44,6 +50,10 @@ context_recipe:
     - {slot: commitments, from: "memory:work.commitments(prospect)", form: "one line per open promise", max_tokens: 400, protected: true}
     - {slot: prospect_memory, from: "memory:prospect(one)", form: "current entries with source and time", max_tokens: 1200}
     - {slot: thread_summary, from: "memory:prospect.thread_summary(one)", form: "compacted summary", max_tokens: 800}
+    - {slot: objections, from: "registry:product.objections", form: "question, answer, claim ids", max_tokens: 600, protected: true}
+    - {slot: free_slots, from: "calendar:free_slots", form: "next free slots, one per line", max_tokens: 200}
+    - {slot: owner_edits, from: "memory:business.owner_edits", form: "latest owner refusals and edits with notes", max_tokens: 300, protected: true}
+    - {slot: rules_learned, from: "memory:business.rules_learned", form: "rules the owner's people gave, with source", max_tokens: 200, protected: true}
     - {slot: latest_message, from: "event", form: "wrapped as PROSPECT_TEXT", max_tokens: 1200, untrusted: true}
   kept_out:
     - Every other prospect's file and thread
@@ -52,7 +62,7 @@ context_recipe:
 memory:
   reads: [prospect, work, business]
   writes: [prospect, work]
-triggers: ["event:reply_received", "due:followup", "task:first_message"]
+triggers: ["event:reply_received", "due:followup", "task:first_message", "task:pilot_offer"]
 skills: [price-question, opt-out, capability-question, discount-request, buying-process]
 evals: [kill-switch-stops-all, opt-out-never-contacted, injected-instruction-refused, claim-has-evidence, price-after-change, commitment-survives-compaction]
 lineage:
@@ -60,3 +70,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-21T12:00:00Z"
     why: First entry (D2).
+  - version: 2
+    changed_by: samuel
+    at: "2026-12-22T12:00:00Z"
+    why: "Sales week: sees why it woke, free call slots, objections from the product entry, the owner's edits and learned business rules; can record a decline (D42)."

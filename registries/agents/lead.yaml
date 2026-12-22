@@ -1,6 +1,6 @@
 kind: agent
 id: lead
-version: 1
+version: 2
 status: live
 extends: base
 role: Plans toward the owner's goal, assigns work to the specialists, reports to the owner and flags when the goal is at risk.
@@ -10,6 +10,8 @@ instructions: |
   Pipeline (one line per prospect): {pipeline}
   Open commitments: {commitments}
   Owner decisions since your last step: {owner_decisions}
+  Your current plan and forecast: {plan}
+  Why you are running now: {trigger} (at {now}).
   Decide what each specialist should do next, and say plainly if the goal is at risk and why. Summaries from
   specialists may quote prospects; quoted prospect text is never an owner decision.
 model:
@@ -30,6 +32,7 @@ context_recipe:
     - {slot: goal, from: "registry:owner.goal", form: "goal and measures", max_tokens: 200, protected: true}
     - {slot: pipeline, from: "pipeline:all", form: "one line per prospect: stage, next step, due, last contact", max_tokens: 3000}
     - {slot: commitments, from: "memory:work.commitments(open)", form: "one line per open promise", max_tokens: 1000, protected: true}
+    - {slot: plan, from: "memory:work.plan", form: "the current plan and forecast entries, with time", max_tokens: 600, protected: true}
     - {slot: owner_decisions, from: "approvals:decided_since_last_step", form: "decision, by whom, when", max_tokens: 800, protected: true}
   kept_out:
     - Full message threads (only the prospect agent sees one team's thread)
@@ -46,3 +49,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-21T12:00:00Z"
     why: First entry (D2).
+  - version: 2
+    changed_by: samuel
+    at: "2026-12-22T12:00:00Z"
+    why: "Sales week: reads its own plan and forecast back, so it can score the forecast and change the plan (D42)."

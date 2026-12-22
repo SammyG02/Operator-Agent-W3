@@ -45,6 +45,7 @@
             "prospect_text_is_data",
             "booking_needs_free_slot",
             "payment_before_order",
+            "capacity_limit",
             "owner_review"
           ]
         },

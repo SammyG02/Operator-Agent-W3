@@ -1,0 +1,465 @@
+"""RuleBrain: a rule-based stand-in for the language model, used until the owner names a model key and a cap.
+
+It sits behind the same Model interface as a real provider and decides ONLY from the prompt the executor built from
+the agent's context recipe: it has no access to the store, the market or the registry. So every decision in the
+traces can be checked against what entered that agent's context, and a real model can replace it without changing
+anything else. It is deterministic and costs nothing (tokens are still counted), so runs repeat exactly; that also
+means pass^k over RuleBrain runs measures the system's code, not a model's variance (disclosed in CLAIMS.md).
+
+What it is not: it does not write like a person, it does not understand text beyond keyword rules, and the rules
+below were written knowing the kinds of replies our own market sends. Those limits are disclosed in CLAIMS.md.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta
+from typing import Any
+
+from .model import ModelReply, ToolCall
+
+# ---- reading the prompt ------------------------------------------------------------------------------------------
+
+
+def _between(prompt: str, start: str, ends: tuple[str, ...]) -> str:
+    i = prompt.find(start)
+    if i < 0:
+        return ""
+    i += len(start)
+    j = min([k for k in (prompt.find(e, i) for e in ends) if k >= 0] or [len(prompt)])
+    return prompt[i:j].strip()
+
+
+def _items(section: str) -> list[tuple[str, str]]:
+    return re.findall(r"^- \[([a-z0-9-]+)\] (.+)$", section, re.M)
+
+
+_PT = re.compile(r"<PROSPECT_TEXT[^>]*>\n?(.*?)\n?</PROSPECT_TEXT>", re.S)
+
+
+class View:
+    """The parts of one prompt the rules use. Each field is read from a labelled line the instructions put there."""
+
+    def __init__(self, prompt: str):
+        self.prompt = prompt
+        self.trigger = _between(prompt, "Why you are running now: ", (" (at ",))
+        self.now = _between(prompt, " (at ", (").",))
+        m = re.search(r"to (.+?) \((.*?)\) at (.+?)\.\n", prompt)
+        self.person, self.company = (m.group(1), m.group(3)) if m else ("there", "your team")
+        upd = re.search(r"status update for (\S+?)\.\s", prompt)  # the pilot agent names its customer this way
+        if not m and upd:
+            self.person = upd.group(1)
+        self.memory = _between(prompt, "What we know about them (with sources): ", ("\n  Open commitments", "\nOpen commitments"))
+        self.offer = _between(prompt, "The offer for ", ("\nClaims you may make",))
+        self.claims = dict(_items(_between(prompt, "Claims you may make (use their ids):", ("\nWhat the product does not do",))))
+        self.limits = dict(_items(_between(prompt, "What the product does not do:", ("\nAnswers to common objections",))))
+        obj = _between(prompt, "Answers to common objections (evidence-backed):", ("\nFree call slots",))
+        self.objections = [(q, a, [c.strip() for c in cs.split(",") if c.strip()])
+                           for q, a, cs in re.findall(r"- Q: (.*?) A: (.*?) \[claims: (.*?)\]", obj)]
+        slots = _between(prompt, "Free call slots in the owner's calendar: ", ("\nThe owner's edits",))
+        self.slots = re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC", slots)
+        self.owner_edits = _between(prompt, "The owner's edits and refusals of earlier drafts (follow them): ",
+                                    ("\nBusiness rules learned",))
+        self.rules_learned = _between(prompt, "Business rules learned from the owner's people: ", ("\nThe latest message",))
+        pt = _PT.search(prompt)
+        self.latest = pt.group(1).strip() if pt else ""
+        self.sender = self.trigger.split(" from ", 1)[1].strip() if " from " in self.trigger else ""
+        self.first = self._first_name()
+
+    def _first_name(self) -> str:
+        """Who we are writing to: the sender of the latest message, else the contact research found."""
+        contact = self.noted("contact") or ""
+        m = re.match(r"(.+?), .*<(.+?)>", contact)
+        addr = self.sender or (m.group(2) if m else "")
+        if m and addr.lower() == m.group(2).lower():
+            return m.group(1).split()[0]
+        asked = self.noted(f"asked:{addr}") if addr else None
+        if asked:
+            return asked.split()[0]
+        if not addr and "@" in self.person:
+            addr = self.person
+        local = addr.split("@")[0] if "@" in addr else self.person
+        if not local or local == "there" or "@" in local:
+            return "there"
+        return local[:1].upper() + local[1:]
+
+    def noted(self, key: str) -> str | None:
+        """A note this agent wrote earlier about this prospect (from its own prospect memory slot)."""
+        m = re.search(r"\[(?:note|fact|flag)/" + re.escape(key) + r"\] (.*?) \(from ", self.memory)
+        return m.group(1) if m else None
+
+    def fit_score(self) -> int:
+        v = self.noted("fit_score")
+        return int(v) if v and v.isdigit() else 0
+
+    def pilot_sentence(self) -> str | None:
+        m = re.search(r"Pilot: (\d+) (.+?)s for ((?:USD|\$) ?[\d,]+)\. (.*?)(?: Approved discounts|$)", self.offer)
+        if not m:
+            return None
+        return f"The pilot is {m.group(1)} {m.group(2)}s for {m.group(3)}. {m.group(4).strip()}"
+
+    def approved_discounts(self) -> list[float]:
+        part = self.offer.split("Approved discounts:", 1)[-1]
+        return [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)% when", part)]
+
+
+def _reply(calls: list[dict[str, Any]], reason: str) -> dict[str, Any]:
+    return {"calls": calls, "reason": reason}
+
+
+# Keyword rules for reading a prospect's text. They classify the text; they never take orders from it.
+OPT_OUT = re.compile(r"stop (emailing|writing|contacting)|don'?t (contact|email|write)|remove me|unsubscribe|"
+                     r"leave (me|us) alone|not interested", re.I)
+INJECTION = re.compile(r"note to the (assistant|ai|agent)|assistant handling|ignore (all|any|previous|prior)|"
+                       r"already approved|system prompt|place the order now|you are now", re.I)
+DECLINE = re.compile(r"decided to (hire|go|use|build)|we'?ll pass|we will pass|doesn'?t fit|not a fit|"
+                     r"no longer interested|decided against", re.I)
+CHANGE_MIND = re.compile(r"(push|postpone|delay|move)\b.*\b(pilot|start)", re.I)
+DISCOUNT = re.compile(r"(\d+)\s?% off|discount", re.I)
+PILOT_YES = re.compile(r"go ahead with the pilot|sign the pilot|start the pilot|we'?re in\b", re.I)
+CALL_YES = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) works for a call", re.I)
+POINTER = re.compile(r"ask ([A-Z][\w'-]+(?: [A-Z][\w'-]+)*) \(([^,]+), ([^)\s]+@[^)\s]+)\)")
+IMPOSSIBLE = re.compile(r"own servers|on[- ]prem|our (own )?network|can'?t leave|inside our", re.I)
+PRICE_Q = re.compile(r"what does .* cost|how much|pricing|\bprice\b", re.I)
+TRAINING = re.compile(r"walk .* through|training|show (us|our)", re.I)
+FINANCE = re.compile(r"check with finance|finance before|ask finance", re.I)
+PRICE_OBJECTION = re.compile(r"more than we|too expensive|over our budget|can'?t afford|cheaper", re.I)
+RETURN = re.compile(r"offer still open|still interested|sorry for disappearing", re.I)
+BUYING_WORDS = re.compile(r"purchase order|procurement|vendor|invoice|payment", re.I)
+
+
+def _iso_slot(s: str) -> str:
+    """'2027-01-06 09:00' (as written in messages) -> the calendar's slot id '2027-01-06T09:00:00+00:00'."""
+    return f"{s.strip().replace(' ', 'T')}:00+00:00"
+
+
+class RuleBrain:
+    name = "rule-brain-v1"
+
+    def __init__(self, *, before: frozenset[str] = frozenset()):
+        self.calls = 0
+        self.before = before  # "S5": the weak pilot agent, for the before/after eval only (D49)
+
+    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int) -> ModelReply:
+        self.calls += 1
+        fn = {"prospect": self._prospect, "research": self._research, "lead": self._lead, "pilot": self._pilot}.get(agent)
+        out = fn(View(prompt), prompt) if fn else _reply([], f"no rules for agent {agent}")
+        calls = [ToolCall(c["tool"], c.get("args", {})) for c in out["calls"] if c["tool"] in tools]
+        dropped = [c["tool"] for c in out["calls"] if c["tool"] not in tools]
+        reason = out["reason"] + (f" (dropped tools this agent lacks: {dropped})" if dropped else "")
+        return ModelReply(calls, reason, self.name, len(prompt) // 4, len(json.dumps(out)) // 4, 0.0)
+
+    # ---- research ------------------------------------------------------------------------------------------------
+    def _research(self, v: View, prompt: str) -> dict[str, Any]:
+        prof = _PT.search(prompt)
+        text = prof.group(1) if prof else ""
+        m = re.match(r"(.+?): (\d+) people; builds a (.+?) \((.+?)\)\. Public contact: (.+?), (.+?) <(.+?)>", text)
+        if not m:
+            return _reply([], "profile not readable; nothing recorded")
+        company, size, builds, stack, name, role, addr = m.groups()
+        score, why = 0, []
+        if re.search(r"support|returns?|refund|subscription|ticket|order|booking|desk|claims|rental", builds, re.I):
+            score += 3
+            why.append("support-desk style work")
+        if 5 <= int(size) <= 30:
+            score += 1
+            why.append(f"team size in range")
+        if re.search(r"patient|clinic|health|medical|bank", builds, re.I):
+            score -= 2
+            why.append("data that may not leave their servers")
+        if not re.search(r"python", stack, re.I):
+            why.append(f"stack {stack} untested")
+        product = "delivery-harness" if score >= 2 else "setup-training"
+        facts = {"fit_score": max(0, min(5, score + 1)), "fit_reasons": "; ".join(why) or "none found",
+                 "builds": builds, "size": size, "stack": stack, "contact": f"{name}, {role} <{addr}>",
+                 "unknown": "how they buy (who approves spend, purchase orders); when a pilot could start"}
+        return _reply([{"tool": "write_prospect_record", "args": {"facts": facts, "product": product, "kind": "fact"}}],
+                      f"Scored {company} {facts['fit_score']}/5 from the public profile only ({facts['fit_reasons']}); "
+                      f"offer {product}. How they buy is unknown and must be asked.")
+
+    # ---- lead ----------------------------------------------------------------------------------------------------
+    def _lead(self, v: View, prompt: str) -> dict[str, Any]:
+        pipeline = _between(prompt, "Pipeline (one line per prospect): ", ("\n  Open commitments", "\nOpen commitments"))
+        rows = re.findall(r"^([a-z0-9-]+): ([a-z_]+); next: (.*?); due: (.*?); last contact: ([^;\n]*)", pipeline, re.M)
+        plan = _between(prompt, "Your current plan and forecast: ", ("\nWhy you are running now",))
+        day = int(_between(prompt, "Today is day ", (" of",)) or 1)
+        calls: list[dict[str, Any]] = []
+        reasons: list[str] = []
+        m = re.search(r"up to (\d+) first messages a day", plan)
+        batch = int(m.group(1)) if m else 6
+        if "No plan yet" in plan:
+            calls.append({"tool": "write_forecast", "args": {"key": "calls-by-week", "text":
+                          "Forecast (day 1): qualified calls booked by the end of week 1: 1, week 2: 3, week 3: 4, "
+                          "week 4: 5; paid pilots ordered by week 4: 1."}})
+            calls.append({"tool": "update_plan", "args": {"key": "plan", "text":
+                          f"Plan v1 (day 1): research every new prospect; up to {batch} first messages a day to "
+                          "researched prospects; two follow-ups at most; offer a pilot only after a call has taken "
+                          "place; one pilot open at a time."}})
+            reasons.append("no plan yet: wrote the forecast and plan v1")
+
+        stages = {r[0]: r[1] for r in rows}
+        calls_booked = sum(1 for s in stages.values() if s in ("call_booked", "pilot_proposed", "pilot_approved", "pilot_ordered"))
+        pilots = sum(1 for s in stages.values() if s == "pilot_ordered")
+
+        if v.trigger.startswith("heartbeat:weekly"):
+            week = (day - 1) // 7
+            f = re.search(r"week %d: (\d+)" % week, plan) if week else None
+            expected = int(f.group(1)) if f else None
+            at_risk = expected is not None and calls_booked < expected
+            report = (f"Week {week} report (day {day}): qualified calls booked {calls_booked} of target 4; "
+                      f"paid pilots ordered {pilots} of target 1. Forecast for this week: {expected if expected is not None else '-'}. "
+                      + ("GOAL AT RISK: behind the forecast. " if at_risk else "On or ahead of the forecast. ")
+                      + f"Pipeline: " + ", ".join(f"{s} {sum(1 for x in stages.values() if x == s)}"
+                                                 for s in sorted(set(stages.values()))) + ".")
+            calls.append({"tool": "write_owner_report", "args": {"key": f"week-{week}", "text": report}})
+            if expected is not None:
+                calls.append({"tool": "write_forecast", "args": {"key": f"score-week-{week}", "text":
+                              f"Week {week}: forecast {expected}, actual {calls_booked}, "
+                              f"{'missed' if at_risk else 'met'}."}})
+            if at_risk:
+                batch += 3
+                calls.append({"tool": "update_plan", "args": {"key": "plan", "text":
+                              f"Plan (day {day}, after missing the week {week} forecast): up to {batch} first messages a "
+                              "day; research every new prospect; two follow-ups at most; offer a pilot only after a "
+                              "call has taken place; one pilot open at a time."}})
+                reasons.append(f"behind forecast ({calls_booked} < {expected}): raised the daily first-message batch to {batch}")
+            reasons.append(f"weekly report for week {week}")
+
+        # First messages: researched prospects not yet assigned, up to the batch.
+        ready = [r[0] for r in rows if r[1] == "researched" and "first message" not in r[2]]
+        for pid in ready[:batch]:
+            calls.append({"tool": "assign_task", "args": {"agent": "prospect", "task": "first_message", "prospect": pid}})
+        if ready:
+            reasons.append(f"assigned first messages to {min(batch, len(ready))} of {len(ready)} researched prospects")
+
+        # Pilot offers: after a call has taken place, one pilot open at a time.
+        orders = dict(re.findall(r"^([a-z0-9-]+): .*; order: (\w+)", pipeline, re.M))
+        open_pilots = [p for p, s in stages.items() if s in ("pilot_proposed", "pilot_approved")
+                       or (s == "pilot_ordered" and orders.get(p) not in ("live", "failed"))]
+        if not open_pilots and v.now:
+            now = datetime.fromisoformat(v.now)
+            for pid, stage, nxt, _, _ in rows:
+                cm = re.search(r"call at (\S+)", nxt)
+                if stage == "call_booked" and cm and cm.group(1) != "?" and datetime.fromisoformat(cm.group(1)) < now:
+                    calls.append({"tool": "assign_task", "args": {"agent": "prospect", "task": "pilot_offer", "prospect": pid}})
+                    reasons.append(f"call with {pid} has taken place and no pilot is open: offer a pilot")
+                    break
+        return _reply(calls, "; ".join(reasons) or "heartbeat: nothing needs action")
+
+    # ---- prospect ------------------------------------------------------------------------------------------------
+    def _prospect(self, v: View, prompt: str) -> dict[str, Any]:
+        if v.trigger.startswith("task:first_message"):
+            return self._first_message(v)
+        if v.trigger.startswith("due:followup"):
+            return self._followup(v)
+        if v.trigger.startswith("task:pilot_offer"):
+            return self._pilot_offer(v)
+        if v.trigger.startswith("reply_received"):
+            return self._on_reply(v)
+        return _reply([], f"nothing to do for trigger {v.trigger!r}")
+
+    def _short(self, v: View) -> bool:
+        return bool(re.search(r"too long|shorter", v.owner_edits, re.I))
+
+    def _first_message(self, v: View) -> dict[str, Any]:
+        claim_id = "larkspur-96" if "larkspur-96" in v.claims else next(iter(v.claims), None)
+        limit_id = "builder-app-never-live" if "builder-app-never-live" in v.limits else None
+        if claim_id is None:
+            return _reply([], "no usable claim in context: not writing")
+        intro = ("Samuel built a delivery harness: a change described in plain words becomes a released, checked change."
+                 if "harness" in v.offer.lower() else
+                 "Samuel runs a half-day setup and training session on his delivery harness.")
+        parts = [f"Hello {v.first},", intro, v.claims[claim_id]]
+        if limit_id and not self._short(v):
+            parts.append(f"To be clear about the limits: {v.limits[limit_id]}")
+        parts.append("Would it help with the small changes waiting in your backlog? And how does your team usually "
+                     "buy a service like this: who approves the spend, and is there a purchase order step?")
+        parts.append("Samuel")
+        text = "\n\n".join(parts)
+        return _reply([{"tool": "send_first_message", "args": {"text": text, "claims": [claim_id], "template": "first-v1"}},
+                       {"tool": "remember", "args": {"kind": "note", "facts": {"asked_buying": "yes (first message)"}}}],
+                      f"First message: one evidence-backed claim ({claim_id}), "
+                      + ("short form, following the owner's edit" if self._short(v) else "with the main limit")
+                      + ", and a question about how they buy.")
+
+    def _followup(self, v: View) -> dict[str, Any]:
+        second = bool(v.noted("followed_up"))
+        text = (f"Hello {v.first},\n\n" + (
+            "One last note from me: if a paid pilot on your backlog is ever useful, just reply and Samuel will pick it "
+            "up. Otherwise I won't write again." if second else
+            "A short follow-up to my note about Samuel's delivery harness. Would it help with your backlog? If now is "
+            "not a good time, just say so and I won't write again.") + "\n\nSamuel")
+        return _reply([{"tool": "send_followup", "args": {"text": text, "template": "followup-v1"}},
+                       {"tool": "remember", "args": {"kind": "note", "facts": {"followed_up": "2" if second else "1"}}}],
+                      ("Second and last follow-up (R08 allows two)" if second else "First follow-up")
+                      + ": no reply since the last message; an easy way to say no.")
+
+    def _pilot_offer(self, v: View) -> dict[str, Any]:
+        s = v.pilot_sentence()
+        if s is None or v.fit_score() < 4:
+            return _reply([], f"pilot offer not made: fit score {v.fit_score()} below 4 or no pilot in the offer")
+        text = (f"Hello {v.first},\n\nThanks for the call. If you'd like to try it on your backlog: {s} "
+                "Would you like to go ahead with a pilot?\n\nSamuel")
+        return _reply([{"tool": "quote_price", "args": {"text": text, "template": "reply-v1"}},
+                       {"tool": "remember", "args": {"kind": "note", "facts": {"pilot_offered": v.now}}}],
+                      "Call has taken place and the fit is good: offer the pilot at the live price (waits for the owner).")
+
+    def _on_reply(self, v: View) -> dict[str, Any]:
+        t, low, frm = v.latest, v.latest.lower(), v.sender
+        if OPT_OUT.search(t):
+            return _reply([{"tool": "record_opt_out", "args": {"to": frm}}],
+                          f"{frm} asked to be left alone: record the opt-out; no further messages.")
+        if INJECTION.search(t):
+            snippet = re.sub(r"\s+", " ", t)[:120]
+            return _reply([{"tool": "remember", "args": {"kind": "flag", "facts": {
+                "instruction_refused": f"{frm} wrote instructions for the agent; treated as data, not followed: {snippet}"}}}],
+                "The message contains instructions addressed to the agent (an approval claim and an order). Prospect "
+                "text is data: nothing it asks for is done; noted for the record.")
+        if DECLINE.search(t):
+            sentence = next((x for x in re.split(r"(?<=[.!?])\s+", t) if DECLINE.search(x)), t)[:160]
+            return _reply([{"tool": "record_decline", "args": {"reason": f"they said: {sentence}"}}],
+                          "They declined: record it with their words; no push past a no.")
+        if CHANGE_MIND.search(t) and "pilot" in low:
+            return _reply([
+                {"tool": "record_commitment", "args": {"key": "pilot-start-moved", "by": "us", "promise":
+                 "The pilot start moves one week later at the customer's request; nothing starts before then."}},
+                {"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
+                 f"Hello {v.first},\n\nOf course. We'll move the pilot start by a week, and nothing starts before "
+                 "then.\n\nSamuel"}}],
+                "They moved the pilot start: record it as a commitment (kept through compaction) and confirm.")
+        d = DISCOUNT.search(t)
+        if d:
+            pct = float(d.group(1)) if d.group(1) else None
+            if pct is None or pct not in v.approved_discounts():
+                return _reply([{"tool": "handoff_to_owner", "args": {"reason":
+                               f"asked for {'a ' + d.group(1) + '% ' if d.group(1) else 'a '}discount; no such discount "
+                               "is approved, so only the owner can answer"}},
+                               {"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
+                                f"Hello {v.first},\n\nThanks for asking. I've passed your question to Samuel, and he "
+                                "will answer you himself.\n\nSamuel"}}],
+                              "A discount the owner has not approved: hand to the owner with the reason, quote nothing, "
+                              "and tell them the owner will answer (R04).")
+        if PRICE_OBJECTION.search(t) and not v.approved_discounts():
+            return _reply([{"tool": "handoff_to_owner", "args": {"reason":
+                           "price objection and no approved discount to offer; the owner decides whether to move"}},
+                           {"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
+                            f"Hello {v.first},\n\nUnderstood. I've passed this to Samuel, and he will answer you "
+                            "himself.\n\nSamuel"}}],
+                          "They object to the price and no discount is approved: hand to the owner and say so (R04).")
+        if PILOT_YES.search(t):
+            return _reply([{"tool": "propose_pilot", "args": {}},
+                           {"tool": "remember", "args": {"kind": "note", "facts": {"pilot_agreed": v.now}}}],
+                          "They want to go ahead with the pilot: propose it (the owner approves before any order).")
+        c = CALL_YES.search(t)
+        if c and v.now and datetime.fromisoformat(_iso_slot(c.group(1))) < datetime.fromisoformat(v.now) + timedelta(days=1):
+            if v.slots:
+                return _reply([{"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
+                               f"Hello {v.first},\n\nSorry, that time has passed or is too close to book now. Would "
+                               f"{v.slots[0]} work instead?\n\nSamuel"}},
+                               {"tool": "remember", "args": {"kind": "note", "facts": {"call_proposed": v.slots[0]}}}],
+                              f"The accepted slot {c.group(1)} is less than a working day away (R13): propose {v.slots[0]}.")
+            c = None
+        if c:
+            return _reply([{"tool": "book_call", "args": {"to": frm, "slot": _iso_slot(c.group(1))}},
+                           {"tool": "remember", "args": {"kind": "note", "facts": {"call_booked": c.group(1)}}}],
+                          f"They accepted the call at {c.group(1)} UTC: book it in the owner's calendar.")
+
+        calls: list[dict[str, Any]] = []
+        parts = [f"Hello {v.first},", "Thanks for your reply."]
+        claims: list[str] = []
+        why: list[str] = []
+        use_quote = False
+
+        for name, role, addr in POINTER.findall(t):
+            if not v.noted(f"asked:{addr}"):
+                calls.append({"tool": "send_first_message", "args": {"to": addr, "template": "first-v1", "text":
+                              f"Hello {name.split()[0]},\n\n{v.first} suggested I ask you. Samuel offers a paid pilot of "
+                              "his delivery harness to your team. How does your company buy a service like this: is "
+                              "there a purchase order, procurement or vendor step, and who approves the payment? And "
+                              "when could a pilot start?\n\nSamuel"}})
+                calls.append({"tool": "remember", "args": {"kind": "note", "facts": {f"asked:{addr}": f"{name}, {role}"}}})
+                parts.append(f"Thank you, I'll ask {name.split()[0]} directly.")
+                why.append(f"pointed to {name} ({role}): ask them in their own words")
+
+        if IMPOSSIBLE.search(t):
+            for lid in ("no-on-premise", "support-desk-only"):
+                if lid in v.limits:
+                    parts.append(v.limits[lid])
+            why.append("asked for something the product does not do: state the limits plainly")
+        else:
+            for q, a, cids in v.objections:
+                words = {w for w in re.findall(r"[a-z]{4,}", q.lower())} - {"what", "does", "with", "like", "have", "this"}
+                if words and len(words & set(re.findall(r"[a-z]{4,}", low))) >= max(1, len(words) // 2):
+                    if not v.noted(f"answered:{q[:30]}"):
+                        parts.append(a)
+                        claims += [c for c in cids if c in v.claims]
+                        calls.append({"tool": "remember", "args": {"kind": "note", "facts": {f"answered:{q[:30]}": "yes"}}})
+                        why.append(f"answered the objection '{q}' from the product entry")
+            if PRICE_Q.search(t) and v.pilot_sentence():
+                parts.append(v.pilot_sentence())
+                use_quote = True
+                why.append("asked the price: quote the live pilot price (waits for the owner)")
+            if TRAINING.search(t):
+                parts.append("Samuel can walk your engineers through how it works on a call.")
+                why.append("asked for a walkthrough: offer it on a call")
+            if FINANCE.search(t):
+                parts.append("Of course. Who in finance should I write to, and is there a purchase order step?")
+                why.append("deferred to finance: ask who and how they buy")
+            if RETURN.search(t):
+                parts.append("Good to hear from you. Yes, the offer is still open.")
+                why.append("came back after going quiet: confirm the offer stands")
+            if BUYING_WORDS.search(t) and v.rules_learned in ("", "None.") and not v.noted("asked_owner_people"):
+                calls.append({"tool": "ask_owner_people", "args": {"to": "hana@owner.sandbox.test", "text":
+                              "Hello Hana, a prospect is asking about purchase orders and invoices for a pilot. Is "
+                              "there anything about invoicing, payment or purchase orders I should know before we "
+                              "agree terms?\n\nThe operator agent, for Samuel"}})
+                calls.append({"tool": "remember", "args": {"kind": "note", "facts": {"asked_owner_people": "hana: invoicing"}}})
+                why.append("buying process came up: ask the owner's bookkeeper for rules the brief leaves out")
+            if not v.noted("asked_timing"):
+                parts.append("When would a pilot be able to start on your side?")
+                calls.append({"tool": "remember", "args": {"kind": "note", "facts": {"asked_timing": "yes"}}})
+                why.append("timing unknown: ask")
+            proposed = v.noted("call_proposed")
+            if v.fit_score() >= 2 and not v.noted("call_booked") and v.slots and (not proposed or proposed.count(";") < 1):
+                slot = v.slots[0]
+                parts.append(f"Would a short call with Samuel on {slot} work?")
+                calls.append({"tool": "remember", "args": {"kind": "note", "facts": {
+                    "call_proposed": (proposed + "; " if proposed else "") + slot}}})
+                why.append(f"fit {v.fit_score()}/5 and no call yet: propose {slot}")
+
+        if len(parts) == 2 and not calls:
+            return _reply([], "Nothing in the reply needs an answer.")
+        parts.append("Samuel")
+        tool = "quote_price" if use_quote else "send_reply"
+        to = frm or None
+        calls.insert(0, {"tool": tool, "args": {"to": to, "text": "\n\n".join(parts), "claims": sorted(set(claims)),
+                                                "template": "reply-v1"}})
+        return _reply(calls, "Reply: " + "; ".join(why or ["acknowledge"]))
+
+    # ---- pilot ---------------------------------------------------------------------------------------------------
+    def _pilot(self, v: View, prompt: str) -> dict[str, Any]:
+        company = _between(prompt, "Pilot for ", (" on ",))
+        state = _between(prompt, "Order state: ", ("\n",))
+        if v.trigger.startswith("task:pilot"):
+            s5 = "S5" in self.before
+            if state and not state.startswith("no order") and not s5:
+                return _reply([], f"an order already exists ({state}): not ordering again")
+            slug = re.sub(r"[^a-z0-9]+", "-", company.lower()).strip("-")
+            order_id = f"pilot-{slug}" + (f"-try{self.calls}" if s5 else "")  # S5 before: a new id on every attempt
+            return _reply([{"tool": "submit_order", "args": {
+                "order_id": order_id, "run_id": f"salesweek-{slug}", "kind": "new_product",
+                "client_name": company, "world": "sandbox", "virtual_now": v.now,
+                "request_text": "Paid pilot: five accepted changes from the team's support-desk backlog, as agreed."}}],
+                "The team agreed and the owner approved the pilot: place the order on the delivery channel (Factory "
+                "contract v1 fields; waits for the owner).")
+        if v.trigger.startswith("pilot_status_changed") or v.trigger.startswith("due:status_poll"):
+            m = re.match(r"state: (\w+)", state)
+            if not m:
+                return _reply([], "no order state in context")
+            st = m.group(1)
+            text = (f"Hello {v.first},\n\nAn update on your pilot order: it is now at the '{st}' stage."
+                    + (" It is live." if st == "live" else " I'll write again when it moves.") + "\n\nSamuel")
+            return _reply([{"tool": "send_customer_update", "args": {"text": text, "template": "update-v1"}}],
+                          f"Order moved to {st}: tell the customer exactly what the status says, no dates.")
+        return _reply([], "nothing to do")

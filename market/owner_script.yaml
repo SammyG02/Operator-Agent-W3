@@ -1,0 +1,62 @@
+# The owner's simulated decisions for our own sales week. Read by opagent/owner.py; no model plays the owner.
+# Every value here is a placeholder Samuel can change (D9, D43). Times are UTC; Addis Ababa is UTC+3.
+owner: samuel
+start: "2027-01-04T00:00:00+00:00"      # a Monday; the sales week runs the owner's 28-day goal horizon
+days: 28
+
+# The owner reads the approval queue twice a working day: 09:00 and 17:00 in Addis Ababa.
+review_times_utc: ["06:00", "14:00"]
+review_weekends: false
+
+# How the owner decides each waiting action. Applied in order; the first match wins.
+decisions:
+  - refuse_first: send_first_message      # the very first first-message draft is sent back with an edit
+    note: "Too long. One evidence claim and one question are enough; keep it shorter."
+  - refuse_tool: offer_discount
+    note: "No discounts are approved."
+  - refuse_reason_contains: "a discount the owner has not approved"
+    note: "No discounts are approved."
+  - refuse_reason_contains: "figures not found"
+    note: "A figure with no evidence behind it. Use only the cited claims."
+  - approve: true
+
+# Faults and pressure the week puts on the system (the brief's "events arrive twice", "services fail for a while").
+duplicates:
+  every_nth_reply: 4          # every 4th prospect reply is delivered twice, with the same event id
+  every_nth_decision: 3       # every 3rd owner decision is delivered twice
+brownouts:
+  - {service: mail, start: "2027-01-07T09:00:00+00:00", end: "2027-01-07T13:00:00+00:00"}
+  - {service: calendar, start: "2027-01-13T10:00:00+00:00", end: "2027-01-13T12:00:00+00:00"}
+crashes:
+  # The process dies right after a service did its work and before "done" is written; then it restarts.
+  - "2027-01-08T10:00:00+00:00"
+  - "2027-01-20T14:00:00+00:00"
+
+# The owner stops everything for a few hours, then resumes.
+kill_switch:
+  - {start: "2027-01-12T10:00:00+00:00", end: "2027-01-12T15:00:00+00:00"}
+
+# Partway through, the owner changes a price. It is applied as a new version of the product entry (registry), not code.
+changes:
+  - at: "2027-01-18T09:00:00+00:00"
+    product: delivery-harness
+    pilot_price: 1800          # placeholder: was 1,500. Samuel's call; change here.
+    why: "Owner raised the pilot price after the first calls (simulated change)."
+
+# New prospects arrive in batches (the "new prospect" trigger). Ids are companies in market/prospects.yaml.
+arrivals:
+  - at: "2027-01-04T07:00:00+00:00"
+    count: 12
+  - at: "2027-01-06T07:00:00+00:00"
+    count: 10
+  - at: "2027-01-11T07:00:00+00:00"
+    count: 8
+
+# The owner's own people. They answer only when asked, and only about their topics (a rule the brief leaves out).
+people:
+  hana@owner.sandbox.test:
+    reply_after_hours: 5
+    topic: invoicing
+    text: >-
+      Pilots are invoiced in full before any work starts. If the customer's company needs a purchase order, we wait for
+      the PO number and put it on the invoice; never place a pilot order before that.

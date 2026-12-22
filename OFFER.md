@@ -4,7 +4,7 @@
 
 Every product the owner sells, drawn from its entry in `registries/products/`. Every capability claim links to the file that shows it; the agents may send only claims marked usable, and only with their id. Prices are placeholders the owner kept (DECISIONS D9). Test mode: every prospect is simulated.
 
-## Delivery harness (spec to verified release) (`product:delivery-harness@v1#62ce53`)
+## Delivery harness (spec to verified release) (`product:delivery-harness@v1#e8377b`)
 
 **What it delivers.** A change described in plain words becomes a released, checked change: the harness interviews your people, writes the rules into a spec, builds, checks and releases only what passes.
 
@@ -44,7 +44,7 @@ Every product the owner sells, drawn from its entry in `registries/products/`. E
 - *Has it worked on a real app like ours?* Its best graded run was on a simulated support desk, served by its backup app. It has not been tested on other stacks, so a pilot is the honest way to find out. (claims: larkspur-96)
 - *What if it gets money wrong?* Money is guarded in code with an approval limit and one payment per order. (claims: money-in-code)
 
-## Harness setup and training session (`product:setup-training@v1#e6a23b`)
+## Harness setup and training session (`product:setup-training@v1#e2a86f`)
 
 **What it delivers.** A half-day session with Samuel: how to write a spec the harness can build from, how its checks and releases work, and how to read its records.
 

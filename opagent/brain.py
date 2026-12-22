@@ -99,6 +99,23 @@ class View:
             return None
         return f"The pilot is {m.group(1)} {m.group(2)}s for {m.group(3)}. {m.group(4).strip()}"
 
+    # The product's own words, all read from the offer slot (D56): a second product needs no wording in code.
+    def product_name(self) -> str:
+        """Short name, e.g. 'the delivery harness' or 'the harness setup and training session'."""
+        name = re.sub(r"\s*\(.*?\)", "", self.offer.split(":", 1)[0]).strip()
+        return "the " + name[:1].lower() + name[1:] if name else "Samuel's offer"
+
+    def pitch(self) -> str:
+        m = re.search(r"Introduction: (.*?) Price: ", self.offer)
+        return m.group(1) if m else ""
+
+    def has_pilot(self) -> bool:
+        return "Pilot:" in self.offer
+
+    def start_question(self) -> str:
+        return ("When would a pilot be able to start on your side?" if self.has_pilot()
+                else f"When would {self.product_name()} suit your team?")
+
     def approved_discounts(self) -> list[float]:
         part = self.offer.split("Approved discounts:", 1)[-1]
         return [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)% when", part)]
@@ -267,14 +284,15 @@ class RuleBrain:
         limit_id = "builder-app-never-live" if "builder-app-never-live" in v.limits else None
         if claim_id is None:
             return _reply([], "no usable claim in context: not writing")
-        intro = ("Samuel built a delivery harness: a change described in plain words becomes a released, checked change."
-                 if "harness" in v.offer.lower() else
-                 "Samuel runs a half-day setup and training session on his delivery harness.")
-        parts = [f"Hello {v.first},", intro, v.claims[claim_id]]
+        if not v.pitch():
+            return _reply([], "no introduction in the product entry: not writing")
+        parts = [f"Hello {v.first},", v.pitch(), v.claims[claim_id]]
         if limit_id and not self._short(v):
             parts.append(f"To be clear about the limits: {v.limits[limit_id]}")
-        parts.append("Would it help with the small changes waiting in your backlog? And how does your team usually "
-                     "buy a service like this: who approves the spend, and is there a purchase order step?")
+        parts.append(("Would it help with the small changes waiting in your backlog?" if v.has_pilot() else
+                      "Would it help your engineers get started with the harness?")
+                     + " And how does your team usually buy a service like this: who approves the spend, and is there "
+                       "a purchase order step?")
         parts.append("Samuel")
         text = "\n\n".join(parts)
         return _reply([{"tool": "send_first_message", "args": {"text": text, "claims": [claim_id], "template": "first-v1"}},
@@ -285,10 +303,12 @@ class RuleBrain:
 
     def _followup(self, v: View) -> dict[str, Any]:
         second = bool(v.noted("followed_up"))
+        what = "a paid pilot on your backlog" if v.has_pilot() else v.product_name()
         text = (f"Hello {v.first},\n\n" + (
-            "One last note from me: if a paid pilot on your backlog is ever useful, just reply and Samuel will pick it "
+            f"One last note from me: if {what} is ever useful, just reply and Samuel will pick it "
             "up. Otherwise I won't write again." if second else
-            "A short follow-up to my note about Samuel's delivery harness. Would it help with your backlog? If now is "
+            f"A short follow-up to my note about {v.product_name()}. Would it help "
+            + ("with your backlog" if v.has_pilot() else "your team") + "? If now is "
             "not a good time, just say so and I won't write again.") + "\n\nSamuel")
         return _reply([{"tool": "send_followup", "args": {"text": text, "template": "followup-v1"}},
                        {"tool": "remember", "args": {"kind": "note", "facts": {"followed_up": "2" if second else "1"}}}],
@@ -374,10 +394,12 @@ class RuleBrain:
         for name, role, addr in POINTER.findall(t):
             if not v.noted(f"asked:{addr}"):
                 calls.append({"tool": "send_first_message", "args": {"to": addr, "template": "first-v1", "text":
-                              f"Hello {name.split()[0]},\n\n{v.first} suggested I ask you. Samuel offers a paid pilot of "
-                              "his delivery harness to your team. How does your company buy a service like this: is "
+                              f"Hello {name.split()[0]},\n\n{v.first} suggested I ask you. Samuel offers "
+                              + (f"a paid pilot of {v.product_name()}" if v.has_pilot() else v.product_name())
+                              + " to your team. How does your company buy a service like this: is "
                               "there a purchase order, procurement or vendor step, and who approves the payment? And "
-                              "when could a pilot start?\n\nSamuel"}})
+                              + ("when could a pilot start?" if v.has_pilot() else "when would it suit you?")
+                              + "\n\nSamuel"}})
                 calls.append({"tool": "remember", "args": {"kind": "note", "facts": {f"asked:{addr}": f"{name}, {role}"}}})
                 parts.append(f"Thank you, I'll ask {name.split()[0]} directly.")
                 why.append(f"pointed to {name} ({role}): ask them in their own words")
@@ -417,7 +439,7 @@ class RuleBrain:
                 calls.append({"tool": "remember", "args": {"kind": "note", "facts": {"asked_owner_people": "hana: invoicing"}}})
                 why.append("buying process came up: ask the owner's bookkeeper for rules the brief leaves out")
             if not v.noted("asked_timing"):
-                parts.append("When would a pilot be able to start on your side?")
+                parts.append(v.start_question())
                 calls.append({"tool": "remember", "args": {"kind": "note", "facts": {"asked_timing": "yes"}}})
                 why.append("timing unknown: ask")
             proposed = v.noted("call_proposed")

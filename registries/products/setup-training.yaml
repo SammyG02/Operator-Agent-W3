@@ -9,6 +9,7 @@ delivers:
   outcome: >-
     A half-day session with Samuel: how to write a spec the harness can build from, how its checks and releases work,
     and how to read its records.
+  pitch: Samuel runs a half-day setup and training session on his delivery harness.
   for_whom: Teams thinking about a pilot who want to understand the harness first.
   fit_signs:
     - Wants to understand the harness before a pilot

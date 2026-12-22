@@ -480,3 +480,12 @@ this repository (`evidence/setup-training/session-plan.md`), cited by both claim
 least one evidence file per claim, so the loophole is gone. The plan describes the offer; it is not a measured result,
 and Samuel confirms its wording before the final submission. Cost: one file to keep in step with the product entry.
 Connects to: R07, Control rubric ("a claim with no evidence file"), D8.
+
+**D56. A product's words come from its entry.** (22 Dec, audit A5) Teams offered the training session got follow-ups
+about "Samuel's delivery harness" and "a paid pilot", and a returning prospect was asked when "a pilot" could start:
+RuleBrain had the harness's wording in code. Options: a second wording branch in code (the next product needs a
+third); or the product entry holds its own introduction and the code uses only the entry. Chosen: a required
+`delivers.pitch` (the one sentence that introduces the product, in the owner's voice), carried in the offer slot;
+names, "pilot" or "session" wording and the start question come from the offer (pilot terms present or not). Cost:
+one more required field per product. Connects to: Architecture rubric ("a second product runs through the same
+agents from its registry entry alone"), D8. Test: `tests/test_full_week.py`.

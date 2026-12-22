@@ -10,6 +10,7 @@ delivers:
   outcome: >-
     A change described in plain words becomes a released, checked change: the harness interviews your people, writes
     the rules into a spec, builds, checks and releases only what passes.
+  pitch: "Samuel built a delivery harness: a change described in plain words becomes a released, checked change."
   for_whom: Small software teams (about 5 to 30 people) with a backlog of small, well-bounded changes.
   fit_signs:
     - A backlog of small changes waiting for engineering time

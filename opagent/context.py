@@ -168,7 +168,7 @@ class Assembler:
 
     def _offer(self, r: Request) -> str:
         o = self._product(r)["offer"]
-        s = f"{o['price']['currency']} {o['price']['amount']:,.0f} per {o['unit']}."
+        s = f"Introduction: {self._product(r)['delivers']['pitch']} Price: {o['price']['currency']} {o['price']['amount']:,.0f} per {o['unit']}."
         if o.get("pilot"):
             p = o["pilot"]
             s += f" Pilot: {p['units']} {o['unit']}s for {p['price']['currency']} {p['price']['amount']:,.0f}. {p['terms']}"

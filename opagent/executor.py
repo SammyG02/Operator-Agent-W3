@@ -204,6 +204,14 @@ class Executor:
                                       "tokens_before": before, "tokens_after": after,
                                       "open_commitments_kept": len(self.mem.open_commitments(prospect))}
 
+    def _tell_pilot_waits(self, prospect: str, product: str | None, now: datetime) -> None:
+        """R14: a second signed team waits for the open pilot, and is told so (D62). The note is the prospect agent's
+        work, once per team (a fixed task id), and it goes through the policy like any reply."""
+        self.store.set_next_step(prospect, "pilot waiting for capacity (R14)", _iso(now))
+        self.store.add_event(f"task:prospect:pilot_waiting:{prospect}", "task", _iso(now),
+                             {"task": "pilot_waiting", "agent": "prospect", "prospect": prospect, "product": product},
+                             _iso(now))
+
     def _wake_reason(self, check: str, event_type: str, data: dict[str, Any], event_id: str, now: datetime) -> str | None:
         """pipeline_has_work (D61): the heartbeat checks the pipeline in code and wakes the lead only when something
         there needs it. Returns why, or None. It reads only the pipeline and work memory, never prospect text."""
@@ -273,7 +281,7 @@ class Executor:
         if call.tool == "submit_order" and decision.tier == "never" and prospect \
                 and any("capacity" in r for r in decision.reasons):
             # R14: the order waits for capacity; the executor offers it again when an open order finishes (D53).
-            self.store.set_next_step(prospect, "pilot waiting for capacity (R14)", _iso(now))
+            self._tell_pilot_waits(prospect, product, now)
         if decision.tier == "never":
             if decision.deferred:
                 # Only timing stops it: the exact same action is retried an hour later under the same outbox key,
@@ -536,7 +544,7 @@ class Executor:
             self.store.mark_approval_stale(ap_id, _iso(now), "; ".join(decision.reasons))
             rec["outcome"] = "not carried out: the re-check refused it; marked stale for the owner"
             if action.tool == "submit_order" and action.prospect and any("capacity" in r for r in decision.reasons):
-                self.store.set_next_step(action.prospect, "pilot waiting for capacity (R14)", _iso(now))
+                self._tell_pilot_waits(action.prospect, action.product, now)
         return rec
 
     def retry_approved(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:

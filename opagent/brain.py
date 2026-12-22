@@ -273,6 +273,15 @@ class RuleBrain:
             return self._followup(v)
         if v.trigger.startswith("task:pilot_offer"):
             return self._pilot_offer(v)
+        if v.trigger.startswith("task:pilot_waiting"):
+            if v.noted("told_pilot_waits"):
+                return _reply([], "already told this team its pilot waits")
+            return _reply([{"tool": "send_reply", "args": {"template": "reply-v1", "claims": [], "text":
+                           f"Hello {v.first},\n\nThank you for agreeing to the pilot. Samuel runs one pilot at a time, "
+                           "and another team's pilot is under way, so yours is next in line. I'll write as soon as it "
+                           "can start; nothing is ordered or charged before then.\n\nSamuel"}},
+                           {"tool": "remember", "args": {"kind": "note", "facts": {"told_pilot_waits": v.now}}}],
+                          "Their pilot waits for the open one (R14): tell them so, once.")
         if v.trigger.startswith("reply_received"):
             return self._on_reply(v)
         return _reply([], f"nothing to do for trigger {v.trigger!r}")

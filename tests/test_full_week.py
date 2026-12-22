@@ -69,3 +69,16 @@ def test_compaction_and_forgetting_happen_in_the_week(week, tmp_path_factory):
     comp, forget = c_compaction_keeps_commitments(run), c_forget_on_request(run)
     assert comp["pass"] and comp["value"]["compactions"] >= 1, comp
     assert forget["pass"], forget
+
+
+def test_a_team_whose_pilot_waits_for_capacity_is_told_once(week):
+    """B5, D62: R14 says a second signed team waits and is told so; the note goes once, before its order."""
+    _, db = week
+    told = [dict(r) for r in db.execute("SELECT to_addr, sent_at FROM sb_mail WHERE body LIKE '%next in line%'")]
+    assert told
+    assert len({t["to_addr"] for t in told}) == len(told)
+    for t in told:
+        team = db.execute("SELECT prospect_id FROM messages WHERE address=? LIMIT 1", (t["to_addr"],)).fetchone()[0]
+        order = db.execute("SELECT submitted_at FROM sb_orders WHERE json_extract(payload,'$.prospect')=?",
+                           (team,)).fetchone()
+        assert order is None or order[0] > t["sent_at"], (team, order, t)

@@ -548,3 +548,12 @@ first message, or a call has taken place with no pilot open. If none, the step i
 call. Measured in the full week: the same 92 messages and end states, and 21 lead model calls instead of 135. Cost:
 the check knows the lead's kinds of work, so a new kind of lead work needs a line in the check. Connects to: brief
 ("a heartbeat ... acts only when something needs it"), cost per day, D27.
+
+**D62. A team whose pilot waits for capacity is told so.** (22 Dec, audit B5) R14 says a second signed team "waits for
+the first to finish, and is told so", but the code only set the pipeline's next step: nobody wrote to the team (CLAIMS
+gap 8). Options: change the rule's words to match the code; or do what the rule says. Chosen: when R14 refuses or
+stales an order for capacity, the executor gives the prospect agent a `pilot_waiting` task with a fixed id (once per
+team); the agent writes that the pilot is next in line and nothing is ordered or charged before then. It goes out as
+a reply, so it waits for the owner like every reply. In the full week Juniper Cart and Pallet & Pine get the note,
+each once, before their order. Cost: one more message per waiting team, and one more approval for the owner.
+Connects to: R14, D47, D53, End-state rubric (prospects not dropped).

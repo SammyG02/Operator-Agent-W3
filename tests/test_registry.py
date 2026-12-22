@@ -60,8 +60,25 @@ def test_claim_without_its_evidence_file_is_unusable(regdir: Path, tmp_path: Pat
     harness = reg.products["delivery-harness"].data["claims"]
     assert not any(c["usable"] for c in harness)
     assert reg.usable_claims("delivery-harness") == []
-    # an owner statement needs no file
+    # the training session's claims cite a file in this repository, which is still there
     assert len(reg.usable_claims("setup-training")) == 2
+
+
+def test_a_claim_with_no_evidence_file_is_refused_by_the_schema(regdir: Path):
+    """D55, audit A2: every claim cites a file; there is no 'owner statement' way round R07 any more."""
+    def strip(d):
+        d["claims"][0]["evidence"] = []
+    edit(regdir / "products" / "setup-training.yaml", strip)
+    reg = registry.load(regdir)
+    assert "setup-training" not in reg.products
+    assert any("setup-training" in e for e in reg.errors)
+
+
+def test_training_claims_cite_this_repositorys_session_plan():
+    reg = registry.load()
+    for c in reg.products["setup-training"].data["claims"]:
+        assert [e["path"] for e in c["evidence"]] == ["evidence/setup-training/session-plan.md"]
+        assert c["usable"]
 
 
 def test_price_change_is_a_new_entry_version(regdir: Path):

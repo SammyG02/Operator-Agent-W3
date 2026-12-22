@@ -45,9 +45,10 @@ def offer(reg: registry.Registry) -> str:
         out.append("**Claims and their evidence.**\n\n| Claim id | Claim | Evidence | Usable |\n|---|---|---|---|\n")
         for c in d["claims"]:
             src = d.get("evidence_sources", {})
-            ev = "; ".join(f"{src.get(e['source'], {}).get('url', e['source'])} `{e['path']}`"
-                           + (f" (commit {src[e['source']]['commit']})" if e["source"] in src else "")
-                           for e in c.get("evidence", [])) or ("owner's own statement" if c.get("owner_statement") else "none")
+            ev = "; ".join((f"this repository `{e['path']}`" if e["source"] == "this-repo" else
+                            f"{src.get(e['source'], {}).get('url', e['source'])} `{e['path']}`"
+                            + (f" (commit {src[e['source']]['commit']})" if src.get(e["source"], {}).get("commit") else ""))
+                           for e in c.get("evidence", [])) or "none"
             out.append(f"| `{c['id']}` | {c['text']} | {ev} | {'yes' if c.get('usable') else 'no: ' + c.get('evidence_status', '')} |\n")
         out.append("\n**What it does not do (the agents say so when it matters).**\n\n")
         for lim in d["limits"]:

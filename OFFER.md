@@ -44,7 +44,7 @@ Every product the owner sells, drawn from its entry in `registries/products/`. E
 - *Has it worked on a real app like ours?* Its best graded run was on a simulated support desk, served by its backup app. It has not been tested on other stacks, so a pilot is the honest way to find out. (claims: larkspur-96)
 - *What if it gets money wrong?* Money is guarded in code with an approval limit and one payment per order. (claims: money-in-code)
 
-## Harness setup and training session (`product:setup-training@v1#dfa3e5`)
+## Harness setup and training session (`product:setup-training@v1#e6a23b`)
 
 **What it delivers.** A half-day session with Samuel: how to write a spec the harness can build from, how its checks and releases work, and how to read its records.
 
@@ -58,8 +58,8 @@ Every product the owner sells, drawn from its entry in `registries/products/`. E
 
 | Claim id | Claim | Evidence | Usable |
 |---|---|---|---|
-| `session-content` | The session covers writing a spec, how the checks and releases work, and reading the harness's records. | owner's own statement | yes |
-| `session-length` | The session is a half day (four hours) with Samuel, online. | owner's own statement | yes |
+| `session-content` | The session covers writing a spec, how the checks and releases work, and reading the harness's records. | this repository `evidence/setup-training/session-plan.md` | yes |
+| `session-length` | The session is a half day (four hours) with Samuel, online. | this repository `evidence/setup-training/session-plan.md` | yes |
 
 **What it does not do (the agents say so when it matters).**
 

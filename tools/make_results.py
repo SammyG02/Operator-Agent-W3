@@ -85,7 +85,8 @@ def main() -> int:
           "| Claim id | Times sent | Evidence file(s) |", "|---|---|---|"]
     for cid, n in sorted(s["claims_sent"].items()):
         c = claims.get(cid, {})
-        files = "; ".join(f"Week 2 repo `{e['path']}`" for e in c.get("evidence", [])) or "owner's own statement (no file)"
+        files = "; ".join(f"{'this repository' if e['source'] == 'this-repo' else 'Week 2 repo'} `{e['path']}`"
+                          for e in c.get("evidence", [])) or "NO EVIDENCE FILE"
         L.append(f"| `{cid}` | {n} | {files} |")
     L += ["", "Every claim id sent is checked by the policy against the live product entry (R07); the eval "
           "`claim-has-evidence` re-checks each against its files.", ""]

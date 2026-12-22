@@ -17,15 +17,20 @@ offer:
   unit: half-day session
   price: {amount: 600, currency: USD}
   approved_discounts: []
+evidence_sources:
+  this-repo:
+    url: https://github.com/SammyG02/Operator-Agent-W3
+    local_default: .
+    env: OPAGENT_REPO
 claims:
   - id: session-content
     text: The session covers writing a spec, how the checks and releases work, and reading the harness's records.
-    owner_statement: true
-    evidence: []
+    evidence:
+      - {source: this-repo, path: evidence/setup-training/session-plan.md}
   - id: session-length
     text: The session is a half day (four hours) with Samuel, online.
-    owner_statement: true
-    evidence: []
+    evidence:
+      - {source: this-repo, path: evidence/setup-training/session-plan.md}
 limits:
   - id: no-build-included
     text: No change is built or released in the session; that is the pilot.

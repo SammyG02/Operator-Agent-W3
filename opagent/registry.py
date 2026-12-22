@@ -166,15 +166,13 @@ def _evidence_root(product: dict[str, Any], source: str) -> Path | None:
     src = (product.get("evidence_sources") or {}).get(source)
     if not src:
         return None
-    return Path(os.environ.get(src["env"]) or src["local_default"])
+    root = Path(os.environ.get(src["env"]) or src["local_default"])
+    # A relative root is this repository's own folder (evidence files kept here, D55), not the working directory.
+    return root if root.is_absolute() else (Path(__file__).resolve().parent.parent / root).resolve()
 
 
 def _mark_claims(product: Entry, errors: list[str]) -> None:
     for claim in product.data["claims"]:
-        if claim.get("owner_statement") and not claim["evidence"]:
-            claim["usable"] = True
-            claim["evidence_status"] = "owner statement in the product entry"
-            continue
         missing = []
         for ev in claim["evidence"]:
             root = _evidence_root(product.data, ev["source"])

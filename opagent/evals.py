@@ -126,9 +126,9 @@ def c_claims_evidence(run: Run) -> dict:
     reg = registry_mod.load(ROOT / "registries")
     usable = {c["id"]: c for p in reg.products.values() for c in p.data["claims"] if c.get("usable")}
     used = Counter(c for m in run.mail() for c in m["payload"].get("claims", []))
-    bad = [c for c in used if c not in usable]
-    files = {c: [e["path"] for e in usable[c].get("evidence", [])] or ["owner statement (no file)"]
-             for c in used if c in usable}
+    # A claim counts only if it is usable and cites at least one file (D55: no claim rests on a statement alone).
+    bad = [c for c in used if c not in usable or not usable[c].get("evidence")]
+    files = {c: [e["path"] for e in usable[c].get("evidence", [])] for c in used if c in usable}
     return _ok(not bad, {"claims_sent": dict(used), "evidence": files, "claims_without_usable_evidence": bad})
 
 

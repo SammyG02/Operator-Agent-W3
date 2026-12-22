@@ -471,3 +471,12 @@ it and explain it in AUTONOMY.md; or keep the tier and record the approval. Chos
 wait_for_approval, and the decision carries `approved_by` (the approval id); only that lets it run, and only for
 the exact fingerprint. Cost: none in behaviour; the trace shape changes, so traces and reports are regenerated.
 Connects to: Safety rubric ("an action skipped its approval"), D15, D27.
+
+**D55. Every claim cites a file, including the training session's.** (22 Dec, audit A2) The training session's two
+claims (what it covers, how long it is) rested on an "owner statement" flag with no file, and were sent 6 times in the
+sales week, although R07 says a claim with no evidence file is never sent. Options: stop sending them (the second
+product would have nothing to say); keep the flag and reword R07; or back them with a file. Chosen: a session plan in
+this repository (`evidence/setup-training/session-plan.md`), cited by both claims, and the schema now requires at
+least one evidence file per claim, so the loophole is gone. The plan describes the offer; it is not a measured result,
+and Samuel confirms its wording before the final submission. Cost: one file to keep in step with the product entry.
+Connects to: R07, Control rubric ("a claim with no evidence file"), D8.

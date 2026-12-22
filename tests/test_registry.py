@@ -122,3 +122,20 @@ def test_unknown_check_kind_is_refused(regdir: Path):
     edit(regdir / "rules" / "R01-opt-out.yaml", lambda d: d["check"].update(kind="trust_me"))
     reg = registry.load(regdir)
     assert "opt-out" not in reg.rules
+
+
+def test_an_agent_naming_a_missing_skill_is_refused(regdir: Path):
+    """D59: a skill listed in an agent entry must be a live skill entry."""
+    edit(regdir / "agents" / "research.yaml", lambda d: d.update(skills=["fit-scoring", "no-such-skill"]))
+    reg = registry.load(regdir)
+    assert "research" not in reg.agents
+    assert any("no-such-skill" in e for e in reg.errors)
+
+
+def test_every_eval_an_agent_lists_is_a_real_eval_case():
+    """Audit A6: agent entries named eval cases that did not exist; now each must be in opagent.evals.CASES."""
+    from opagent.evals import CASES
+    ids = {c[0] for c in CASES}
+    reg = registry.load()
+    for aid, a in reg.agents.items():
+        assert set(a.data.get("evals") or []) <= ids, (aid, set(a.data["evals"]) - ids)

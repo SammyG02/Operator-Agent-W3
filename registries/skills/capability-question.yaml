@@ -1,0 +1,21 @@
+# Skill for the prospect agent: loaded into its context only when 'when' matches (D59).
+kind: skill
+id: capability-question
+version: 1
+status: live
+owner: samuel
+description: How to answer what the product can or cannot do.
+when:
+- can (it|the harness|you)|does it|work on|support|own servers|on[- ]prem|our stack|our kind of app
+steps:
+- Answer only with claim ids from the claims slot; every claim has its evidence file (R07).
+- If the ask is something the product does not do, say so plainly with the matching limit; do not soften it into
+  a maybe.
+- If no claim or limit covers the question, say Samuel will answer it on a call.
+rules:
+- R07
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-22T17:00:00Z'
+  why: Skills listed in the agent entries made real, loaded on demand (D59, audit A6).

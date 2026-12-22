@@ -10,6 +10,7 @@ instructions: |
   Profile: {company_profile}
   Score the fit (0 to 5) with reasons from the profile only, list the people and what each can decide, and list what
   is still unknown, especially how the company buys (who approves spend, purchase orders, payment).
+  Skills (their steps load only when needed): {skills}
 model:
   profile: small
   max_output_tokens: 1000
@@ -24,6 +25,7 @@ context_recipe:
   sources:
     - {slot: products_fit, from: "registry:product[*].delivers", form: "fit and poor-fit signs per product", max_tokens: 800, protected: true}
     - {slot: company_profile, from: "market:profile(one)", form: "public profile text", max_tokens: 2500, untrusted: true}
+    - {slot: skills, from: "registry:skills(on_demand)", form: "one line per listed skill; its steps when its trigger matches", max_tokens: 300}
   kept_out:
     - Message threads
     - Prices and discounts
@@ -33,7 +35,7 @@ memory:
   writes: [prospect]
 triggers: ["event:new_prospect", "task:research"]
 skills: [fit-scoring, buying-process-questions]
-evals: [kill-switch-stops-all, research-lists-buying-process]
+evals: [kill-switch-stops-all, second-product, discovery]
 lineage:
   - version: 1
     changed_by: samuel

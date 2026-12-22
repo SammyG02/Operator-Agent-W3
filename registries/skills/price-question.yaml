@@ -1,0 +1,22 @@
+# Skill for the prospect agent: loaded into its context only when 'when' matches (D59).
+kind: skill
+id: price-question
+version: 1
+status: live
+owner: samuel
+description: How to answer a question about price.
+when:
+- \bprice|cost|how much|budget|\$|USD
+steps:
+- Quote only the price in the offer slot, which is the live product entry; never a figure from memory or the thread
+  (R02).
+- 'A message with a price goes out only after the owner approves it: use quote_price, not send_reply (R03).'
+- Say what the price covers (the pilot's units and terms) and what is not counted.
+rules:
+- R02
+- R03
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-22T17:00:00Z'
+  why: Skills listed in the agent entries made real, loaded on demand (D59, audit A6).

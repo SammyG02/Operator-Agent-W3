@@ -23,7 +23,7 @@ from referencing import Registry as RefRegistry, Resource
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REGISTRY_DIR = ROOT / "registries"
 
-KINDS = {"owner": "owners", "product": "products", "agent": "agents", "rule": "rules"}
+KINDS = {"owner": "owners", "product": "products", "agent": "agents", "rule": "rules", "skill": "skills"}
 
 # Fields a runnable (non-abstract) agent must have after inheritance is resolved.
 RUNNABLE_AGENT_FIELDS = ("role", "instructions", "model", "tools", "context_recipe", "memory", "triggers")
@@ -50,6 +50,7 @@ class Registry:
     products: dict[str, Entry] = field(default_factory=dict)
     agents: dict[str, Entry] = field(default_factory=dict)  # resolved, including abstract bases
     rules: dict[str, Entry] = field(default_factory=dict)
+    skills: dict[str, Entry] = field(default_factory=dict)  # know-how loaded on demand (D59)
     errors: list[str] = field(default_factory=list)
 
     def runnable_agents(self) -> dict[str, Entry]:
@@ -213,6 +214,13 @@ def _check_refs(reg: Registry) -> None:
                     bad = True
         if bad:
             del reg.products[pid]
+
+    # An agent that names a skill with no live entry is refused, like a product naming a missing agent (D59).
+    for aid, a in list(reg.agents.items()):
+        missing = [s for s in a.data.get("skills") or [] if s not in reg.skills or reg.skills[s].data["status"] != "live"]
+        if missing:
+            errs.append(f"{a.ref}: skill(s) with no live entry: {missing}")
+            del reg.agents[aid]
 
     numbers: dict[int, str] = {}
     for rid, r in list(reg.rules.items()):

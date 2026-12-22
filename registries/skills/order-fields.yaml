@@ -1,0 +1,21 @@
+# Skill for the pilot agent: loaded into its context only when 'when' matches (D59).
+kind: skill
+id: order-fields
+version: 1
+status: live
+owner: samuel
+description: How to place a pilot order on Factory contract v1.
+when:
+- task:pilot|pilot
+steps:
+- Use one fixed order id per pilot (pilot-<team>); never a new id on a retry.
+- 'Fill the contract''s fields: order_id, run_id, kind new_product, client_name, request_text with the agreed terms.'
+- Never order when an order for this team already exists, or while another pilot is open (R14).
+rules:
+- R06
+- R14
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-22T17:00:00Z'
+  why: Skills listed in the agent entries made real, loaded on demand (D59, audit A6).

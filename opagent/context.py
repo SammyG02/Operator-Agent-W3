@@ -139,6 +139,7 @@ class Assembler:
             "pipeline:all": self._pipeline,
             "approvals:decided_since_last_step": self._decisions,
             "event": self._event,
+            "registry:skills(on_demand)": self._skills,
         }
         self.resolvers.update(extra_resolvers or {})
         # List-like sources that pick what fits their slot's budget instead of failing the step (D53).
@@ -165,6 +166,20 @@ class Assembler:
         g = self._owner_entry().data["goal"]
         ms = "; ".join(f"{m['description']}: target {m['target']}" for m in g["measures"])
         return f"{g['statement']} Measures: {ms}. Horizon: {g['horizon_days']} days."
+
+    def _skills(self, r: Request) -> str:
+        """Skills load in two stages (D59): every skill the agent lists shows its one-line description; a skill's
+        steps load only when one of its `when` patterns matches why the agent woke or the latest message."""
+        agent = self.reg.agents[r.agent].data
+        why = f"{(r.extra or {}).get('trigger', '')} {(r.event or {}).get('text', '')}"
+        lines = []
+        for sid in agent.get("skills") or []:
+            sk = self.reg.skills[sid].data
+            if any(re.search(p, why, re.I) for p in sk["when"]):
+                lines.append(f"[{sid}] loaded: " + " ".join(sk["steps"]))
+            else:
+                lines.append(f"[{sid}] {sk['description']} (not needed now)")
+        return "\n".join(lines) or "None."
 
     def _offer(self, r: Request) -> str:
         o = self._product(r)["offer"]

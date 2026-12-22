@@ -111,3 +111,13 @@ def test_trace_lists_every_slot_with_its_source_and_size(parts):
 
 def test_token_estimate():
     assert tokens("") == 0 and tokens("abcd") == 1 and tokens("abcde") == 2
+
+
+def test_a_skill_loads_its_steps_only_when_the_situation_calls_for_it(parts):
+    """D59, audit A6: two-stage skills. A price question loads price-question's steps; the others show one line."""
+    reg, store, mem = parts
+    ctx = Assembler(reg, store, mem).build(prospect_req())  # "How much is the pilot?"
+    assert "[price-question] loaded:" in ctx.prompt and "(R02)" in ctx.prompt
+    assert "[opt-out] What to do when someone asks not to be contacted. (not needed now)" in ctx.prompt
+    quiet = Assembler(reg, store, mem).build(prospect_req(event={"id": "msg-9", "text": "Thanks for the note."}))
+    assert "loaded:" not in quiet.prompt

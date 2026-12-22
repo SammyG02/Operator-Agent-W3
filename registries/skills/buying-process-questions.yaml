@@ -1,0 +1,17 @@
+# Skill for the research agent: loaded into its context only when 'when' matches (D59).
+kind: skill
+id: buying-process-questions
+version: 1
+status: live
+owner: samuel
+description: What to list as unknown so the prospect agent asks it.
+when:
+- new prospect|research
+steps:
+- Always list how they buy (who approves, purchase orders) and when work could start as unknown, unless the profile
+  says it.
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-22T17:00:00Z'
+  why: Skills listed in the agent entries made real, loaded on demand (D59, audit A6).

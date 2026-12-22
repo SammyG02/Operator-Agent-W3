@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "skill.schema.json",
+  "title": "Skill entry",
+  "description": "Know-how an agent loads only when it needs it (D59): its description is always in the agent's context; its steps load when one of its 'when' patterns matches why the agent woke or the latest message.",
+  "type": "object",
+  "required": ["kind", "id", "version", "status", "owner", "description", "when", "steps", "lineage"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "skill"},
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "status": {"$ref": "common.schema.json#/$defs/status"},
+    "owner": {"$ref": "common.schema.json#/$defs/id"},
+    "description": {"type": "string"},
+    "when": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Regular expressions (case ignored) over the trigger line and the latest message."},
+    "steps": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "rules": {"type": "array", "items": {"type": "string"}, "description": "Rule numbers the skill follows; the policy still checks them in code."},
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  }
+}

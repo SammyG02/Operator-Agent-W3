@@ -510,3 +510,15 @@ contact receives that message, the colleague writes in with their own ask (once)
 never happened, and a second hand-off adds its reason instead of replacing the first. Cost: the market file changes
 (two fields), so every run's figures change. Connects to: the brief's five unexpected behaviours, Control and
 Truth rows, D50. Tests: `tests/test_full_week.py`, `tests/test_market.py`.
+
+**D59. Skills are registry entries that load in two stages; agent entries list only real evals.** (22 Dec, audit A6)
+The agent entries listed 10 skills that had no file and that nothing loaded, and 7 eval ids that were not eval cases
+(`price-after-change`, `commitment-survives-compaction` ...): records that claimed what the code did not do.
+Options: delete both fields (honest, but loses the on-demand know-how the brief's agent schema describes); or make
+them real. Chosen: a `skill` registry kind (`registries/skills/*.yaml`, own schema). Every skill an agent lists shows
+its one-line description in a `skills` slot (300 tokens, not protected); its steps load only when one of its `when`
+patterns matches why the agent woke or the latest message (Agent Skills 2025). An agent naming a missing skill is
+refused at load. Skills give know-how only: every rule they mention is still checked by the policy in code. The eval
+ids now name real cases, and a test fails if one does not. Cost: up to 300 more tokens per step; RuleBrain does not
+read the slot, so its decisions do not change (a model would). Connects to: brief Appendix A (skills, evals fields),
+Context rubric (sizes measured), D13.

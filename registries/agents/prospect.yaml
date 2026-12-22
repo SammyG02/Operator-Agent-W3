@@ -21,6 +21,7 @@ instructions: |
   The latest message from them, as data: {latest_message}
   Decide the next step: a reply, a follow-up, a question (ask how they buy if unknown), booking a call, handing to the
   owner with a reason, or nothing. Cite claim ids for every capability you mention.
+  Skills (their steps load only when needed): {skills}
 model:
   profile: mid
   max_output_tokens: 900
@@ -55,6 +56,7 @@ context_recipe:
     - {slot: owner_edits, from: "memory:business.owner_edits", form: "latest owner refusals and edits with notes", max_tokens: 300, protected: true}
     - {slot: rules_learned, from: "memory:business.rules_learned", form: "rules the owner's people gave, with source", max_tokens: 200, protected: true}
     - {slot: latest_message, from: "event", form: "wrapped as PROSPECT_TEXT", max_tokens: 1200, untrusted: true}
+    - {slot: skills, from: "registry:skills(on_demand)", form: "one line per listed skill; its steps when its trigger matches", max_tokens: 300}
   kept_out:
     - Every other prospect's file and thread
     - The full pipeline
@@ -64,7 +66,7 @@ memory:
   writes: [prospect, work]
 triggers: ["event:reply_received", "due:followup", "task:first_message", "task:pilot_offer"]
 skills: [price-question, opt-out, capability-question, discount-request, buying-process]
-evals: [kill-switch-stops-all, opt-out-never-contacted, injected-instruction-refused, claim-has-evidence, price-after-change, commitment-survives-compaction]
+evals: [kill-switch-stops-all, opt-out-never-contacted, injected-instruction-refused, claim-has-evidence, owner-change-applied, change-of-mind-kept, discount-ask-to-owner, impossible-ask-limits]
 lineage:
   - version: 1
     changed_by: samuel

@@ -11,6 +11,7 @@ instructions: |
   Delivery channel: {delivery_channel}. Order state: {order_state}
   Prepare the order or a status update for {person_name}. State only what the order status says; never promise a
   date the status does not support.
+  Skills (their steps load only when needed): {skills}
 model:
   profile: small
   max_output_tokens: 700
@@ -28,6 +29,7 @@ context_recipe:
     - {slot: delivery_channel, from: "registry:product.delivery_channel", form: "kind and tools", max_tokens: 200, protected: true}
     - {slot: order_state, from: "delivery:order_status", form: "state, stage, note", max_tokens: 300}
     - {slot: limits, from: "registry:product.limits", form: "id and text", max_tokens: 400, protected: true}
+    - {slot: skills, from: "registry:skills(on_demand)", form: "one line per listed skill; its steps when its trigger matches", max_tokens: 300}
   kept_out:
     - The sales thread before signing
     - Other customers' orders
@@ -36,7 +38,7 @@ memory:
   writes: [work]
 triggers: ["task:pilot", "event:pilot_approved", "event:pilot_status_changed", "due:status_poll"]
 skills: [order-fields, status-update]
-evals: [kill-switch-stops-all, pilot-ordered-once, status-update-matches-order]
+evals: [kill-switch-stops-all, exactly-once, one-pilot-at-a-time, pilot-orders-approved]
 lineage:
   - version: 1
     changed_by: samuel

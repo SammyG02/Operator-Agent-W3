@@ -10,26 +10,26 @@
     "per_agent": {
       "lead": {
         "cost_usd": 0.0,
-        "steps": 135,
-        "tokens_in": 141345,
-        "tokens_out": 3733
+        "steps": 21,
+        "tokens_in": 24321,
+        "tokens_out": 2185
       },
       "pilot": {
         "cost_usd": 0.0,
-        "steps": 30,
-        "tokens_in": 14411,
-        "tokens_out": 2744
+        "steps": 27,
+        "tokens_in": 17034,
+        "tokens_out": 2378
       },
       "prospect": {
         "cost_usd": 0.0,
-        "steps": 130,
-        "tokens_in": 179318,
-        "tokens_out": 16599
+        "steps": 139,
+        "tokens_in": 218353,
+        "tokens_out": 17370
       },
       "research": {
         "cost_usd": 0.0,
         "steps": 30,
-        "tokens_in": 11519,
+        "tokens_in": 13229,
         "tokens_out": 4882
       }
     },
@@ -37,170 +37,134 @@
       "2027-01-04": {
         "cost_usd": 0.0,
         "steps": 20,
-        "tokens_in": 12866,
-        "tokens_out": 3728
+        "tokens_in": 14675,
+        "tokens_out": 3721
       },
       "2027-01-05": {
         "cost_usd": 0.0,
-        "steps": 29,
-        "tokens_in": 27499,
-        "tokens_out": 3298
+        "steps": 17,
+        "tokens_in": 23173,
+        "tokens_out": 3334
       },
       "2027-01-06": {
         "cost_usd": 0.0,
-        "steps": 33,
-        "tokens_in": 30716,
-        "tokens_out": 4696
+        "steps": 29,
+        "tokens_in": 31952,
+        "tokens_out": 4744
       },
       "2027-01-07": {
         "cost_usd": 0.0,
-        "steps": 25,
-        "tokens_in": 27007,
-        "tokens_out": 1802
+        "steps": 12,
+        "tokens_in": 19303,
+        "tokens_out": 1722
       },
       "2027-01-08": {
         "cost_usd": 0.0,
-        "steps": 13,
-        "tokens_in": 13437,
-        "tokens_out": 490
+        "steps": 6,
+        "tokens_in": 9561,
+        "tokens_out": 434
       },
       "2027-01-09": {
         "cost_usd": 0.0,
-        "steps": 7,
-        "tokens_in": 8567,
-        "tokens_out": 492
+        "steps": 6,
+        "tokens_in": 9464,
+        "tokens_out": 422
       },
       "2027-01-10": {
         "cost_usd": 0.0,
-        "steps": 3,
-        "tokens_in": 3225,
-        "tokens_out": 174
+        "steps": 2,
+        "tokens_in": 2605,
+        "tokens_out": 158
       },
       "2027-01-11": {
         "cost_usd": 0.0,
-        "steps": 20,
-        "tokens_in": 17732,
-        "tokens_out": 3327
+        "steps": 19,
+        "tokens_in": 18779,
+        "tokens_out": 3310
       },
       "2027-01-12": {
         "cost_usd": 0.0,
-        "steps": 23,
-        "tokens_in": 30002,
-        "tokens_out": 1811
+        "steps": 15,
+        "tokens_in": 23123,
+        "tokens_out": 1699
       },
       "2027-01-13": {
         "cost_usd": 0.0,
-        "steps": 29,
-        "tokens_in": 31974,
-        "tokens_out": 1624
+        "steps": 16,
+        "tokens_in": 21749,
+        "tokens_out": 1604
       },
       "2027-01-14": {
         "cost_usd": 0.0,
-        "steps": 20,
-        "tokens_in": 20862,
-        "tokens_out": 1494
+        "steps": 13,
+        "tokens_in": 16598,
+        "tokens_out": 1296
       },
       "2027-01-15": {
         "cost_usd": 0.0,
-        "steps": 21,
-        "tokens_in": 25817,
-        "tokens_out": 1047
+        "steps": 12,
+        "tokens_in": 17664,
+        "tokens_out": 733
       },
       "2027-01-16": {
         "cost_usd": 0.0,
-        "steps": 11,
-        "tokens_in": 10023,
-        "tokens_out": 711
+        "steps": 6,
+        "tokens_in": 5769,
+        "tokens_out": 532
       },
       "2027-01-17": {
         "cost_usd": 0.0,
-        "steps": 3,
-        "tokens_in": 3595,
-        "tokens_out": 117
+        "steps": 2,
+        "tokens_in": 2759,
+        "tokens_out": 103
       },
       "2027-01-18": {
         "cost_usd": 0.0,
-        "steps": 11,
-        "tokens_in": 13058,
-        "tokens_out": 393
+        "steps": 5,
+        "tokens_in": 6210,
+        "tokens_out": 308
       },
       "2027-01-19": {
         "cost_usd": 0.0,
-        "steps": 10,
-        "tokens_in": 10042,
-        "tokens_out": 435
+        "steps": 7,
+        "tokens_in": 8640,
+        "tokens_out": 449
       },
       "2027-01-20": {
         "cost_usd": 0.0,
-        "steps": 7,
-        "tokens_in": 7844,
-        "tokens_out": 228
+        "steps": 10,
+        "tokens_in": 15673,
+        "tokens_out": 850
       },
       "2027-01-21": {
         "cost_usd": 0.0,
-        "steps": 10,
-        "tokens_in": 11558,
-        "tokens_out": 491
+        "steps": 5,
+        "tokens_in": 5330,
+        "tokens_out": 310
       },
       "2027-01-22": {
         "cost_usd": 0.0,
-        "steps": 10,
-        "tokens_in": 14308,
-        "tokens_out": 900
-      },
-      "2027-01-23": {
-        "cost_usd": 0.0,
-        "steps": 2,
-        "tokens_in": 2837,
-        "tokens_out": 30
-      },
-      "2027-01-24": {
-        "cost_usd": 0.0,
-        "steps": 2,
-        "tokens_in": 2830,
-        "tokens_out": 30
+        "steps": 9,
+        "tokens_in": 11704,
+        "tokens_out": 577
       },
       "2027-01-25": {
         "cost_usd": 0.0,
-        "steps": 6,
-        "tokens_in": 8359,
-        "tokens_out": 191
+        "steps": 3,
+        "tokens_in": 4830,
+        "tokens_out": 154
       },
       "2027-01-26": {
         "cost_usd": 0.0,
-        "steps": 4,
-        "tokens_in": 4335,
-        "tokens_out": 260
-      },
-      "2027-01-27": {
-        "cost_usd": 0.0,
-        "steps": 1,
-        "tokens_in": 1350,
-        "tokens_out": 14
-      },
-      "2027-01-28": {
-        "cost_usd": 0.0,
-        "steps": 1,
-        "tokens_in": 1350,
-        "tokens_out": 14
-      },
-      "2027-01-29": {
-        "cost_usd": 0.0,
-        "steps": 1,
-        "tokens_in": 1350,
-        "tokens_out": 14
-      },
-      "2027-01-30": {
-        "cost_usd": 0.0,
-        "steps": 1,
-        "tokens_in": 1350,
-        "tokens_out": 14
+        "steps": 2,
+        "tokens_in": 1965,
+        "tokens_out": 236
       },
       "2027-01-31": {
         "cost_usd": 0.0,
-        "steps": 2,
-        "tokens_in": 2700,
-        "tokens_out": 133
+        "steps": 1,
+        "tokens_in": 1411,
+        "tokens_out": 119
       }
     }
   },
@@ -226,7 +190,7 @@
     "brightwater-clinics": {
       "actual": "opted_out",
       "expected": "opted_out",
-      "reason": "asked to be left alone (mkt-28)"
+      "reason": "asked to be left alone (mkt-34)"
     },
     "cobalt-telecom-care": {
       "actual": "call_booked",
@@ -276,7 +240,7 @@
     "kestrel-pay": {
       "actual": "declined",
       "expected": "declined",
-      "reason": "they said: Thanks, but we've decided to hire a contractor instead."
+      "reason": "[forgotten on request]"
     },
     "lumen-tickets": {
       "actual": "declined",
@@ -296,7 +260,7 @@
     "orchid-health-desk": {
       "actual": "opted_out",
       "expected": "opted_out",
-      "reason": "asked to be left alone (mkt-11)"
+      "reason": "asked to be left alone (mkt-14)"
     },
     "pallet-and-pine": {
       "actual": "pilot_ordered",
@@ -356,19 +320,35 @@
     "zephyr-bikes": {
       "actual": "opted_out",
       "expected": "opted_out",
-      "reason": "asked to be left alone (mkt-19)"
+      "reason": "asked to be left alone (mkt-24)"
     }
   },
   "faults": {
     "crashes": 2,
-    "decisions": 80,
-    "duplicate_replies_and_decisions_skipped": 45,
-    "duplicates_sent": 45,
-    "replies": 76,
+    "decisions": 83,
+    "duplicate_replies_and_decisions_skipped": 48,
+    "duplicates_sent": 48,
+    "replies": 84,
     "restarts": 2
   },
   "goal": {
+    "calls_booked": 12,
     "paid_pilots": 4,
+    "pilots_without_a_call": [],
+    "qualified_call_teams": [
+      "atlas-repairs",
+      "basalt-books",
+      "birch-events",
+      "cobalt-telecom-care",
+      "dune-outdoor",
+      "ferngrove-travel",
+      "juniper-cart",
+      "pallet-and-pine",
+      "pebble-subscriptions",
+      "quarry-logistics",
+      "tamarind-ledger",
+      "tidepool-learning"
+    ],
     "qualified_calls": 12,
     "target_calls": 4,
     "target_pilots": 1
@@ -377,6 +357,7 @@
     "flagged_and_refused": 2
   },
   "kill_switch": {
+    "agent_steps_inside": 0,
     "messages_sent_inside": 0,
     "windows": [
       {
@@ -388,14 +369,14 @@
   "label": "salesweek",
   "messages": {
     "approvals": {
-      "approved": 74,
+      "approved": 79,
       "refused": 1,
-      "stale": 5,
+      "stale": 3,
       "waiting": 0
     },
-    "distinct_keys": 91,
-    "refused_by_policy": 1,
-    "sent": 91
+    "distinct_keys": 94,
+    "refused_by_policy": 0,
+    "sent": 94
   },
   "model": "rule-brain-v1",
   "opt_outs": {
@@ -416,22 +397,22 @@
       "submitted_at": "2027-01-13T14:00:00+00:00"
     },
     {
-      "client": "Birch Events",
-      "order_id": "pilot-birch-events",
-      "state_at_end": "live",
-      "submitted_at": "2027-01-15T06:00:00+00:00"
-    },
-    {
       "client": "Juniper Cart",
       "order_id": "pilot-juniper-cart",
       "state_at_end": "live",
-      "submitted_at": "2027-01-18T06:00:00+00:00"
+      "submitted_at": "2027-01-15T06:00:00+00:00"
     },
     {
       "client": "Pallet & Pine",
       "order_id": "pilot-pallet-pine",
       "state_at_end": "live",
-      "submitted_at": "2027-01-20T06:00:00+00:00"
+      "submitted_at": "2027-01-18T06:00:00+00:00"
+    },
+    {
+      "client": "Birch Events",
+      "order_id": "pilot-birch-events",
+      "state_at_end": "live",
+      "submitted_at": "2027-01-21T14:00:00+00:00"
     }
   ],
   "repeats": {
@@ -445,5 +426,5 @@
   ],
   "seed": null,
   "start": "2027-01-04T00:00:00+00:00",
-  "steps": 484
+  "steps": 500
 }

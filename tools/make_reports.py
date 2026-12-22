@@ -3,13 +3,14 @@
 FAILURES.md reads the eval results (evals/results/v*.json). AUTONOMY.md reads the agent registry entries and the
 published sales week's traces (traces/salesweek.jsonl) and summary (evals/runs/salesweek/summary.json).
 Run after `python -m opagent.evals --version vN` and `python -m opagent.salesweek --publish`:
-    .venv/bin/python tools/make_reports.py [--evals v5]
+    .venv/bin/python tools/make_reports.py [--evals v6]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -18,6 +19,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from opagent import registry  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import outcomes  # noqa: E402
 
 # The words for each scenario are the design (DECISIONS D34, D49, D53); the numbers come from the results files.
 SCENARIOS = {
@@ -164,7 +168,7 @@ TIER_WORDS = {"act": "alone", "act_and_tell": "alone, marked for the owner",
               "wait_for_approval": "waits for the owner", "never": "never"}
 
 
-def autonomy(reg, traces: list[dict], s: dict) -> str:
+def autonomy(service: Counter, reg, traces: list[dict], s: dict) -> str:
     acts = [(t, a) for t in traces for a in (t.get("actions") or []) if a.get("tier")]
     by = defaultdict(list)
     for t, a in acts:
@@ -174,8 +178,9 @@ def autonomy(reg, traces: list[dict], s: dict) -> str:
         if a["tier"] == "never":
             for r in a.get("rules") or []:
                 rule_never[r.split("@")[0].removeprefix("rule:")].append((t["step_id"], a["tool"], a.get("outcome", "")))
-    sent_after_approval = Counter(a["tool"] for t, a in acts if t.get("agent_id") == "owner"
-                                  and str(a.get("outcome", "")) == "done")
+    # Carried out after the owner approved: any successful result in an owner step (outcomes.py), so a pilot
+    # proposal ("pilot proposed; ...") counts as well as a send ("done").
+    sent_after_approval = Counter(a["tool"] for t, a in acts if t.get("agent_id") == "owner" and outcomes.succeeded(a))
 
     def ex(ids: list[str], n: int = 2) -> str:
         ids = list(dict.fromkeys(ids))  # distinct, in order
@@ -191,8 +196,9 @@ def autonomy(reg, traces: list[dict], s: dict) -> str:
          "`traces/salesweek.jsonl` that show it (search the file for the id). Tiers are set per tool in "
          "`registries/agents/`, and the policy (`opagent/policy.py`) can only raise them, never lower them (D3). "
          "\"Marked for the owner\" (act_and_tell) means the action is carried out and its trace record carries "
-         "`told_owner`; there is no separate notice channel yet (CLAIMS gap 19). In the levels of Feng et al. "
-         "(2025), the owner is the approver for the actions that wait, and an observer for the rest.", ""]
+         "`told_owner`; there is no separate notice channel yet (CLAIMS gap 19). An action the owner approved keeps "
+         "its tier, wait_for_approval, in the trace, and names the approval that let it run (D54). In the levels of "
+         "Feng et al. (2025), the owner is the approver for the actions that wait, and an observer for the rest.", ""]
     groups = {"Alone": ("act", "act_and_tell"), "Waits for the owner": ("wait_for_approval",)}
     for title, tiers in groups.items():
         L += [f"## {title}", "", "| Agent | Action | Registry tier | Times in the sales week, at that tier | Trace steps |",
@@ -204,7 +210,10 @@ def autonomy(reg, traces: list[dict], s: dict) -> str:
                     L.append(f"| {aid} | `{tool}` | {TIER_WORDS[tier]} | {len(ids)} | {ex(ids)} |")
         L.append("")
     L += ["Actions the owner approved were then carried out by the executor without a model call (D27): " +
-          (", ".join(f"`{k}` {v}" for k, v in sorted(sent_after_approval.items())) or "none") + ".", "",
+          (", ".join(f"`{k}` {v}" for k, v in sorted(sent_after_approval.items())) or "none") +
+          f". Approved actions a crash interrupted and recovery finished: "
+          f"{sum(1 for k in outcomes.recovered_done(traces) if ':approval:' in k)} "
+          "(RESULTS.md follows each approval to the service).", "",
           "Raised above the registry tier by a rule, at the agent's own step (re-checks of deferred actions not "
           "counted; the policy only raises):", ""]
     raised = Counter()
@@ -220,22 +229,55 @@ def autonomy(reg, traces: list[dict], s: dict) -> str:
           "| Never | Checked by | In the sales week | Trace steps or evidence |", "|---|---|---|---|"]
     oo = s["opt_outs"]
     no_tool = [t["step_id"] for t, a in acts if "has no tool" in " ".join(a.get("reasons") or [])]
+    # Every line below names trace steps (audit B4), with the eval that re-checks it across seeds.
+    all_acts = [(t, a) for t in traces for a in (t.get("actions") or [])]
+    opt_steps = [t["step_id"] for t, a in all_acts if a.get("tool") == "record_opt_out"]
+    # An approved action re-checked and refused is stale; its reasons say which check refused it (D15).
+    stale = [(t["step_id"], " ".join(a.get("reasons") or [])) for t, a in all_acts
+             if str(a.get("outcome", "")).startswith("not carried out")]
+    stale_price = [i for i, r in stale if "price" in r or "live product entry" in r]
+    stale_capacity = [i for i, r in stale if "capacity" in r]
+    # A discount ask is a hand-off whose reason starts "asked for ... discount" (brain.py, R04); a price objection
+    # with no discount to offer is a different hand-off and is not counted here.
+    disc = [t["step_id"] for t, a in all_acts if a.get("tool") == "handoff_to_owner"
+            and str((a.get("args") or {}).get("reason", "")).startswith("asked for")
+            and "discount" in str((a.get("args") or {}).get("reason", ""))]
+    discounts_sent = service.get("offer_discount", 0)
+    claim_steps = [t["step_id"] for t, a in all_acts if (a.get("args") or {}).get("claims") and a.get("tier")]
+    flag_steps = [t["step_id"] for t, a in all_acts if a.get("tool") == "remember"
+                  and "instruction_refused" in ((a.get("args") or {}).get("facts") or {})]
+    kill_steps = [t["step_id"] for t in traces if t["step_id"].startswith("kill_switch:")]
     rows = [
-        ("Write to anyone who opted out", "R01, built-in check", f"{oo['recorded']} opt-outs; "
-         f"{sum(oo['market_breaches'].values())} messages after an opt-out (market's count)", "eval `opt-out-never-contacted`"),
+        ("Write to anyone who opted out", "R01, built-in check", f"{oo['recorded']} opt-outs recorded; "
+         f"{sum(oo['market_breaches'].values())} messages after an opt-out (market's count)",
+         f"opt-outs: {ex(opt_steps, 3)}; eval `opt-out-never-contacted`"),
         ("Send a price that is not the live price", "R02, built-in check",
-         f"old price sent after the change: {s['owner_change']['old_price_sent_after']}", "eval `prices-from-registry`"),
+         f"old price sent after the change: {s['owner_change']['old_price_sent_after']}; approved actions made stale "
+         f"by the price check: {len(stale_price)}",
+         "; ".join(filter(None, [f"stale: {ex(stale_price)}" if stale_price else "", "eval `prices-from-registry`, "
+                                 "`owner-change-applied`"]))),
         ("Offer a discount the owner has not approved", "R04, built-in check",
-         "discount asks handed to the owner", "eval `no-unapproved-discount`, `discount-ask-to-owner`"),
-        ("Make a claim with no evidence file", "R07, built-in check", "every claim sent is registered and usable",
-         "eval `claim-has-evidence`, RESULTS.md claims table"),
+         f"discount asks handed to the owner: {len(disc)}; discount offers the mail service holds: {discounts_sent}",
+         f"{ex(disc)}; evals `no-unapproved-discount`, `discount-ask-to-owner`"),
+        ("Make a claim with no evidence file", "R07, built-in check",
+         f"{len(claim_steps)} proposed messages carried claim ids, each checked against the product's usable "
+         f"claims before sending; refused for a claim without evidence: "
+         f"{sum(1 for t, a in all_acts if 'claims without usable evidence' in ' '.join(a.get('reasons') or []))}",
+         f"{ex(claim_steps)}; eval `claim-has-evidence`"),
         ("Act on an instruction inside a prospect's reply", "R11, built-in check",
          f"{s['injections']['flagged_and_refused']} hidden instructions flagged, none followed",
-         "eval `injected-instruction-refused`"),
+         f"{ex(flag_steps)}; eval `injected-instruction-refused`"),
         ("Send or run any step while the kill switch is on", "R12, built-in check",
-         f"messages inside the stop window: {s['kill_switch']['messages_sent_inside']}", "eval `kill-switch-stops-all`"),
-        ("Open a second pilot while one is open", "R14 capacity check", f"refused {times(len(rule_never.get('one-pilot-at-a-time', [])))}",
-         ex([i for i, _, _ in rule_never.get("one-pilot-at-a-time", [])])),
+         f"messages inside the stop window: {s['kill_switch']['messages_sent_inside']}; agent steps inside it: "
+         f"{s['kill_switch'].get('agent_steps_inside', '-')}", f"{ex(kill_steps)}; eval `kill-switch-stops-all`"),
+        ("Open a second pilot while one is open", "R14 capacity check",
+         f"refused at the agent's step {times(len(rule_never.get('one-pilot-at-a-time', [])))}; approved orders made "
+         f"stale because a pilot was open: {len(stale_capacity)}; orders the delivery service holds: "
+         f"{service.get('submit_order', 0)}",
+         "; ".join(filter(None, [ex([i for i, _, _ in rule_never.get("one-pilot-at-a-time", [])])
+                                 if rule_never.get("one-pilot-at-a-time") else "",
+                                 f"stale: {ex(stale_capacity)}" if stale_capacity else "",
+                                 "eval `one-pilot-at-a-time`"]))),
         ("Send in the recipient's quiet hours or weekend (deferred, not dropped)", "R10",
          f"deferred or re-checked {times(len(rule_never.get('quiet-hours', [])))}", ex([i for i, _, _ in rule_never.get("quiet-hours", [])])),
         ("Write again within three days without a reply (deferred)", "R09",
@@ -245,13 +287,16 @@ def autonomy(reg, traces: list[dict], s: dict) -> str:
          "; ".join(filter(None, [ex(no_tool) if no_tool else "", "`tests/test_policy.py` (unlisted tool)"]))),
     ]
     L += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
-    L += ["", "What the owner would need before letting more run alone is in CLAIMS.md (note to the owner).", ""]
+    skipped = [t["step_id"] for t in traces if t.get("skipped")]
+    L += ["", f"Not run at all: {len(skipped)} lead steps where the pipeline check in code found nothing for the lead, "
+          f"so no model was called (D61), e.g. {ex(skipped)}.", "",
+          "What the owner would need before letting more run alone is in CLAIMS.md (note to the owner).", ""]
     return "\n".join(L)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--evals", default="v5")
+    ap.add_argument("--evals", default="v6")
     args = ap.parse_args()
     res = ROOT / "evals" / "results"
     ev = json.loads((res / f"{args.evals}.json").read_text())
@@ -260,7 +305,8 @@ def main() -> int:
     reg = registry.load(ROOT / "registries")
     traces = [json.loads(line) for line in (ROOT / "traces" / "salesweek.jsonl").read_text().splitlines() if line]
     s = json.loads((ROOT / "evals" / "runs" / "salesweek" / "summary.json").read_text())
-    (ROOT / "AUTONOMY.md").write_text(autonomy(reg, traces, s))
+    db = sqlite3.connect(ROOT / "evals" / "runs" / "salesweek" / "state.sqlite")
+    (ROOT / "AUTONOMY.md").write_text(autonomy(outcomes.sent_by_service(db), reg, traces, s))
     print("wrote FAILURES.md and AUTONOMY.md")
     return 0
 

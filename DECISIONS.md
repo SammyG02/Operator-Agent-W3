@@ -575,3 +575,23 @@ does not contain that figure. Chosen: the two capacity and scope limits cite Wee
 limit now names them rather than saying "support-desk style"); the price limit cites DECISIONS D9; the $2.81 claim
 cites `ledger/llm-calls.jsonl` (actual cost of run 01a290f1: 2.81) and `evidence/simhours-runs.md`. A test refuses a
 limit that cites the handover. Cost: none. Connects to: hard rule "every claim about the harness cites a Week 2 file".
+
+**D65. RESULTS and AUTONOMY count outcomes, and every "Never" line names trace steps.** (22 Dec, audit B1, B2, B4)
+RESULTS listed raw policy tiers ("never 74"), but most of those were timing deferrals and drops, not refusals, and the
+send_reply figures (waited, approved, sent) did not add up on the page. AUTONOMY's "Never" lines cited only evals.
+Options: explain the tiers in prose; or count what actually happened. Chosen: RESULTS counts each proposed action by
+outcome (done alone, done after approval, queued, deferred, dropped, refused, stale, recovered), external and internal
+apart, and has one table from proposal to sent for each action that waits for the owner (proposed, approved,
+refused, stale, dropped after approval, done, finished by crash recovery, sent by the service). Goal figures now come
+from the owner's calendar and the delivery service's orders (D57). AUTONOMY's "Never" lines name the trace steps that
+show them (the opt-outs, the stale approvals after the price change, the discount hand-off, the claim-checked
+messages, the flagged instructions, the kill switch) next to the eval that re-checks them, and it says how many lead
+steps were skipped by the wake check. An approved action keeps its tier and names its approval (D54). Two code
+reviews of the first version found that counting was too loose: any unknown outcome counted as done (a brownout's
+`retry_later` among them), brownout retries counted as crash recovery, three capacity refusals were reported as
+made stale by the price change, a price-objection hand-off counted as a discount ask, and "discounts sent: 0" was
+typed, not counted. So one module (`tools/outcomes.py`, tested in `tests/test_reports.py`) now puts every outcome
+string the executor can write into exactly one bucket, keyed on the outbox's status; the table follows each approval
+by its id; stale approvals are split by the check that refused them; discounts and bookings are counted from the
+services. The page says whether each row adds up. Cost: longer pages, and one more module that must follow any new
+outcome string. Connects to: Control 5 (every AUTONOMY line backed by traces), Truth rubric.

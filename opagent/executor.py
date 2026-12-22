@@ -34,9 +34,9 @@ OUTBOX_KIND = {
     "book_call": "book_call", "book_training_session": "book_call",
     "submit_order": "submit_order",
 }
-# Tools that, when the step was started by a prospect's message, count as asked for by that message (D4, S2).
 # Events on which an agent's wake_check runs first; a reply or a task always reaches the model (D61).
 WAKE_CHECKED = {"heartbeat", "owner_decision", "pilot_status_changed", "prospect_stage_changed"}
+# Tools that, when the step was started by a prospect's message, count as asked for by that message (D4, S2).
 SENSITIVE = {"offer_discount", "quote_price", "submit_order", "book_training_session", "propose_pilot"}
 # Fields the executor sets itself in an outbox payload. A tool argument with one of these names never reaches the
 # payload, so a model cannot redirect an action's effects to another team or another tool (D53, review finding 1).

@@ -54,10 +54,13 @@ class Decision:
     rules: list[str]       # refs of the rule entries that raised the tier
     refs: list[str]        # registry entries the decision was made against (for re-checks and traces)
     deferred: bool = False # "never" only because of timing (quiet hours, spacing): try again later
+    approved_by: str | None = None  # the owner's approval this exact action carries out (its tier stays "wait")
 
     @property
     def allowed_now(self) -> bool:
-        return self.tier in ("act", "act_and_tell")
+        # An approved action keeps its tier, wait_for_approval, in the trace, so nobody reading the traces can take
+        # it for a send that skipped its approval (D54). The approval is what lets it run.
+        return self.tier in ("act", "act_and_tell") or (self.tier == "wait_for_approval" and self.approved_by is not None)
 
 
 def action_fingerprint(action: "Action") -> dict[str, Any]:
@@ -255,9 +258,10 @@ class Policy:
             for r in self._rules("booking_needs_free_slot", action):
                 up(r.data["check"].get("tier", "act_and_tell"), "booking a call in the owner's calendar", entries=[r])
 
-        # An owner's approval lowers "wait" to "act and tell", only for exactly the action that was approved, and only
-        # when nothing else says "never". Because this runs on every check, an approval given before a price or rule
+        # An owner's approval lets a "wait" action run, only for exactly the action that was approved, and only when
+        # nothing else says "never". The tier stays wait_for_approval and the decision names the approval (D54). Because this runs on every check, an approval given before a price or rule
         # change is re-checked against the entries live now (scenario S1).
+        approved_by = None
         if action.follows_owner_approval and tier == "wait_for_approval":
             ap = self.store.approval(action.follows_owner_approval)
             if ap is None or ap["state"] != "approved":
@@ -266,10 +270,10 @@ class Policy:
                 reasons.append(f"approval {action.follows_owner_approval} covers a different action")
             else:
                 reasons.append(f"approved by the owner ({action.follows_owner_approval})")
-                tier = "act_and_tell"
+                approved_by = action.follows_owner_approval
 
         deferred = tier == "never" and timing_only
-        return Decision(tier, reasons, sorted(set(rules)), refs, deferred)
+        return Decision(tier, reasons, sorted(set(rules)), refs, deferred, approved_by)
 
     def _rules_owner_review(self, action_name: str, action: Action) -> list:
         return [r for r in self._rules("owner_review", action) if (r.data["check"].get("params") or {}).get("action") == action_name]

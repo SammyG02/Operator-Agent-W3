@@ -235,7 +235,7 @@ class Executor:
                 record["outcome"] = "refused"
             return record
 
-        if decision.tier == "wait_for_approval":
+        if decision.tier == "wait_for_approval" and decision.approved_by is None:
             ap_id = f"ap:{step_id}:{n}"
             created = self.store.add_approval(ap_id, action_fingerprint(action), refs + decision.refs,
                                               decision.reasons, _iso(now), proposal=asdict(action))
@@ -457,7 +457,8 @@ class Executor:
         hours, spacing), it is retried an hour later under the same key; any other refusal marks it stale (S1)."""
         action = Action(**{**proposal, "follows_owner_approval": ap_id})
         decision = self.policy.decide(action, now)
-        rec = {"tool": action.tool, "tier": decision.tier, "reasons": decision.reasons, "approval": ap_id}
+        rec = {"tool": action.tool, "tier": decision.tier, "reasons": decision.reasons, "approval": ap_id,
+               "approved_by_owner": decision.approved_by is not None}
         if decision.allowed_now:
             rec["outcome"] = self._carry_out(action, decision, make_key(OUTBOX_KIND.get(action.tool, action.tool),
                                              action.prospect or "-", f"approval:{ap_id}"), now,

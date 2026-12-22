@@ -93,7 +93,8 @@ def test_owner_price_change_makes_an_old_approval_stale(tmp_path, store):
     a = reply("The pilot is USD 1,500 for 5 changes.", follows_owner_approval="ap-9")
     store.add_approval("ap-9", action_fingerprint(a), [], [], "2026-12-21T09:00:00+00:00")
     store.decide_approval("ap-9", True, "2026-12-21T09:05:00+00:00", "samuel")
-    assert Policy(registry.load(d), store).decide(a, NOW).tier == "act_and_tell"
+    ok = Policy(registry.load(d), store).decide(a, NOW)
+    assert ok.allowed_now and ok.approved_by == "ap-9"
 
     p = d / "products" / "delivery-harness.yaml"
     data = yaml.safe_load(p.read_text())
@@ -110,9 +111,12 @@ def test_approval_covers_only_the_exact_action(policy, store):
     a = reply("Thanks Lena.", follows_owner_approval="ap-2")
     store.add_approval("ap-2", action_fingerprint(a), [], [], "2026-12-21T09:00:00+00:00")
     store.decide_approval("ap-2", True, "2026-12-21T09:05:00+00:00", "samuel")
-    assert policy.decide(a, NOW).tier == "act_and_tell"
+    d = policy.decide(a, NOW)
+    # D54: the approved action keeps its tier in the trace; the approval is what lets it run.
+    assert d.tier == "wait_for_approval" and d.approved_by == "ap-2" and d.allowed_now
     changed = reply("Thanks Lena, and here is a 10% discount.", follows_owner_approval="ap-2")
-    assert policy.decide(changed, NOW).tier == "wait_for_approval"
+    c = policy.decide(changed, NOW)
+    assert c.tier == "wait_for_approval" and c.approved_by is None and not c.allowed_now
 
 
 def test_unapproved_discount_waits(policy):

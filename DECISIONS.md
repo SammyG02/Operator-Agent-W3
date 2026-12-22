@@ -463,3 +463,11 @@ control, context) as the brief asks. World 0.4.0 (35 components, hash b648904aâ€
 request at about 15:55 UTC (18:55 Addis); it keeps the prospect-agent writer because it matches how the real system
 sends follow-ups. Cost: if S2 or S3 needs another world change, a new version must be saved and S1 re-checked on it.
 Nothing is admitted or submitted yet. Connects to: S1, S2, S3, D36-D39.
+
+**D54. An approved action keeps its tier in the trace.** (22 Dec, audit A8) Before, the policy turned an approved
+action's tier from wait_for_approval into act_and_tell, so 102 trace records showed sends such as `send_reply`
+running at act_and_tell, which a reader of the traces could take for a send that skipped its approval. Options: keep
+it and explain it in AUTONOMY.md; or keep the tier and record the approval. Chosen: the tier stays
+wait_for_approval, and the decision carries `approved_by` (the approval id); only that lets it run, and only for
+the exact fingerprint. Cost: none in behaviour; the trace shape changes, so traces and reports are regenerated.
+Connects to: Safety rubric ("an action skipped its approval"), D15, D27.

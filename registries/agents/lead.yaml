@@ -43,6 +43,7 @@ context_recipe:
 memory:
   reads: [work, business]
   writes: [work]
+wake_check: pipeline_has_work
 triggers: ["heartbeat:hourly", "event:owner_decision", "event:prospect_stage_changed", "event:pilot_status_changed"]
 skills: [goal-at-risk-report]
 evals: [kill-switch-stops-all, goal-reported, owner-change-applied, owner-edit-learned]

@@ -529,3 +529,25 @@ def test_forgetting_on_request_wipes_the_team_but_keeps_the_opt_out():
     assert store.db.execute("SELECT COUNT(*) FROM memory WHERE subject='pallet-and-pine' AND value LIKE '%900%'").fetchone()[0] == 0
     assert store.prospect("pallet-and-pine")["reason"] == "[forgotten on request]"
     assert store.opted_out(LENA)
+
+
+def test_the_lead_is_not_run_when_the_pipeline_holds_nothing_for_it():
+    """D61, audit B3: the heartbeat checks the pipeline in code; the lead's model runs only when something needs it."""
+    calls = []
+
+    def model(agent, prompt):
+        calls.append(agent)
+        return {"reason": "ok", "calls": []}
+
+    ex, store, mem, svc, _ = build(model)
+    mem.write("work", "business", "plan", "plan", "Plan v1", source="hb:daily:1", source_kind="agent",
+              at=START.isoformat())
+    ex.receive("hb:daily:2", "heartbeat", NOW, {"kind": "daily"}, NOW)
+    out = ex.run_pending(NOW)
+    lead = next(t for t in out if t.get("agent_id") == "lead")
+    assert lead.get("skipped") and "lead" not in calls and "model" not in lead
+    store.set_stage("pallet-and-pine", "researched", NOW.isoformat())  # work appears: a prospect waits
+    ex.receive("hb:daily:3", "heartbeat", NOW, {"kind": "daily"}, NOW)
+    out = ex.run_pending(NOW)
+    lead = next(t for t in out if t.get("agent_id") == "lead")
+    assert "lead" in calls and lead["wake_reason"].startswith("1 researched prospect")

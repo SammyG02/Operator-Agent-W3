@@ -280,7 +280,12 @@ def c_discovery(run: Run) -> dict:
 def c_trace_fields(run: Run) -> dict:
     missing = [tr["step_id"] for tr in run.traces() if "model" in tr and
                not all(k in tr for k in ("trigger", "agent", "context", "model", "actions", "reason"))]
-    return _ok(not missing, {"agent_steps": sum(1 for tr in run.traces() if "model" in tr), "steps_missing_fields": missing})
+    # A step the wake check skipped (D61) still records why it woke, what it saw and why it did not call the model.
+    missing += [tr["step_id"] for tr in run.traces() if "skipped" in tr and
+                not all(k in tr for k in ("trigger", "agent", "context", "reason"))]
+    return _ok(not missing, {"agent_steps": sum(1 for tr in run.traces() if "model" in tr),
+                             "steps_skipped_by_wake_check": sum(1 for tr in run.traces() if "skipped" in tr),
+                             "steps_missing_fields": missing})
 
 
 def c_context_isolation(run: Run) -> dict:

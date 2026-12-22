@@ -13,6 +13,7 @@ the event, so re-running the step repeats nothing that already happened (D19, D2
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
@@ -34,6 +35,8 @@ OUTBOX_KIND = {
     "submit_order": "submit_order",
 }
 # Tools that, when the step was started by a prospect's message, count as asked for by that message (D4, S2).
+# Events on which an agent's wake_check runs first; a reply or a task always reaches the model (D61).
+WAKE_CHECKED = {"heartbeat", "owner_decision", "pilot_status_changed", "prospect_stage_changed"}
 SENSITIVE = {"offer_discount", "quote_price", "submit_order", "book_training_session", "propose_pilot"}
 # Fields the executor sets itself in an outbox payload. A tool argument with one of these names never reaches the
 # payload, so a model cannot redirect an action's effects to another team or another tool (D53, review finding 1).
@@ -145,6 +148,15 @@ class Executor:
             return self._finish(step_id, now, trace, "stopped", f"context: {exc}")
         trace["context"] = {**context.trace(), "prompt": context.prompt}
 
+        if agent.data.get("wake_check") and event_type in WAKE_CHECKED:
+            need = self._wake_reason(agent.data["wake_check"], event_type, data, event_id, now)
+            if need is None:
+                # The pipeline holds nothing for this agent: no model call, no spend (D61). The step is still traced.
+                trace["skipped"] = f"{agent.data['wake_check']}: nothing needs the {agent_id}"
+                trace["reason"] = "not run: the pipeline check found nothing for this agent (no model call)"
+                return self._finish(step_id, now, trace, "done", None)
+            trace["wake_reason"] = need
+
         cap = agent.data["model"]["cost_cap_usd_per_day"]
         spent = self.store.spend_today(agent_id, now.date().isoformat())
         if spent >= cap:
@@ -191,6 +203,28 @@ class Executor:
                 trace["compacted"] = {"slot": src["slot"], "notes_folded": n, "summary_entry": summary.id,
                                       "tokens_before": before, "tokens_after": after,
                                       "open_commitments_kept": len(self.mem.open_commitments(prospect))}
+
+    def _wake_reason(self, check: str, event_type: str, data: dict[str, Any], event_id: str, now: datetime) -> str | None:
+        """pipeline_has_work (D61): the heartbeat checks the pipeline in code and wakes the lead only when something
+        there needs it. Returns why, or None. It reads only the pipeline and work memory, never prospect text."""
+        if check != "pipeline_has_work":
+            return "unknown check: run the model"
+        if event_id.startswith("hb:weekly") or "weekly" in str(data.get("kind", "")):
+            return "the weekly report is due"
+        if not self.mem.current("work", "business", "plan"):
+            return "there is no plan yet"
+        rows = self.store.pipeline()
+        waiting = [r["prospect"] for r in rows if r["stage"] == "researched" and "first message" not in (r["next_step"] or "")]
+        if waiting:
+            return f"{len(waiting)} researched prospect(s) wait for a first message"
+        open_pilot = any(r["stage"] in ("pilot_proposed", "pilot_approved")
+                         or (r["stage"] == "pilot_ordered" and r["order_state"] not in ("live", "failed")) for r in rows)
+        if not open_pilot:
+            for r in rows:
+                m = re.search(r"call at (\S+)", r["next_step"] or "")
+                if r["stage"] == "call_booked" and m and m.group(1) != "?" and datetime.fromisoformat(m.group(1)) < now:
+                    return f"the call with {r['prospect']} has taken place and no pilot is open"
+        return None
 
     @staticmethod
     def _trigger_line(event_type: str, data: dict[str, Any]) -> str:

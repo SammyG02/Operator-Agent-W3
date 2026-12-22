@@ -69,6 +69,7 @@
     },
     "triggers": {"type": "array", "items": {"type": "string"}},
     "skills": {"type": "array", "items": {"type": "string"}},
+    "wake_check": {"enum": ["pipeline_has_work"], "description": "A check in code that runs before the model on a heartbeat or a notice; when it finds nothing for this agent, the model is not called (D61)."},
     "evals": {"type": "array", "items": {"type": "string"}},
     "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
   }

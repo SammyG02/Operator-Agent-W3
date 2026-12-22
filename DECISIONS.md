@@ -537,3 +537,14 @@ in the step after that team's last compaction, so "a promise made before compact
 `tests/test_executor.py`, not by the week (CLAIMS gap). Cost: a summary loses the time of folded notes; messages,
 outbox and traces keep a forgotten team's text as audit records (CLAIMS gap). Connects to: Context and Memory rows,
 D21 to D23.
+
+**D61. The heartbeat checks the pipeline in code before it wakes the lead.** (22 Dec, audit B3) The lead woke on every
+heartbeat and every owner decision and called the model each time: 115 of its 135 steps did nothing. The brief asks
+for a heartbeat that acts only when something needs it, and with a real model each idle call is spend. Options: drop
+the owner-decision trigger (the lead would react only on the next heartbeat); or a cheap check in code first.
+Chosen: the lead's entry names `wake_check: pipeline_has_work`; on heartbeats and notices (never on a reply or a
+task) the executor asks the pipeline whether a weekly report is due, there is no plan, a researched team waits for a
+first message, or a call has taken place with no pilot open. If none, the step is traced as skipped with no model
+call. Measured in the full week: the same 92 messages and end states, and 21 lead model calls instead of 135. Cost:
+the check knows the lead's kinds of work, so a new kind of lead work needs a line in the check. Connects to: brief
+("a heartbeat ... acts only when something needs it"), cost per day, D27.

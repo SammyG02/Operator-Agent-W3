@@ -5,3 +5,16 @@ __pycache__/
 *.pyc
 .pytest_cache/
 var/
+# Eval and sales-week run state: the summaries are kept, the databases and registry copies are rebuilt by running.
+evals/runs/**/state.sqlite*
+evals/runs/**/registries/
+# Per-run copies of traces and memory inside eval runs are rebuilt by running; only each run's summary is kept.
+evals/runs/**/traces/
+evals/runs/**/memory/
+evals/runs/**/world_replies.json
+# The submitted sales week's database is kept: RESULTS.md computes its figures from it.
+!evals/runs/salesweek/state.sqlite
+# Older eval versions' run summaries stay local; their results are kept in evals/results/.
+evals/runs/v2/
+evals/runs/v3/
+evals/runs/v4/

@@ -34,7 +34,7 @@ def offer(reg: registry.Registry) -> str:
         if o.get("pilot"):
             pl = o["pilot"]
             price += (f"; pilot: {pl['units']} {o['unit']}s for {pl['price']['currency']} {pl['price']['amount']:,}. "
-                      f"{pl['terms']}")
+                      f"{pl['terms'].rstrip('.')}")
         out.append(f"**Price.** {price}. Approved discounts: "
                    + ("; ".join(f"{x['percent']}% when {x['condition']}" for x in o["approved_discounts"]) or "none")
                    + ". Any other price or discount waits for the owner (R02 to R04).\n\n")

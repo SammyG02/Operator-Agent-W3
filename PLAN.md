@@ -1,7 +1,7 @@
 # Plan: TRP2 Week 3, the operator agent
 
-Last updated 22 Dec 2026. Source: the brief and the Week 2 handover
-(`/workspaces/trp2-week2-delivery-harness/private/WEEK3_HANDOVER.md`).
+Last updated 22 Dec 2026. Source: the brief and this repository's handover (`private/WEEK3_HANDOVER.md`; the old copy
+in the Week 2 repository is outdated).
 
 ## 1. Goal and submissions
 
@@ -39,9 +39,10 @@ Still to decide: the model provider, key and spending cap (ask Samuel), and the 
 
 ## 4. Evidence
 
-The claims the sales agents may make, each with its Week 2 file, are in handover section 3. The claims they must
-never make (known gaps) are in handover section 4. Both lists become the harness's product registry entry, its claim
-registry and OFFER.md. If no file shows a claim, the agents may not say it.
+The claims the sales agents may make, each with its Week 2 file, come from handover section 3 and are now the
+harness's product entry (`registries/products/delivery-harness.yaml`) and OFFER.md. Handover section 4 lists what
+they must never claim; it is a private file, so every limit in the entry cites a Week 2 file or a DECISIONS entry
+instead (D64). If no file shows a claim, the agents may not say it.
 
 ## 5. Interim scenario candidates
 
@@ -70,8 +71,9 @@ D40, D41, D44 to D48, D51.
 
 ## 7. Open items for Samuel
 
-Reconnect the Sim Hours "swan" MCP tools: they are not connected in this window. In the terminal, run
-`claude mcp add --transport http --scope user swan https://simhours.10academy.org/api/mcp/author --header "Authorization: Bearer <token>"`
-with your token from the Sim Hours site, then restart Claude Code. The token never goes into the chat or the repo.
-Once it's connected, the first job is reading the operator contract page.
-Also decide the model key and its spending cap.
+The Sim Hours "swan" MCP tools are connected (22 Dec). Still open, all needing Samuel's OK:
+- the interim: two more admitted scenarios and the submission by Wed 23 Dec 20:00 UTC (23:00 Addis);
+- the model key and its spending cap;
+- the operator-contract adapter (Thu 24), then practice and graded runs (from Fri 25, 06:00 UTC / 09:00 Addis);
+- confirming the training session plan's wording (`evidence/setup-training/session-plan.md`);
+- the push, by Sat 26 Dec 20:00 UTC (23:00 Addis).

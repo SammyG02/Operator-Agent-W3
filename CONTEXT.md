@@ -20,6 +20,7 @@ prompt, so this document can be checked against `traces/`. Measured sizes per ag
 | commitments | memory: work, open commitments | one line per open promise | 1,000 | yes |
 | plan | memory: work, plan and forecast | current entries with time | 600 | yes |
 | owner_decisions | approvals decided since its last step | decision, by whom, when | 800 | yes |
+| skills | registry: the skills the agent lists (goal-at-risk-report) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
 
 May write: work memory (plan, forecasts, forecast scores, owner reports), task events. **Kept out:** message threads,
 prospects' raw replies, prices (the lead never quotes), API keys, other agents' instructions.
@@ -31,6 +32,7 @@ prospects' raw replies, prices (the lead never quotes), API keys, other agents' 
 | owner | registry: owner | name, voice, goal | 300 | yes |
 | products_fit | registry: every product's `delivers` | fit and poor-fit signs | 800 | yes |
 | company_profile | market: the company's public profile | text, wrapped as untrusted | 2,500 | no |
+| skills | registry: the skills the agent lists (fit-scoring, buying-process-questions) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
 
 May write: prospect memory (fit score and reasons, product, people, what is unknown). **Kept out:** threads, prices
 and discounts, other companies' records.
@@ -44,16 +46,18 @@ and discounts, other companies' records.
 | claims | registry: the product's usable claims | id and text | 900 | yes |
 | limits | registry: the product's limits | id and text | 400 | yes |
 | commitments | memory: open commitments to this team | one line each | 400 | yes |
-| prospect_memory | memory: this prospect only | current entries with source and time | 1,200 | no |
-| thread_summary | memory: this prospect's compacted summary | text | 800 | no |
+| prospect_memory | memory: this prospect only | current entries with source and time; compacted past 350 tokens | 1,200 | no |
+| thread_summary | memory: this prospect's compacted summary | text, shown in the prompt as "Earlier notes, compacted" | 800 | no |
 | objections | registry: the product's objections | question, answer, claim ids | 600 | yes |
 | free_slots | owner's calendar | next free slots, offered slots held | 200 | no |
 | owner_edits | memory: business, the owner's refusals and notes | latest five | 300 | yes |
 | rules_learned | memory: business, rules from the owner's people and open questions to them | latest five | 200 | yes |
 | latest_message | the event that woke it | wrapped as `PROSPECT_TEXT` | 1,200 | no, untrusted |
+| skills | registry: the skills the agent lists (price-question, opt-out, capability-question, discount-request, buying-process) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
 
 Also filled in: why it woke (event type and sender address), the time, the day of the horizon. May write: prospect
-memory (notes, flags), commitments, opt-outs, declines, hand-offs; messages only through the policy and outbox.
+memory (notes, flags), commitments, opt-outs, declines, hand-offs, a request to be forgotten; messages only through
+the policy and outbox.
 **Kept out:** every other prospect's file and thread, the full pipeline, any price other than the live entry.
 
 ### pilot (4,000)
@@ -65,6 +69,7 @@ memory (notes, flags), commitments, opt-outs, declines, hand-offs; messages only
 | delivery_channel | registry: product delivery channel | kind and tools | 200 | yes |
 | order_state | delivery service `order_status` | state, stage, order id | 300 | no |
 | limits | registry: product limits | id and text | 400 | yes |
+| skills | registry: the skills the agent lists (order-fields, status-update) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
 
 May write: work memory, orders and customer updates through the policy and outbox. **Kept out:** the sales thread
 before signing, other customers' orders.
@@ -89,11 +94,23 @@ from the owner's people). Each entry records its source (an event, approval or s
 text, owner, agent, system) and its time. Writing the same key again **replaces** the entry: the old one stays, marked
 `replaced_by`, so history is kept and only the current entry loads (D21). **Forgetting** a subject wipes every value
 held about it in every scope (`[forgotten]`), records the request, and keeps the opt-out, so forgetting someone never
-makes it possible to write to them again (D22). `memory/week-N/` holds the export at the end of each simulated week.
+makes it possible to write to them again (D22). A team that asks to be forgotten is forgotten by the prospect agent's
+`forget_on_request` tool in the sales week (D60; CLAIMS gap 11 says what is not wiped). `memory/week-N/` holds the export at the end of each simulated week.
+
+## Skills: loaded in two stages
+
+A skill is a registry entry (`registries/skills/`, `skill.schema.json`): what it is for, when it applies (patterns),
+its steps and the rules it relies on. An agent lists the skills it may use (D59). Every step sees one line per listed
+skill; a skill's steps enter the context only when its `when` pattern matches the event and its text, so a price
+question loads the price steps and nothing else. The trace shows which skills were loaded (`[id] loaded`). An agent
+that names a missing or retired skill stops the system from starting.
 
 ## Compaction and commitments
 
-When a thread is long, it is replaced by a summary entry (`compact_thread`). Commitments are never part of the summary:
+When a team's notes pass the recipe's `compact_at_tokens` (350 for `prospect_memory`), the executor folds all but the
+two newest notes into one summary entry, each line keeping its key, value and source step, and marks the folded notes
+`replaced_by` (D60). Only notes are folded: facts, commitments and the opt-out stay as their own entries. The trace
+records each compaction. Commitments are never part of the summary:
 each is its own entry in work memory, open until kept or dropped, and the prospect and lead recipes load open
 commitments as a protected slot next to the summary. A promise made in message twelve is still in view at message
 forty even if the summary leaves it out (D23; `tests/test_memory.py`, `tests/test_context.py`). In the sales week, a

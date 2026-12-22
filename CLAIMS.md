@@ -21,10 +21,11 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C11 | Each agent sees only its recipe; no prospect step sees another team | CONTEXT.md, eval `context-isolation`, traces (`context.slots`, `context.prompt`) |
 | C12 | Protected context is never cut in half; list-like protected sources (learned rules, owner edits, the plan) keep the newest entries that fit and say how many were left out (D53); measured sizes per agent stay within budget | eval `context-budgets` (sizes per agent), `tests/test_executor.py` (long learned rule) |
 | C13 | Memory has three scopes, each entry with source and time; replaced entries are kept; forgetting wipes values but keeps the opt-out | `opagent/memory.py`, `tests/test_memory.py`, `memory/week-*/` |
-| C14 | Commitments survive compaction | `tests/test_memory.py`, `tests/test_context.py`, eval `change-of-mind-kept` |
+| C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v5.json` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v6.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v6.json` (`fingerprint`) |
 
 ## Known gaps
 
@@ -43,15 +44,19 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
    through the contract's states over time; it builds nothing (D7). A real pilot needs a client world.
 6. **Template wording is not checked**, only the template id (D40).
 7. **A rule learned from the owner's people is recorded and shown to the prospect agent, but not enforced by code**
-   (Hana's "no pilot order before a purchase-order number"). The pilot agent does not see it. It becomes enforced only
-   when the owner adds it as a rule entry.
-8. **A second signed team is not told it waits** for the one open pilot (R14 refuses the order; D47). Its pilot is
-   offered again when the open order goes live or fails (D53), but nobody writes to the team meanwhile.
+   (Hana's "no pilot order before a purchase-order number"). The pilot agent does not see it, and 4 pilots were
+   ordered without a purchase-order number. Every order still waited for the owner's approval, so the owner was the
+   only check. It becomes enforced only when the owner adds it as a rule entry.
+8. **A second signed team is told it waits only once** (D62). When R14 refuses its order, the prospect agent sends one
+   "next in line" note through the owner's approval; the pilot is offered again when the open order goes live or
+   fails (D53). The note names no date, because the system cannot know when the open pilot ends.
 9. **Recovery re-checks only the hard stops** (kill switch, opt-out) before finishing a claimed action; a price change
    between the claim and the recovery is not re-checked.
 10. **The S4 fix stops the whole system** when a model's usage report cannot be read (D49): safe, but one provider
     change halts all work until the owner resumes.
-11. **Forgetting on request is tested in unit tests only**; no prospect in the sales week asked to be forgotten.
+11. **Forgetting wipes memory, not the logs.** In the sales week one team asks to be forgotten (D60) and its memory
+    values are wiped, the opt-out kept. Its messages in the mail service, the outbox payloads and the trace prompts
+    still hold its text. A real deployment would need those wiped or expired too.
 12. **The lead's forecast numbers are fixed in RuleBrain**, not derived from data; only the scoring and the plan change
     after a miss are computed.
 13. **Research scores fit from keywords in a public profile** and can pick the wrong product (Tamarind Ledger got the
@@ -70,6 +75,25 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 19. **"Act and tell" tells the owner only through the trace.** An act_and_tell action (follow-ups, bookings, status
     updates, hand-offs) is carried out and its trace record is marked `told_owner`; no separate notice reaches the
     owner. The weekly owner report summarises the week, not each action (AUTONOMY.md).
+20. **Compaction never ran while a commitment was open in the sales week.** Compaction folds a team's older notes at
+    350 tokens (D60), and each compaction is a trace record with the field `compacted`; in every one of them
+    `open_commitments_kept` is 0, because no team had an open commitment at that moment. That
+    compaction keeps an open commitment is shown by a unit test (`tests/test_executor.py`), not by the week.
+21. **The compacted summary keeps the notes but drops their times**: it says what was noted and by which step, not when.
+22. **The lead's wake check encodes its kinds of work in code** (D61): a weekly report due, no plan, a researched team
+    waiting, a held call with no pilot. Work of a new kind would not wake the lead until the check is extended; a
+    reply or a task always reaches the agent.
+23. **The training product's session plan is a draft** (`evidence/setup-training/session-plan.md`, D55): written in
+    this repository from the Week 2 files it names, not yet confirmed by the owner.
+24. **Discovery is partial**: research and the prospect agent find 7 of the market's 19 hidden facts (eval
+    `discovery`). The rest are never asked about.
+25. **S1's "before" shows the failure on only one of three seeds** (FAILURES.md: 0, 1, 0 repeated messages). The
+    scripted crash hits whichever action comes next after its time, after the service did its work and before
+    "done" is written; that action differs by seed, and only on one seed does the weak retry send it again. So the
+    reproduction is weak; the fixed version repeats nothing on any seed.
+26. **The pilot agent does not call `order_status` itself.** The scheduler polls the delivery service each hour and
+    wakes the pilot agent with `pilot_status_changed` when an order's state changes (ARCHITECTURE.md); the tool is
+    there for the agent but RuleBrain never needs it.
 
 ## Note to the owner
 

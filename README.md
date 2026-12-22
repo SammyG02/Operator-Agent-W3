@@ -22,8 +22,8 @@ The harness's evidence files are read from the Week 2 repository at `/workspaces
 ## Run the sales week
 
 ```bash
+.venv/bin/python -m opagent.evals --version v6      # every eval case on 3 seeds, plus before/after per scenario
 .venv/bin/python -m opagent.salesweek --publish     # 28 simulated days; writes traces/, memory/ and evals/runs/salesweek/
-.venv/bin/python -m opagent.evals --version v5      # every eval case on 3 seeds, plus before/after per scenario
 .venv/bin/python tools/make_docs.py                 # regenerate OFFER.md and RULES.md from the registries
 .venv/bin/python tools/make_results.py              # RESULTS.md from the sales week and the latest evals
 .venv/bin/python tools/make_reports.py              # FAILURES.md (evals) and AUTONOMY.md (registry + traces)
@@ -34,20 +34,25 @@ The sales week (`opagent/salesweek.py`) runs four compressed weeks in virtual ho
 twice a working day, a refused first draft, duplicate events, two service brownouts, two process crashes, a kill
 switch, and a mid-run price change applied as a new version of the product entry. It takes about 10 seconds.
 
+Evals come first: `--publish` refuses to write the submitted week unless the latest evals (`--evals`, default the
+newest in `evals/results/`) passed on the same code fingerprint (`opagent/version.py`, D63). Change any code, registry
+or market file and the evals must run again before the week can be published.
+
 ## What is where
 
 | Path | What |
 |---|---|
-| `registries/` | Schemas and entries: owner, products (the harness and a training session), agents, 14 rules |
+| `registries/` | Schemas and entries: owner, products (the harness and a training session), agents, skills, 14 rules |
+| `evidence/` | Evidence files written in this repository (the training session plan) |
 | `opagent/` | The system: executor, policy, outbox, store, memory, context assembly, sandbox services, market, sales week, evals |
 | `market/` | The simulated prospects and the owner's script |
 | `memory/week-N/` | Memory at the end of each simulated week of the submitted sales week |
 | `traces/salesweek.jsonl` | Every step of the submitted sales week |
 | `evals/results/` | Eval results per version; `evals/runs/` holds each run's summary |
 | OFFER.md, RULES.md | Generated from the registries, so they never disagree with the entries |
-| RESULTS.md, FAILURES.md, AUTONOMY.md | Generated from the run files by `tools/`; no figure is typed by hand |
-| ARCHITECTURE.md, CONTEXT.md, AUTONOMY.md | How it is built, what each agent sees, what it may do alone |
-| RESULTS.md, FAILURES.md, CLAIMS.md | Figures from the files, the interim scenarios before and after, every claim and gap |
+| RESULTS.md, FAILURES.md, AUTONOMY.md | Generated from the run files by `tools/`, no figure typed by hand: the figures, the interim scenarios before and after, what each agent may do alone |
+| ARCHITECTURE.md, CONTEXT.md | How it is built, what each agent sees |
+| CLAIMS.md | Every claim with the file that backs it, every known gap, a note to the owner |
 | DECISIONS.md | Every important decision, the options, why, and what it costs |
 
 ## Framework and models

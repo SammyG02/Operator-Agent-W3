@@ -10,7 +10,7 @@ Every product the owner sells, drawn from its entry in `registries/products/`. E
 
 **For whom.** Small software teams (about 5 to 30 people) with a backlog of small, well-bounded changes. Signs of a fit: A backlog of small changes waiting for engineering time; Support-desk style work (returns, refunds, subscriptions, order questions); Someone who can decide a spend of the pilot's size. Signs of a poor fit: Work on data that cannot leave the team's own servers; Stacks and domains far from support-desk apps (nothing else has been tested); Large changes that need many teams at once.
 
-**Price.** USD 400 per accepted change; pilot: 5 accepted changes for USD 1,500. Five accepted changes, paid in advance; changes that are not accepted are not counted.. Approved discounts: none. Any other price or discount waits for the owner (R02 to R04).
+**Price.** USD 400 per accepted change; pilot: 5 accepted changes for USD 1,500. Five accepted changes, paid in advance; changes that are not accepted are not counted. Approved discounts: none. Any other price or discount waits for the owner (R02 to R04).
 
 **How a signed pilot is delivered.** factory_contract_v1 (factory/1.0.0: submit_order, order_status). Capacity: 1 open at a time, lead time 2 days.
 

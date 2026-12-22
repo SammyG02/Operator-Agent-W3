@@ -595,3 +595,15 @@ string the executor can write into exactly one bucket, keyed on the outbox's sta
 by its id; stale approvals are split by the check that refused them; discounts and bookings are counted from the
 services. The page says whether each row adds up. Cost: longer pages, and one more module that must follow any new
 outcome string. Connects to: Control 5 (every AUTONOMY line backed by traces), Truth rubric.
+
+**D66. The documents follow the code, and the new gaps are disclosed.** (22 Dec, audit B6, B8, B9, B10, C) After D54
+to D65, CONTEXT, ARCHITECTURE, README, PLAN and CLAIMS described the older system. Updated: CONTEXT lists each agent's
+skills slot, compaction at 350 tokens, the compacted summary in the prompt and forgetting on request; ARCHITECTURE
+adds the wake check, skills, how pilots are tracked (the scheduler polls `order_status` and wakes the pilot agent; the
+agent does not need to call it) and the forwarded colleagues; README puts the evals before publishing; PLAN no longer
+says swan is unconnected or points at the old handover. CLAIMS updates gap 8 (the waiting team is told, once) and gap
+11 (forgetting runs in the week, but the logs keep the text) and adds gaps 20 to 26: no compaction while a commitment
+was open, the summary drops times, the wake check knows the lead's work, the session plan is a draft, discovery is
+partial, S1's "before" shows on one seed of three, the pilot agent does not call `order_status`. Hana's rule (gap 7)
+stays unenforced by code: every order already waits for the owner, and turning it into a rule entry is the owner's
+call. OFFER's double full stop is fixed in the generator. Cost: none. Connects to: "every known gap goes in CLAIMS".

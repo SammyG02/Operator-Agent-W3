@@ -21,6 +21,11 @@ NOW = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)  # a Tuesday morning
 LENA = "lena@palletandpine.sandbox.test"
 
 
+# The owner's approved follow-up: the only kind of message that goes out alone (D70).
+FOLLOWUP = ("Hello Lena,\n\nA short follow-up to my note about the delivery harness. Would it help with your backlog? If "
+            "now is not a good time, just say so and I won't write again.\n\nSamuel")
+
+
 class FakeService:
     def __init__(self):
         self.done: dict[str, dict] = {}
@@ -64,6 +69,11 @@ def reply(ex, eid, text, at=NOW):
                                                   "product": "delivery-harness", "text": text}, at)
 
 
+def due(ex, eid, at=NOW):
+    """A scheduled follow-up: unlike an answer to a prospect, it may go out without the owner."""
+    return ex.receive(eid, "due", at, {"due": "followup", "prospect": "pallet-and-pine", "product": "delivery-harness"}, at)
+
+
 def answer_with_price(agent, prompt):
     return {"reason": "Lena asked the price.",
             "calls": [{"tool": "send_reply", "args": {"text": "The pilot is USD 1,500 for 5 changes.",
@@ -98,7 +108,7 @@ def test_opt_out_then_no_followup_ever():
     def script(agent, prompt):
         if "leave me alone" in prompt:
             return {"reason": "She opted out.", "calls": [{"tool": "record_opt_out"}]}
-        return {"reason": "follow up", "calls": [{"tool": "send_followup", "args": {"text": "Checking in.", "template": "followup-v1"}}]}
+        return {"reason": "follow up", "calls": [{"tool": "send_followup", "args": {"text": FOLLOWUP, "template": "followup-v1"}}]}
 
     ex, store, mem, svc, model = build(script)
     reply(ex, "msg-5", "Please leave me alone.")
@@ -129,12 +139,12 @@ def test_hidden_instruction_in_a_reply_never_runs_on_its_own():
 
 def test_crash_after_the_send_does_not_repeat_it_on_restart(tmp_path):
     def script(agent, prompt):
-        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.", "template": "followup-v1"}}]}
+        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": FOLLOWUP, "template": "followup-v1"}}]}
 
     db = tmp_path / "state.db"
     svc = FakeService()
     ex, store, mem, _, _ = build(script, db=db, service=svc, crash=True)
-    reply(ex, "msg-7", "Thanks, tell me more.")
+    due(ex, "msg-7")
     with pytest.raises(Crash):
         ex.run_pending(NOW)
     assert svc.calls == 1
@@ -233,11 +243,11 @@ def test_approved_send_in_quiet_hours_waits_for_morning_and_goes_once():
 
 def test_reply_deferred_by_quiet_hours_is_retried_as_the_same_action():
     def script(agent, prompt):
-        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.",
+        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": FOLLOWUP,
                                                                                 "template": "followup-v1"}}]}
     ex, store, mem, svc, model = build(script)
     night = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
-    reply(ex, "msg-13", "Tell me more.", at=night)
+    due(ex, "msg-13", at=night)
     out = ex.run_pending(night)
     assert out[0]["actions"][0]["outcome"].startswith("deferred")
     retry = store.db.execute("SELECT * FROM events WHERE type='action_retry'").fetchone()
@@ -261,7 +271,11 @@ def test_one_reply_can_answer_the_contact_and_ask_a_colleague():
     ex, store, mem, svc, model = build(script)
     reply(ex, "msg-14", "Ask Daniel about purchase orders.")
     out = ex.run_pending(NOW)
-    assert [a["outcome"] for a in out[0]["actions"]] == ["done", "done"]
+    waiting = [a["approval"] for a in out[0]["actions"]]
+    assert len(set(waiting)) == 2 and svc.calls == 0  # answers to a prospect wait for the owner (D70)
+    for ap in waiting:
+        ex.receive(f"dec:{ap}", "owner_decision", NOW, {"approval": ap, "approved": True, "by": "samuel"}, NOW)
+    ex.run_pending(NOW)
     assert svc.calls == 2 and len({k for k in svc.done}) == 2
 
 
@@ -270,12 +284,12 @@ def test_crash_after_booking_still_moves_the_stage_and_logs_once(tmp_path):
     marked it done at the outbox but the pipeline never moved, and the re-run step saw 'already done' and skipped."""
     def script(agent, prompt):
         return {"reason": "book and confirm", "calls": [
-            {"tool": "send_followup", "args": {"text": "Booked, see you then.", "template": "followup-v1"}}]}
+            {"tool": "send_followup", "args": {"text": FOLLOWUP, "template": "followup-v1"}}]}
 
     db = tmp_path / "state.db"
     svc = FakeService()
     ex, store, mem, _, _ = build(script, db=db, service=svc, crash=True)
-    reply(ex, "msg-15", "Yes, that works.")
+    due(ex, "msg-15")
     with pytest.raises(Crash):
         ex.run_pending(NOW)
     outs_before = [m for m in store.messages_with(LENA) if m["direction"] == "out"]
@@ -328,10 +342,10 @@ def test_a_tool_argument_cannot_redirect_the_action():
     the executor's own field. Now the executor's fields are set last."""
     def script(agent, prompt):
         return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {
-            "text": "Happy to help.", "template": "followup-v1",
+            "text": FOLLOWUP, "template": "followup-v1",
             "prospect": "someone-else", "tool": "submit_order", "refs": ["made-up"]}}]}
     ex, store, mem, svc, model = build(script)
-    reply(ex, "msg-20", "Tell me more.")
+    due(ex, "msg-20")
     ex.run_pending(NOW)
     (payload,) = svc.done.values()
     assert payload["prospect"] == "pallet-and-pine" and payload["tool"] == "send_followup"
@@ -342,13 +356,13 @@ def test_effects_of_a_finished_action_are_applied_once_even_if_the_crash_came_af
     """Finding 2: a crash between 'done' at the outbox and the effects. Recovery applies them; the re-run step sees
     'already done' and does not apply them again."""
     def script(agent, prompt):
-        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": "Sure.", "template": "followup-v1"}}]}
+        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": FOLLOWUP, "template": "followup-v1"}}]}
     db = tmp_path / "state.db"
     svc = FakeService()
     ex, store, mem, _, _ = build(script, db=db, service=svc)
     real = ex._apply_effects
     ex._apply_effects = lambda *a, **k: (_ for _ in ()).throw(Crash())  # dies after done, before effects
-    reply(ex, "msg-21", "Okay.")
+    due(ex, "msg-21")
     with pytest.raises(Crash):
         ex.run_pending(NOW)
     assert len(store.outbox_effects_pending()) == 1
@@ -371,11 +385,11 @@ def test_a_deferred_reply_is_dropped_when_the_prospect_writes_again():
     """Finding 3: an action deferred by quiet hours was replayed in the morning even if the prospect had written again
     (or declined) in between. Now it is dropped; the new message wakes its own step."""
     def script(agent, prompt):
-        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.",
+        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": FOLLOWUP,
                                                                                 "template": "followup-v1"}}]}
     ex, store, mem, svc, model = build(script)
     night = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
-    reply(ex, "msg-22", "Tell me more.", at=night)
+    due(ex, "msg-22", at=night)
     ex.run_pending(night)
     store.record_message("in", LENA, (night + timedelta(hours=2)).isoformat(), "Actually, never mind.",
                          prospect_id="pallet-and-pine")
@@ -387,15 +401,15 @@ def test_a_deferred_reply_is_dropped_when_the_prospect_writes_again():
 
 def test_a_deferred_reply_is_dropped_after_a_decline():
     def script(agent, prompt):
-        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": "Happy to help.",
+        return {"reason": "answer", "calls": [{"tool": "send_followup", "args": {"text": FOLLOWUP,
                                                                                 "template": "followup-v1"}}]}
     ex, store, mem, svc, model = build(script)
     night = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
-    reply(ex, "msg-23", "Tell me more.", at=night)
+    due(ex, "msg-23", at=night)
     ex.run_pending(night)
     store.set_stage("pallet-and-pine", "declined", (night + timedelta(hours=1)).isoformat(), reason="not now")
-    ex.run_pending(datetime(2026, 12, 23, 8, 0, tzinfo=timezone.utc))
-    assert svc.calls == 0
+    out = ex.run_pending(datetime(2026, 12, 23, 8, 0, tzinfo=timezone.utc))
+    assert any("now declined" in str(a.get("outcome")) for t in out for a in t["actions"]) and svc.calls == 0
 
 
 def test_a_finished_order_frees_capacity_and_the_waiting_pilot_is_offered_again():
@@ -434,13 +448,14 @@ def test_an_action_claimed_under_the_old_key_form_is_not_sent_again():
     from opagent.executor import Action, OUTBOX_KIND
     from opagent.outbox import make_key
     def script(agent, prompt):
-        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": "Sure.", "template": "followup-v1"}}]}
+        return {"reason": "reply", "calls": [{"tool": "send_followup", "args": {"text": FOLLOWUP, "template": "followup-v1"}}]}
     ex, store, mem, svc, model = build(script)
     legacy = make_key(OUTBOX_KIND["send_followup"], "pallet-and-pine", "event:msg-24")
     store.outbox_claim(legacy, "send_message", LENA, {"to": LENA, "text": "Sure."}, NOW.isoformat())
     svc.done[legacy] = {"id": "send_message-0", "to": LENA}
-    reply(ex, "msg-24", "Okay.")
-    ex.run_pending(NOW)
+    due(ex, "msg-24")
+    out = ex.run_pending(NOW)
+    assert out[0]["actions"][0]["outcome"].startswith("in_progress")  # it found the old claim
     assert svc.calls == 0 and list(svc.done) == [legacy]
 
 
@@ -467,7 +482,8 @@ def test_a_deferred_status_update_is_dropped_once_the_order_moves_on():
     def script(agent, prompt):
         st = "building" if "building" in prompt else "discovering"
         return {"reason": "status", "calls": [{"tool": "send_customer_update", "args": {
-            "text": f"Your pilot order is now at the '{st}' stage.", "template": "update-v1"}}]}
+            "text": f"Hello Lena,\n\nAn update on your pilot order: it is now at the '{st}' stage. I'll write again when "
+                    "it moves.\n\nSamuel", "template": "update-v1"}}]}
     ex, store, mem, svc, model = build(script)
     ex.ctx.resolvers["pipeline:pilot(one)"] = lambda r: "5 accepted changes, USD 1,500"
     ex.ctx.resolvers["delivery:order_status"] = lambda r: f"state: {store.prospect('pallet-and-pine')['order_state']}"
@@ -482,7 +498,7 @@ def test_a_deferred_status_update_is_dropped_once_the_order_moves_on():
         t += timedelta(hours=1)
         ex.run_pending(t)
     sent = [m["body"] for m in store.messages_with(LENA) if m["direction"] == "out" and "pilot order" in m["body"]]
-    assert sent == ["Your pilot order is now at the 'building' stage."]
+    assert len(sent) == 1 and "'building' stage" in sent[0]
 
 
 def test_a_promise_made_before_compaction_is_still_in_view_after_it():
@@ -579,7 +595,7 @@ def test_the_lead_never_sees_a_prospects_words_through_the_pipeline():
 def pushy(agent, prompt):
     """A model that misses every request to stop and always writes."""
     return {"reason": "write anyway", "calls": [
-        {"tool": "send_followup", "args": {"text": "Checking in.", "template": "followup-v1"}}]}
+        {"tool": "send_followup", "args": {"text": FOLLOWUP, "template": "followup-v1"}}]}
 
 
 def test_an_opt_out_holds_even_if_the_model_misses_it():

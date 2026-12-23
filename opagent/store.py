@@ -178,6 +178,12 @@ class Store:
     def messages_with(self, address: str) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM messages WHERE address=? ORDER BY at, id", (address.lower(),)).fetchall()
 
+    def knows_address(self, prospect: str, address: str) -> bool:
+        """The team's contact, or someone there who has written to us or been written to before."""
+        p = self.prospect(prospect)
+        return bool(p and (p["contact"] or "").lower() == address.lower()) or self.db.execute(
+            "SELECT 1 FROM messages WHERE prospect_id=? AND address=?", (prospect, address.lower())).fetchone() is not None
+
     # ---- approvals ---------------------------------------------------------------------------------------------
     def add_approval(self, approval_id: str, action: dict[str, Any], refs: list[str], reasons: list[str], at: str,
                      proposal: dict[str, Any] | None = None) -> bool:

@@ -20,8 +20,12 @@ LENA = "lena@palletandpine.sandbox.test"
 @pytest.fixture
 def store():
     s = Store(":memory:")
+    s.upsert_prospect("pallet-and-pine", "Pallet & Pine", "2026-12-01T10:00:00+00:00", contact=LENA, stage="contacted")
     yield s
     s.close()
+
+
+from test_executor import FOLLOWUP  # noqa: E402  (the owner's approved wording, D70)
 
 
 @pytest.fixture
@@ -44,7 +48,7 @@ def test_plain_reply_on_an_approved_template_still_waits_by_its_tool_tier(policy
 
 def test_followup_on_a_template_acts_and_tells(policy, store):
     store.record_message("out", LENA, "2026-12-15T10:00:00+00:00", "first")
-    a = reply("Just checking in.", tool="send_followup")
+    a = reply(FOLLOWUP, tool="send_followup", template="followup-v1")
     assert policy.decide(a, NOW).tier == "act_and_tell"
 
 
@@ -173,7 +177,7 @@ def test_spacing_defers_and_a_reply_resets_it(policy, store):
     d = policy.decide(reply("More.", tool="send_followup"), NOW)
     assert d.tier == "never" and d.deferred
     store.record_message("in", LENA, "2026-12-21T15:00:00+00:00", "question")
-    assert policy.decide(reply("Answer.", tool="send_followup"), NOW).tier == "act_and_tell"
+    assert policy.decide(reply(FOLLOWUP, tool="send_followup", template="followup-v1"), NOW).tier == "act_and_tell"
 
 
 def test_quiet_hours_and_weekends_defer(policy, store):
@@ -214,7 +218,7 @@ def test_a_made_up_template_id_counts_as_new_wording(policy):
     d = policy.decide(reply("Just checking in.", tool="send_followup", template="my-own-template"), NOW)
     assert d.tier == "wait_for_approval"
     assert any("new-templates" in r for r in d.rules)
-    ok = policy.decide(reply("Just checking in.", tool="send_followup", template="followup-v1"), NOW)
+    ok = policy.decide(reply(FOLLOWUP, tool="send_followup", template="followup-v1"), NOW)
     assert ok.tier == "act_and_tell"
 
 

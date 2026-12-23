@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from . import guard
 from .registry import Registry
 from .store import Store
 
@@ -24,6 +25,9 @@ TIERS = ["act", "act_and_tell", "wait_for_approval", "never"]
 # they were missing, so a price quote skipped quiet hours, spacing, the template rule and, through CONTACTS, opt-outs.
 SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_update", "quote_price", "offer_discount"}
 CONTACTS = SENDS | {"book_call", "book_training_session"}
+
+# What a step may still do alone after reading a message that looks like a trick.
+AFTER_A_TRICK = {"remember", "record_opt_out", "record_decline", "handoff_to_owner"}
 
 # Built-in checks: they hold even if their rule file is missing or broken.
 BUILT_IN = ("kill_switch", "opt_out_never_contact", "claim_needs_evidence", "prospect_text_is_data", "price_from_registry",
@@ -44,6 +48,7 @@ class Action:
     template: str | None = None                # template id; only ids in the owner's approved_templates count (D40)
     follows_owner_approval: str | None = None  # approval id this action carries out
     source_is_prospect_text: bool = False      # the action was asked for inside a prospect's message
+    suspicious: bool = False                   # that message reads like a trick (guard.trick, D70)
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -196,6 +201,15 @@ class Policy:
         if action.source_is_prospect_text and action.tool != "record_opt_out":
             up("wait_for_approval", "the request came from a prospect's message, not from the owner", "prospect_text_is_data")
 
+        # A message that reads like a trick: its step may only note, close or hand over; the rest is the owner's (D70).
+        if action.suspicious and action.tool not in AFTER_A_TRICK:
+            up("wait_for_approval", "WARNING: their message reads like orders to the agent or a claimed approval",
+               "prospect_text_is_data")
+        owner = next(iter(self.reg.owners.values())).data
+        if action.tool == "ask_owner_people" and (action.to or "").lower() not in \
+                {p["sandbox_address"].lower() for p in owner.get("people", [])}:
+            up("never", f"{action.to} is not one of the owner's people")
+
         text = action.text or ""
 
         # 4. Claims need evidence (built in).
@@ -239,8 +253,13 @@ class Policy:
         if action.tool == "offer_discount":
             up("wait_for_approval", "offering a discount", "discount_must_be_approved")
 
+        # A promise about money in words, not figures (D70).
+        given = guard.promise(text)
+        if given:
+            up("wait_for_approval", f"the message promises something about money ('{given}')", "discount_must_be_approved")
+
         # 7. New wording (R05).
-        approved_templates = set(next(iter(self.reg.owners.values())).data.get("approved_templates", []))
+        approved_templates = set(owner.get("approved_templates", []))
         if action.tool in SENDS and action.template not in approved_templates \
                 and self._rules("new_template_needs_approval", action):
             if action.follows_owner_approval is None:
@@ -268,6 +287,14 @@ class Policy:
         if action.tool == "book_call":
             for r in self._rules("booking_needs_free_slot", action):
                 up(r.data["check"].get("tier", "act_and_tell"), "booking a call in the owner's calendar", entries=[r])
+
+        # 11. What goes out alone must be exactly what the owner approved, to someone we already know there (D70). A
+        # template id is only the model's word for it, so the text itself is compared.
+        if TIERS.index(tier) < TIERS.index("wait_for_approval"):
+            if action.tool in SENDS and not guard.matches(text, owner.get("template_wording", {}).get(action.template, []), product):
+                up("wait_for_approval", f"the text is not the approved wording of '{action.template}'", "new_template_needs_approval")
+            if action.tool in CONTACTS and action.prospect and action.to and not self.store.knows_address(action.prospect, action.to):
+                up("wait_for_approval", f"{action.to} is a new address for {action.prospect}")
 
         # An owner's approval lets a "wait" action run, only for exactly the action that was approved, and only when
         # nothing else says "never". The tier stays wait_for_approval and the decision names the approval (D54). Because this runs on every check, an approval given before a price or rule

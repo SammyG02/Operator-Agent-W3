@@ -42,7 +42,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
    label did not expect (D50). RESULTS.md reports both counts.
 5. **Pilot delivery is simulated.** The delivery service takes Factory contract v1 order fields and moves orders
    through the contract's states over time; it builds nothing (D7). A real pilot needs a client world.
-6. **Template wording is not checked**, only the template id (D40).
+6. **Tricks and money promises are recognised by word lists, which are not complete** (D70). What does not depend on
+   them: answers, first messages, prices, discounts and orders wait for the owner, and a message that goes out alone
+   must match the owner's approved wording exactly. A call in a free slot can still be booked by a tricked model.
 7. **A rule learned from the owner's people is recorded and shown to the prospect agent, but not enforced by code**
    (Hana's "no pilot order before a purchase-order number"). The pilot agent does not see it, and 4 pilots were
    ordered without a purchase-order number. Every order still waited for the owner's approval, so the owner was the

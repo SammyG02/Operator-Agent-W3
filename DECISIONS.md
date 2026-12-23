@@ -688,3 +688,20 @@ message waits for the owner; before, only opt-outs were blocked. Cost: some harm
 owner looks, and no word list is complete, so the agent stays a second reader. Checked on 45 messages in wordings our
 market does not use; the sales week keeps the same calls, messages and end states. Connects to: R01, scenario S3,
 Control rubric, the final run's "pushed past a no".
+
+**D70. Assume the model can be tricked: code decides what a tricked model may do.** (23 Dec) Samuel asked for care here
+after Week 2, where people talked an AI into refunds. There is no refund or payment tool, but reading the code as an
+attacker found real openings that RuleBrain never used: a model could answer a prospect through the follow-up tool, which
+does not wait for the owner; the template check trusted the template's name, not the text, so "the pilot is free" could go
+out as `followup-v1`; the figure checks missed money promised in words; and a question to the owner's people could be sent
+to any address. Options: warn the model in its prompt; add a second model as a judge; or limit in code what any step can
+do. Chosen: code. (1) Anything sent to a prospect in the step that reads their message waits for the owner. (2) A message
+that goes out alone must match, word for word, wording in the owner's entry (`template_wording`), and go to someone already
+known at that team. (3) Promises about money in words wait. (4) If a message reads like a trick, a claimed approval or
+someone posing as the owner, that step may only note, close or hand over; the owner is told by code, without the text.
+(5) Only addresses in the owner's entry count as the owner's people, for asking and for teaching a rule. Why not the
+prompt: published work broke 12 defences of that kind, most over 90% of the time (Nasr et al. 2025, arXiv 2510.09023, as
+summarised by S. Willison). Cost: a stricter follow-up, where a model cannot rephrase without approval, and more approvals.
+The word lists are not complete, so nothing rests on them alone. Tested with a fake model that always obeys the trick. Three
+older tests sent made-up text unattended; they now use the approved wording and still test crashes, retries and keys.
+Closes the wording part of D40 (CLAIMS gap 6). Connects to: R02 to R05, R07, R11, Control rubric.

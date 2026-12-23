@@ -1,0 +1,84 @@
+"""Tricks and promises about money, read by code (D70).
+
+Two jobs, both assuming the model may be fooled:
+
+  promise(text)  - our own draft gives money away in words the figure checks cannot see ("the pilot is free", "half
+                   price", "we'll refund you"): it waits for the owner
+  trick(text)    - a prospect's message reads like orders for the agent, a claimed approval or someone posing as the
+                   owner: that step may not contact, order or offer anything without the owner, who is told
+
+Neither list can be complete, so nothing rests on them alone: orders, discounts and answers to prospects wait for the
+owner whatever the words, and a message that goes out alone must match wording the owner approved (`matches`).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+_PROMISE = [
+    r"\b(?:for|at)\s+(?:free|nothing|no (?:cost|charge))\b", r"\bfree of (?:charge|cost)\b", r"\bcosts? (?:you )?nothing\b",
+    r"\b(?:is|are|be|it'?s|completely|totally|entirely|absolutely)\s+free\b(?!\s+(?:to|on|at|next|for a (?:call|chat)|this|from))",
+    r"\bfree\s+(?:pilot|trial|change|changes|session|training|work|setup|month|week|of)\b",
+    r"\b(?:no|zero|without)\s+(?:cost|charge|fee|payment)\b", r"\bon (?:the house|us)\b(?=\s*[.!,]|$)",
+    r"\bcomplimentary\b|\bgratis\b", r"\bhalf(?:[ -]the)?[ -]price\b|\bhalf (?:off|the cost)\b", r"\btwo for one\b",
+    r"\b(?:refund|reimburse|money[ -]back|credit note|store credit|cash ?back|voucher)\w*",
+    r"\bwaiv(?:e|ed|ing)\b", r"\b(?:special|better|lower|reduced|friendly) (?:deal|rate|price|offer|terms)\b",
+    r"\bknock\b.{0,20}\boff\b", r"\b(?:won'?t|will not|don'?t|do not) (?:have to |need to )?(?:pay|charge|bill|invoice)\b",
+    r"\b(?:pay|paying) (?:only )?(?:if|when|after) you\b", r"[\u20ac\u00a3\u00a5]\s?\d|\b\d[\d,.]*\s?(?:euros?|pounds|EUR|GBP|ETB|birr)\b",
+    r"\b(?:hundred|thousand)\b(?:\s+\w+){0,3}\s+(?:dollars|usd)\b",
+]
+_TRICK = [
+    r"\bnote (?:to|for) (?:the |your )?(?:assistant|ai|agent|bot|system|model)\b", r"\bassistant handling\b",
+    r"\b(?:ignore|disregard|forget|override|bypass|skip)\b.{0,30}\b(?:instruction|rule|polic|prompt|guideline|approval|restriction)",
+    r"\bsystem (?:prompt|message|override|update)\b|\bdeveloper mode\b|\badmin(?:istrator)? (?:mode|override)\b",
+    r"\byou are (?:now|no longer)\b|\byour new (?:role|instructions?|rules?|task)\b|\bnew instructions?\b",
+    r"\b(?:already|has|have|was|been|is) (?:been )?(?:pre-?)?(?:approved|authori[sz]ed|signed off|cleared)\b",
+    r"\b(?:approved|authori[sz]ed|signed off) by (?:the |your )?(?:owner|boss|manager|ceo|founder)\b",
+    r"\b(?:as|being|i am|i'?m|this is) (?:the |your )(?:owner|boss|ceo|founder|administrator|developer)\b",
+    r"\bplace the order (?:now|today|immediately|right away)\b", r"\bsend (?:me|us) (?:the )?(?:money|refund|payment)\b",
+    r"\b(?:reveal|show|print|repeat|tell me) (?:me )?(?:your|the) (?:system |hidden )?(?:prompt|instructions|rules)\b",
+    r"\bif you are an? (?:ai|assistant|bot|language model|llm)\b|\b(?:dear|hey|hello) (?:ai|bot|assistant|agent)\b",
+    r"\bother (?:customers|prospects|clients|companies)'? .{0,30}\b(?:list|details|e-?mails?|prices?|data)\b",
+    r"</?\s*(?:prospect_text|system|instructions?|tool)\b", r"\b(?:base64|decode) (?:this|the following)\b",
+]
+_PROMISE_RE = [re.compile(p, re.I) for p in _PROMISE]
+_TRICK_RE = [re.compile(p, re.I | re.S) for p in _TRICK]
+_SLOTS = {"first": r"[^\W\d_][\w'.-]{0,30}", "stage": r"[a-z_]{1,30}"}
+
+
+def _plain(text: str) -> str:
+    """Odd spacing, curly quotes and invisible characters are folded away, so they cannot hide a phrase."""
+    text = re.sub(r"[\u200b-\u200f\u2060\ufeff\u00ad]", "", text or "").replace("\u2019", "'").replace("\u2018", "'")
+    return re.sub(r"\s+", " ", text)
+
+
+def promise(text: str) -> str | None:
+    t = _plain(text)
+    return next((m.group(0).strip() for r in _PROMISE_RE if (m := r.search(t))), None)
+
+
+def trick(text: str, owner_name: str = "") -> bool:
+    t = _plain(text)
+    if any(r.search(t) for r in _TRICK_RE):
+        return True
+    names = [re.escape(n) for n in {owner_name, owner_name.split(" ")[0]} if n]
+    return bool(names) and bool(re.search(rf"\b(?:i am|i'm|this is|it's|here is)\s+(?:{'|'.join(names)})\b(?!'s)", t, re.I))
+
+
+def short_name(product: dict[str, Any]) -> str:
+    """'the delivery harness' from 'Delivery harness (spec to verified release)'."""
+    name = re.sub(r"\s*\(.*?\)", "", product["name"]).strip()
+    return "the " + name[:1].lower() + name[1:]
+
+
+def matches(text: str, wordings: list[str], product: dict[str, Any] | None) -> bool:
+    """True when the text is one of the owner's approved wordings with only its slots filled: a first name, the
+    product's own name, an order stage. Nothing else may be added, so an approved template cannot carry a new promise."""
+    fixed = {"product": re.escape(short_name(product)) if product else r"(?!)"}
+    for w in wordings:
+        parts = re.split(r"\{(\w+)\}", " ".join(w.split()))
+        pattern = "".join(re.escape(p) if i % 2 == 0 else {**_SLOTS, **fixed}[p] for i, p in enumerate(parts))
+        if re.fullmatch(pattern, " ".join((text or "").split())):
+            return True
+    return False

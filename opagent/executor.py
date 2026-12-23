@@ -18,12 +18,12 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import consent
+from . import consent, guard
 from .context import Assembler, ContextTooLarge, Request, tokens
 from .memory import Memory
 from .model import Model, ToolCall
 from .outbox import Outbox, make_key
-from .policy import CONTACTS, Action, Decision, Policy, action_fingerprint
+from .policy import CONTACTS, SENDS, Action, Decision, Policy, action_fingerprint
 from .registry import Registry
 from .store import Store
 
@@ -82,7 +82,16 @@ class Executor:
                 # They wrote: a quiet prospect is live again (R08), and follow-up counting restarts from this reply.
                 self.store.set_stage(p["prospect"], "replied", _iso(at), next_step=p["next_step"])
             self._read_consent(event_id, data, received_at)
+            if self._is_trick(data):
+                # R11: the owner is told even if the agent does not notice (D70); the notice never copies the text.
+                who = data.get("prospect") or data["from"]
+                self.mem.write("work", "owner", "owner_notice", f"instruction_refused:{event_id}",
+                               f"A message from {who} gave instructions to the agents; none was followed ({event_id}).",
+                               source=event_id, source_kind="system", at=_iso(received_at))
         return new
+
+    def _is_trick(self, data: dict[str, Any]) -> bool:
+        return guard.trick(data.get("text", ""), next(iter(self.reg.owners.values())).data["name"])
 
     def _read_consent(self, event_id: str, data: dict[str, Any], now: datetime) -> None:
         """R01 in code, before any agent runs: a clear opt-out is recorded, an unclear one pauses contact and asks
@@ -341,7 +350,9 @@ class Executor:
             tool=call.tool, agent=agent_id, product=product, prospect=prospect,
             to=a.get("to") or (p["contact"] if p else None), to_timezone=(p["timezone"] if p else "UTC"),
             text=a.get("text", ""), claims=list(a.get("claims", [])), template=a.get("template"),
-            source_is_prospect_text=(event_type == "reply_received" and call.tool in SENSITIVE),
+            # Anything written to a prospect right after reading their message waits, whichever send tool is used (D70).
+            source_is_prospect_text=(event_type == "reply_received" and call.tool in SENSITIVE | SENDS),
+            suspicious=(event_type == "reply_received" and self._is_trick(data)),
             extra={k: v for k, v in a.items() if k not in ("to", "text", "claims", "template")},
         )
         decision = self.policy.decide(action, now)
@@ -728,6 +739,16 @@ class Executor:
     def apply_owner_people_reply(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
         """An answer from one of the owner's own people (a rule the brief left out). It is the business's word, so it
         goes into business memory with its source, by code; it is never mixed with prospect text."""
+        people = {p["sandbox_address"].lower() for o in self.reg.owners.values() for p in o.data.get("people", [])}
+        if data["from"].lower() not in people:
+            # Who wrote is decided by the mail service's address, never by what the text says (D70).
+            self.mem.write("work", "owner", "owner_notice", f"unknown_colleague:{event_id}",
+                           f"{data['from']} answered as one of your people but is not in your entry; ignored ({event_id}).",
+                           source=event_id, source_kind="system", at=_iso(now))
+            trace = {"step_id": f"{event_id}:owner-people", "trigger": {"event": event_id, "type": "owner_people_reply"},
+                     "agent_id": "owner", "actions": [], "outcome": "ignored: not one of the owner's people"}
+            self.store.add_trace(trace["step_id"], _iso(now), trace)
+            return trace
         e = self.mem.write("business", "business", "rule_learned", data.get("topic", "owner-people"), data["text"],
                            source=f"{data['from']} ({event_id})", source_kind="owner", at=_iso(now))
         trace = {"step_id": f"{event_id}:owner-people", "trigger": {"event": event_id, "type": "owner_people_reply"},

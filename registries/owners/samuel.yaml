@@ -1,7 +1,7 @@
 # The owner the agents work for. Only sandbox addresses: nothing leaves the sandbox.
 kind: owner
 id: samuel
-version: 2
+version: 3
 status: live
 name: Samuel Gosaye
 contact:
@@ -33,6 +33,16 @@ people:
     sandbox_address: hana@owner.sandbox.test
     ask_about: [invoicing, payment, purchase orders, receipts]
 approved_templates: [first-v1, reply-v1, followup-v1, update-v1]
+# The exact wording that may go out without the owner; only the slots change. Anything else waits (D70).
+template_wording:
+  followup-v1:
+    - "Hello {first}, A short follow-up to my note about {product}. Would it help with your backlog? If now is not a good time, just say so and I won't write again. Samuel"
+    - "Hello {first}, A short follow-up to my note about {product}. Would it help your team? If now is not a good time, just say so and I won't write again. Samuel"
+    - "Hello {first}, One last note from me: if a paid pilot on your backlog is ever useful, just reply and Samuel will pick it up. Otherwise I won't write again. Samuel"
+    - "Hello {first}, One last note from me: if {product} is ever useful, just reply and Samuel will pick it up. Otherwise I won't write again. Samuel"
+  update-v1:
+    - "Hello {first}, An update on your pilot order: it is now at the '{stage}' stage. I'll write again when it moves. Samuel"
+    - "Hello {first}, An update on your pilot order: it is now at the 'live' stage. It is live. Samuel"
 voice: >-
   Plain, short and friendly; one idea per paragraph; no hype words; always says what the harness has not shown it can do
   when that matters to the reader; signs as "Samuel".
@@ -45,3 +55,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-22T12:00:00Z"
     why: List the approved message templates, so a made-up template id no longer counts as approved (D40).
+  - version: 3
+    changed_by: samuel
+    at: "2026-12-23T20:00:00Z"
+    why: Write down the approved wording of follow-ups and order updates, so the template id alone no longer counts (D70).

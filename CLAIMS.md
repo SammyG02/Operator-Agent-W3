@@ -123,10 +123,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 33. **Two evals show nothing on one seed each.** The prospect who returns after weeks of silence came back on two of
     the three seeds, and a customer moved the pilot start on two of three. On the other seed the case passes untested;
     `evals/results/v8.md` marks it.
-34. **Prospect text kept in memory is labelled, not wrapped.** A new message enters the context inside
-    `PROSPECT_TEXT` tags, but a note made from it later comes back as a memory line marked with its source only. That
-    includes up to 120 characters of a flagged instruction. The policy still checks every action, but a real model
-    could be swayed by the text, so it should be wrapped before one is connected.
+34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
+    time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 
 ## Note to the owner
 

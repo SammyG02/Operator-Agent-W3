@@ -420,6 +420,8 @@ class Executor:
             return f"not done: {pr} opted out, and only the owner can change that"
         if t in ("remember", "write_prospect_record"):
             facts = a.get("facts", {})
+            if t == "write_prospect_record":
+                source_kind = "prospect_text"  # read from a public profile: written outside the business too (D71)
             for key_, value in facts.items():
                 self.mem.write("prospect", pr, a.get("kind", "fact"), key_, str(value), source=source,
                                source_kind=source_kind, at=at)

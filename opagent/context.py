@@ -107,8 +107,11 @@ def fit_entries(entries: list[str], budget: int, *, chronological: bool = False)
 def _cut(text: str, budget: int) -> tuple[str, bool]:
     if tokens(text) <= budget:
         return text, False
-    keep = max(0, budget * 4 - 40)
-    return text[:keep] + "\n[... cut to fit its budget]", True
+    kept = text[:max(0, budget * 4 - 60)]
+    kept = kept[:kept.rfind("<")] if kept.rfind("<") > kept.rfind(">") else kept  # never half a tag
+    if len(re.findall(r"<PROSPECT_TEXT", kept)) > kept.count("</PROSPECT_TEXT>"):
+        kept += "</PROSPECT_TEXT>"  # the cut fell inside outside text: close it, or all that follows reads as theirs (D71)
+    return kept + "\n[... cut to fit its budget]", True
 
 
 class Assembler:
@@ -219,7 +222,7 @@ class Assembler:
 
     def _commitments(self, prospect: str | None) -> str:
         es = self.mem.open_commitments(prospect)
-        return "\n".join(f"- ({e.subject}) {e.value} [since {e.at}, {e.source}]" for e in es) or "None open."
+        return "\n".join(f"- ({e.subject}) {e.shown()} [since {e.at}, {e.source}]" for e in es) or "None open."
 
     # Business-wide entries are shown with a neutral source (who and when), never the event or approval id they came
     # from: those ids name the team that caused them, and one team's context must not carry another team (D52).

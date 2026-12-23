@@ -15,6 +15,7 @@ Commitments are entries of their own, never only a sentence in a summary, so com
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,15 @@ CREATE INDEX IF NOT EXISTS memory_current ON memory(scope, subject, kind, key) W
 """
 
 
+_TAG = re.compile(r"</?\s*PROSPECT_TEXT[^>]*>", re.I)
+
+
+def as_data(text: str) -> str:
+    """Outside text on one line, inside its own data tags. A tag hidden in the text is removed first, so remembered
+    words cannot end the wrapper early and speak to the agent (D71)."""
+    return f"<PROSPECT_TEXT>{re.sub(r'\s+', ' ', _TAG.sub('[tag removed]', text)).strip()}</PROSPECT_TEXT>"
+
+
 @dataclass
 class MemoryEntry:
     id: int
@@ -60,8 +70,17 @@ class MemoryEntry:
 
     def line(self) -> str:
         """How an entry enters an agent's context: the value with where and when it came from."""
+        return f"{self.short()[:-1]}, {self.at})"
+
+    def shown(self) -> str:
+        """The value as an agent may see it: outside text stays wrapped as data for as long as it is remembered."""
+        return as_data(self.value) if self.source_kind == "prospect_text" else self.value
+
+    def short(self) -> str:
+        """The same line without its time: the form a compacted note keeps. The key is a name, so it holds no tags."""
         mark = "PROSPECT_TEXT" if self.source_kind == "prospect_text" else self.source_kind
-        return f"[{self.kind}/{self.key}] {self.value} (from {mark} {self.source}, {self.at})"
+        key = re.sub(r"[<>\[\]\n]", "", self.key)
+        return f"[{self.kind}/{key}] {self.shown()} (from {mark} {self.source})"
 
 
 class Memory:
@@ -158,8 +177,7 @@ class Memory:
         prior = self.current("prospect", subject, "summary")
         lines = prior[-1].value.split(") ", 1)[1].split("\n") if prior else []
         # Each folded line keeps where it came from (the source id) and drops only its time and full source form.
-        lines += [f"[{e.kind}/{e.key}] {e.value} (from {'PROSPECT_TEXT' if e.source_kind == 'prospect_text' else e.source_kind} "
-                  f"{e.source})" for e in old]
+        lines += [e.short() for e in old]
         summary = self.compact_thread(subject, "\n".join(lines), covers_until=old[-1].at, source=source, at=at)
         self.db.executemany("UPDATE memory SET replaced_by=? WHERE id=?", [(summary.id, e.id) for e in old])
         return summary, len(old)

@@ -62,7 +62,7 @@ class View:
         self.owner_edits = _between(prompt, "The owner's edits and refusals of earlier drafts (follow them): ",
                                     ("\nBusiness rules learned",))
         self.rules_learned = _between(prompt, "Business rules learned from the owner's people: ", ("\nThe latest message",))
-        pt = _PT.search(prompt)
+        pt = _PT.search(prompt, max(0, prompt.find("The latest message from them, as data:")))
         self.latest = pt.group(1).strip() if pt else ""
         self.sender = self.trigger.split(" from ", 1)[1].strip() if " from " in self.trigger else ""
         self.first = self._first_name()
@@ -87,7 +87,7 @@ class View:
     def noted(self, key: str) -> str | None:
         """A note this agent wrote earlier about this prospect (from its own prospect memory slot)."""
         m = re.search(r"\[(?:note|fact|flag)/" + re.escape(key) + r"\] (.*?) \(from ", self.memory)
-        return m.group(1) if m else None
+        return re.sub(r"</?PROSPECT_TEXT>", "", m.group(1)) if m else None
 
     def fit_score(self) -> int:
         v = self.noted("fit_score")

@@ -705,3 +705,11 @@ summarised by S. Willison). Cost: a stricter follow-up, where a model cannot rep
 The word lists are not complete, so nothing rests on them alone. Tested with a fake model that always obeys the trick. Three
 older tests sent made-up text unattended; they now use the approved wording and still test crashes, retries and keys.
 Closes the wording part of D40 (CLAIMS gap 6). Connects to: R02 to R05, R07, R11, Control rubric.
+
+**D71. Outside text stays marked as data for as long as it is remembered.** (23 Dec) A new message was wrapped as
+`PROSPECT_TEXT`, but the same words coming back later from memory, a commitment or a compacted note were only labelled with
+their source, so an instruction hidden in week one could speak to a model in week three (CLAIMS gap 34). Options: drop
+prospect words from memory; or keep them and wrap them everywhere. Chosen: wrap, because the facts are needed. Facts read
+from a public profile count as outside text too. Also found: cutting an over-long message to its budget removed the closing
+tag, so everything after it read as the prospect's words; a cut now closes the tag. Cost: about 4% more input tokens in the
+sales week (269,118 to 280,149, estimated). Connects to: R11, scenario kind "context", Context and Control rubrics.

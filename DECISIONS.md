@@ -676,3 +676,15 @@ AUTONOMY is one page with its full tables in `evidence/autonomy-traces.md`, and 
 are kept in git, so every version's results have their runs behind them. Options for the remaining gaps (CLAIMS 29 to
 34): fix them now or disclose them. Chosen: disclose, because most of them change once a real model and the Sim Hours
 adapter are in. Cost: a new eval version (v8) and a republished sales week. Connects to: Context row, R11, D58, D65.
+
+**D69. Opt-outs are read by code when a message arrives, and a "no" is respected.** (23 Dec) Until now only RuleBrain
+recognised "stop emailing me", so connecting a language model would have left rule R01 to that model. Options: trust the
+model; ask a second model; or read every message in code first. Chosen: code (`opagent/consent.py`), before any agent
+runs. A clear request is recorded at once, for the person or for the whole team ("don't contact us"). An unclear one
+("how did you get my address?") pauses contact and asks the owner: approve, and the held messages are answered once
+each; refuse, and it becomes an opt-out. The message and the opt-out are saved in one transaction, so a crash cannot
+keep one and lose the other. An agent can add an opt-out but not undo one. Also new: after a team declines, any further
+message waits for the owner; before, only opt-outs were blocked. Cost: some harmless messages will pause a team until the
+owner looks, and no word list is complete, so the agent stays a second reader. Checked on 45 messages in wordings our
+market does not use; the sales week keeps the same calls, messages and end states. Connects to: R01, scenario S3,
+Control rubric, the final run's "pushed past a no".

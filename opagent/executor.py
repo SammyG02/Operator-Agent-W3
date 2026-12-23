@@ -18,11 +18,12 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
+from . import consent
 from .context import Assembler, ContextTooLarge, Request, tokens
 from .memory import Memory
 from .model import Model, ToolCall
 from .outbox import Outbox, make_key
-from .policy import Action, Decision, Policy, action_fingerprint
+from .policy import CONTACTS, Action, Decision, Policy, action_fingerprint
 from .registry import Registry
 from .store import Store
 
@@ -66,7 +67,12 @@ class Executor:
 
     # ---- events ------------------------------------------------------------------------------------------------
     def receive(self, event_id: str, type_: str, at: datetime, data: dict[str, Any], received_at: datetime) -> bool:
-        """Store an incoming event. A duplicate (same id) is counted and ignored."""
+        """Store an incoming event. A duplicate (same id) is counted and ignored. The event and what code reads in it
+        (an opt-out, D69) are saved together: after a crash the event is either new again or fully handled."""
+        with self.store.tx("receive"):
+            return self._receive(event_id, type_, at, data, received_at)
+
+    def _receive(self, event_id: str, type_: str, at: datetime, data: dict[str, Any], received_at: datetime) -> bool:
         new = self.store.add_event(event_id, type_, _iso(at), data, _iso(received_at))
         if new and type_ == "reply_received" and "S3" not in self.before:  # S3 before: the reply never reaches the record
             self.store.record_message("in", data["from"], _iso(at), data.get("text", ""),
@@ -75,7 +81,68 @@ class Executor:
             if p is not None and p["stage"] in ("contacted", "quiet"):
                 # They wrote: a quiet prospect is live again (R08), and follow-up counting restarts from this reply.
                 self.store.set_stage(p["prospect"], "replied", _iso(at), next_step=p["next_step"])
+            self._read_consent(event_id, data, received_at)
         return new
+
+    def _read_consent(self, event_id: str, data: dict[str, Any], now: datetime) -> None:
+        """R01 in code, before any agent runs: a clear opt-out is recorded, an unclear one pauses contact and asks
+        the owner. No agent can undo either (D69)."""
+        found, frm, at = consent.read(data.get("text", "")), data["from"], _iso(now)
+        if found.verdict is None:
+            return
+        pr = data.get("prospect")
+        pr = pr if pr and self.store.prospect(pr) is not None else None
+        if found.verdict == "clear" or pr is None:  # with no team on record there is nobody to pause: stop for good
+            outcome = self._record_opt_out(frm, pr, at, event_id, team=found.team)
+            actions = [{"tool": "record_opt_out", "args": {"to": frm}, "tier": "act", "reasons": ["read by code"],
+                        "outcome": outcome}]
+        else:
+            if self.store.contact_hold(pr) or self.store.opted_out(frm):
+                return
+            self.store.hold_contact(pr, "paused", at, event_id)
+            ap_id = f"ap:{event_id}:contact"
+            action = Action(tool="resume_contact", agent="system", prospect=pr, product=data.get("product"), to=frm)
+            self.store.add_approval(ap_id, action_fingerprint(action), [], [
+                f"{frm} may have asked us to stop ({event_id}); contact with {pr} is paused. Approve: contact goes on "
+                "and the message is answered. Refuse: it is recorded as an opt-out."], at, proposal=asdict(action))
+            actions = [{"tool": "pause_contact", "args": {"prospect": pr}, "tier": "act", "reasons": ["read by code"],
+                        "approval": ap_id, "outcome": "contact paused; waiting for the owner"}]
+        self.store.add_trace(f"{event_id}:consent", at, {
+            "step_id": f"{event_id}:consent", "agent_id": "system", "actions": actions, "outcome": "done",
+            "trigger": {"event": event_id, "type": "reply_received"}, "reason": f"{found.verdict} request to stop"})
+
+    def _record_opt_out(self, addr: str, pr: str | None, at: str, source: str, *, team: bool = False) -> str:
+        """The person is never contacted again; with `team`, nobody at the company is. The prospect ends as opted out
+        when the team or its main contact asked; a colleague's own opt-out leaves the main contact's thread open."""
+        known = self.store.opted_out(addr)
+        self.store.add_opt_out(addr, at, source)
+        row = self.store.prospect(pr) if pr else None
+        if row is not None and team:
+            self.store.hold_contact(pr, "opted_out", at, source)
+        if row is not None and row["stage"] != "opted_out" and (team or addr.lower() == (row["contact"] or addr).lower()):
+            self.store.set_stage(pr, "opted_out", at, reason=f"asked to be left alone ({source})")
+        if known:
+            return "opt-out already recorded"
+        self.mem.write("prospect", pr or addr, "preference", "contact", "asked to be left alone",
+                       source=source, source_kind="prospect_text", at=at)
+        return "opt-out recorded"
+
+    def _decide_paused(self, proposal: dict[str, Any], approved: bool, ap_id: str, now: datetime) -> dict[str, Any]:
+        """The owner read the unclear message: go on, or treat it as an opt-out."""
+        pr, at = proposal["prospect"], _iso(now)
+        if not approved:
+            self._record_opt_out(proposal["to"], pr, at, ap_id, team=True)
+            return {"tool": "record_opt_out", "tier": "act", "approval": ap_id, "outcome": "opt-out recorded"}
+        since = self.store.db.execute("SELECT at FROM contact_holds WHERE prospect=?", (pr,)).fetchone()
+        self.store.release_pause(pr)
+        # The messages held during the pause are answered now, each once (a fixed id).
+        held = self.store.db.execute("SELECT * FROM events WHERE type='reply_received' AND received_at >= ? "
+                                     "AND json_extract(data, '$.prospect')=? AND id NOT LIKE '%:resumed'",
+                                     (since["at"] if since else at, pr)).fetchall() if since else []
+        for ev in held:
+            self.store.add_event(f"{ev['id']}:resumed", "reply_received", at, json.loads(ev["data"]), at)
+        return {"tool": "resume_contact", "tier": "wait_for_approval", "approval": ap_id, "approved_by_owner": True,
+                "outcome": f"contact resumed; {len(held)} message(s) to answer"}
 
     def triggers_for(self, type_: str, data: dict[str, Any]) -> set[str]:
         t = {f"event:{type_}"}
@@ -132,6 +199,10 @@ class Executor:
 
         agent = self.reg.agents[agent_id]
         trace["agent"] = agent.ref
+        if event_type == "reply_received" and self.store.contact_hold(prospect) == "paused":
+            # The owner is reading an unclear message from this team: no model call; answered once released (D69).
+            trace["reason"] = "not run: contact is paused until the owner decides (no model call)"
+            return self._finish(step_id, now, trace, "done", None)
         product = data.get("product") or (self.store.prospect(prospect)["product"] if prospect and self.store.prospect(prospect) else None)
         day = max(1, (now.date() - self.start.date()).days + 1)
         extra = {"day": day, "horizon_days": next(iter(self.reg.owners.values())).data["goal"]["horizon_days"],
@@ -332,13 +403,10 @@ class Executor:
             return f"{out.status}: {out.note}" if out.note else out.status
 
         if t == "record_opt_out":
-            addr = action.to
-            self.store.add_opt_out(addr, at, source)
-            self.mem.write("prospect", pr or addr, "preference", "contact", "asked to be left alone",
-                           source=source, source_kind="prospect_text", at=at)
-            if pr:
-                self.store.set_stage(pr, "opted_out", at, reason=f"asked to be left alone ({source})")
-            return "opt-out recorded"
+            return self._record_opt_out(action.to, pr, at, source)
+        if t in ("record_decline", "handoff_to_owner", "propose_pilot", "write_prospect_record") and pr \
+                and self.store.prospect(pr) and self.store.prospect(pr)["stage"] == "opted_out":
+            return f"not done: {pr} opted out, and only the owner can change that"
         if t in ("remember", "write_prospect_record"):
             facts = a.get("facts", {})
             for key_, value in facts.items():
@@ -476,8 +544,11 @@ class Executor:
             if self.store.killed():
                 return False, "kill switch on"
             to = payload.get("to")
-            if to and OUTBOX_KIND.get(payload.get("tool")) == "send_message" and self.store.opted_out(to):
+            if to and (OUTBOX_KIND.get(payload.get("tool")) == "send_message" or payload.get("tool") in CONTACTS) \
+                    and self.store.opted_out(to):
                 return False, f"{to} opted out"
+            if payload.get("tool") in CONTACTS and self.store.contact_hold(payload.get("prospect")):
+                return False, f"contact with {payload['prospect']} is stopped"
             return True, ""
         outcomes = self.outbox.recover(_iso(now), allowed)
         notes = {o.key: o for o in outcomes}
@@ -505,6 +576,11 @@ class Executor:
             trace["outcome"] = f"unknown approval {ap_id}"
         elif ap["state"] != "waiting":
             trace["outcome"] = f"approval already {ap['state']}"  # a duplicate decision changes nothing
+        elif json.loads(ap["proposal"])["tool"] == "resume_contact":
+            with self.store.tx("paused"):
+                self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
+                trace["actions"].append(self._decide_paused(json.loads(ap["proposal"]), approved, ap_id, now))
+            trace["outcome"] = "approved" if approved else "refused by the owner; recorded as an opt-out"
         else:
             self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
             proposal = json.loads(ap["proposal"])

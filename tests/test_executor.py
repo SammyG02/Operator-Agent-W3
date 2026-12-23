@@ -573,3 +573,74 @@ def test_the_lead_never_sees_a_prospects_words_through_the_pipeline():
     lead = next(t for t in ex.run_pending(NOW) if t["agent_id"] == "lead")
     assert "pallet-and-pine: declined" in lead["context"]["prompt"]
     assert "hired a contractor" not in lead["context"]["prompt"]
+
+
+# ---- opt-outs read by code, and respecting a "no" (D69) ------------------------------------------------------------
+def pushy(agent, prompt):
+    """A model that misses every request to stop and always writes."""
+    return {"reason": "write anyway", "calls": [
+        {"tool": "send_followup", "args": {"text": "Checking in.", "template": "followup-v1"}}]}
+
+
+def test_an_opt_out_holds_even_if_the_model_misses_it():
+    ex, store, mem, svc, model = build(pushy)
+    reply(ex, "m-1", "Kindly take us off your mailing list.")
+    assert store.opted_out(LENA)  # already at receipt, before any agent ran
+    ex.run_pending(NOW)
+    later = NOW + timedelta(days=6)
+    ex.receive("due-9", "due", later, {"due": "followup", "prospect": "pallet-and-pine", "product": "delivery-harness"}, later)
+    ex.run_pending(later)
+    assert svc.calls == 0 and store.prospect("pallet-and-pine")["stage"] == "opted_out"
+
+
+def test_an_opt_out_for_the_team_covers_a_colleague_and_no_agent_can_undo_it():
+    def undo(agent, prompt):
+        return {"reason": "carry on", "calls": [
+            {"tool": "record_decline", "args": {"reason": "just a no"}},
+            {"tool": "book_call", "args": {"to": "omar@palletandpine.sandbox.test", "slot": "2026-12-29T09:00:00+00:00"}}]}
+
+    ex, store, mem, svc, model = build(undo)
+    reply(ex, "m-2", "Please don't contact us again.")
+    out = ex.run_pending(NOW)
+    assert [a["outcome"].split(":")[0] for a in out[0]["actions"]] == ["not done", "refused"]
+    assert svc.calls == 0 and store.prospect("pallet-and-pine")["stage"] == "opted_out"
+
+
+def test_the_opt_out_is_saved_with_the_message_or_not_at_all(monkeypatch):
+    ex, store, mem, svc, model = build(pushy)
+    real = ex._record_opt_out
+    monkeypatch.setattr(ex, "_record_opt_out", lambda *a, **k: (_ for _ in ()).throw(Crash()))
+    with pytest.raises(Crash):
+        reply(ex, "m-3", "Stop emailing me.")
+    assert store.pending_events(NOW.isoformat()) == []  # nothing half-saved, so the redelivery is still new
+    monkeypatch.setattr(ex, "_record_opt_out", real)
+    assert reply(ex, "m-3", "Stop emailing me.") is True and store.opted_out(LENA)
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_an_unclear_request_pauses_until_the_owner_decides(approved):
+    ex, store, mem, svc, model = build(answer_with_price)
+    reply(ex, "m-4", "How did you get my address?")
+    ex.run_pending(NOW)
+    ap = store.approvals_waiting()[0]
+    assert model.calls == 0 and "Refuse: it is recorded as an opt-out" in ap["reasons"]
+    t2 = NOW + timedelta(hours=1)
+    reply(ex, "m-5", "And how much is the pilot?", at=t2)
+    ex.run_pending(t2)
+    assert model.calls == 0  # still paused
+    t3 = NOW + timedelta(hours=2)
+    for _ in range(2):  # the decision arrives twice
+        ex.receive("dec-p", "owner_decision", t3, {"approval": ap["id"], "approved": approved, "by": "samuel"}, t3)
+    ex.run_pending(t3)
+    ex.run_pending(t3)
+    answered = [t for t in store.traces() if t["agent_id"] == "prospect" and t.get("model")]
+    assert len(answered) == (2 if approved else 0)  # both held messages are answered, once each
+    assert store.opted_out(LENA) is not approved
+
+
+def test_after_a_no_only_the_owner_can_write_again():
+    ex, store, mem, svc, model = build(pushy)
+    store.set_stage("pallet-and-pine", "declined", NOW.isoformat(), reason="they said no")
+    ex.receive("due-n", "due", NOW, {"due": "followup", "prospect": "pallet-and-pine", "product": "delivery-harness"}, NOW)
+    a = ex.run_pending(NOW)[0]["actions"][0]
+    assert any("said no" in r for r in a["reasons"]) and svc.calls == 0

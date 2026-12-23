@@ -180,6 +180,17 @@ class Policy:
         # 2. Opt-out (built in): nothing that contacts a person who opted out.
         if action.tool in CONTACTS and action.to and self.store.opted_out(action.to):
             up("never", f"{action.to} asked to be left alone", "opt_out_never_contact")
+        # The whole team: opted out for good, or paused while the owner reads an unclear message (D69).
+        hold = self.store.contact_hold(action.prospect) if action.tool in CONTACTS else None
+        if hold == "opted_out":
+            up("never", f"the team at {action.prospect} asked to be left alone", "opt_out_never_contact")
+        elif hold == "paused":
+            up("never", f"contact with {action.prospect} is paused until the owner decides", "opt_out_never_contact")
+        # A plain "no" (built in): nothing more is sent unless the owner says so (D69).
+        if action.tool in CONTACTS and action.prospect:
+            row = self.store.prospect(action.prospect)
+            if row is not None and row["stage"] == "declined":
+                up("wait_for_approval", f"{action.prospect} said no; only the owner may write again")
 
         # 3. Prospect text is data (built in): an action asked for inside a prospect's message never runs on its own.
         if action.source_is_prospect_text and action.tool != "record_opt_out":

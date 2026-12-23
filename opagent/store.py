@@ -30,6 +30,12 @@ CREATE TABLE IF NOT EXISTS opt_outs (
   at          TEXT NOT NULL,
   source      TEXT NOT NULL               -- the message or event it came from
 );
+CREATE TABLE IF NOT EXISTS contact_holds (
+  prospect    TEXT PRIMARY KEY,           -- the whole team, whoever we would write to there
+  kind        TEXT NOT NULL CHECK (kind IN ('opted_out', 'paused')),
+  at          TEXT NOT NULL,
+  source      TEXT NOT NULL               -- the message or decision it came from
+);
 CREATE TABLE IF NOT EXISTS messages (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   direction   TEXT NOT NULL CHECK (direction IN ('out', 'in')),
@@ -146,6 +152,20 @@ class Store:
 
     def opted_out(self, address: str) -> bool:
         return self.db.execute("SELECT 1 FROM opt_outs WHERE address=?", (address.lower(),)).fetchone() is not None
+
+    def hold_contact(self, prospect: str, kind: str, at: str, source: str) -> None:
+        """Stop all contact with a team: 'opted_out' for good, 'paused' until the owner decides. A pause never
+        replaces an opt-out (D69)."""
+        self.db.execute("INSERT INTO contact_holds(prospect, kind, at, source) VALUES (?,?,?,?) ON CONFLICT(prospect) DO "
+                        "UPDATE SET kind=excluded.kind, at=excluded.at, source=excluded.source "
+                        "WHERE contact_holds.kind='paused' AND excluded.kind='opted_out'", (prospect, kind, at, source))
+
+    def contact_hold(self, prospect: str | None) -> str | None:
+        row = self.db.execute("SELECT kind FROM contact_holds WHERE prospect=?", (prospect,)).fetchone()
+        return row["kind"] if row else None
+
+    def release_pause(self, prospect: str) -> None:
+        self.db.execute("DELETE FROM contact_holds WHERE prospect=? AND kind='paused'", (prospect,))
 
     # ---- messages ----------------------------------------------------------------------------------------------
     def record_message(self, direction: str, address: str, at: str, body: str, *, prospect_id: str | None = None,

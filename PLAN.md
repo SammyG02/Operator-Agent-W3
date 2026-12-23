@@ -17,7 +17,7 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | # | Work | When | Needs Samuel |
 |---|---|---|---|
 | 1 | Connect a real model behind `Model`. RuleBrain's keyword rules were written for our own market and cannot be expected to work in an unseen one (CLAIMS gap 1) | Thu 24 | **Which key and what cap** |
-| 2 | Before that model runs: wrap remembered prospect text as data (gap 34), and make the tools that only record their call real or remove them (gap 31) | Thu 24 | |
+| 2 | Before that model runs: opt-outs, tricks, saved answers and tool checks in code, and a test with a model that always obeys the trick | **Done** Wed 23 (D69 to D76) | |
 | 3 | Build the operator-contract adapter (`describe`, `start_session`, `deliver`, `status`, `stop`), register the endpoint, pass Check health and Check contract | Thu 24 | **OK for the checks** |
 | 4 | Run the evals and the sales week with the real model on three seeds; read its messages | Thu 24 to Fri 25 | Inside the cap |
 | 5 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |

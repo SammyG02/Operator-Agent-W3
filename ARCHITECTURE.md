@@ -17,9 +17,10 @@ The model is configuration (`opagent/model.py`). Today it is `RuleBrain`, a rule
 
 ## How work moves
 
-1. An **event** arrives with a fixed id, so an event delivered twice runs once.
+1. An **event** arrives with a fixed id, so an event delivered twice runs once. Code reads a reply for an opt-out first (D69).
 2. The executor **routes** it to the agents whose registry `triggers` match (D27).
-3. It **builds the context** from the agent's recipe (CONTEXT.md), checks the daily cost cap and calls the model once.
+3. It **builds the context** from the agent's recipe (CONTEXT.md), checks the daily cost cap and calls the model. The
+   answer is **saved before any of it is acted on** (D72) and each tool call is checked against its schema (D73).
 4. Each proposed action goes through the **policy check** (`opagent/policy.py`): done, done with the owner told, queued
    for the owner, refused, or deferred to the first hour timing allows.
 5. Mail, bookings and orders go through the **outbox** (`opagent/outbox.py`): fixed key, record written first, policy
@@ -35,7 +36,7 @@ wakes the pilot agent when the state moves. A second signed team is told once th
 - **One prospect agent per team, not separate outreach and conversation agents (D2).** One thread lives in one
   context, so two agents cannot give one team two answers. Measured on three seeds against a merged agent that also
   sees the whole pipeline: no split step saw another team, every merged step did, and the merged prompts were larger,
-  with the same number of supported end states (`evals/results/v8.md`, last table).
+  with the same number of supported end states (`evals/results/v9.md`, last table).
 - **Research is separate** because it reads untrusted profiles: it has no tool that contacts anyone, and no prices.
 - **The lead is separate** because it needs every team in one line each, and must not quote prices or see threads.
 - **Pilot is where one agent might do better.** Its work is small enough to fold into the prospect agent. It stays apart
@@ -45,7 +46,7 @@ wakes the pilot agent when the state moves. A second signed team is told once th
 ## How runs persist and resume
 
 All state is one SQLite file (`opagent/store.py`). A step's id is event + agent + prospect, so a step re-run after a
-crash keeps its id and its actions keep their keys. On restart, `Executor.recover` takes each unfinished action, asks
+crash keeps its id, its saved answer and its keys. On restart, `Executor.recover` takes each unfinished action, asks
 the service whether that key was already done, records it if so, and otherwise checks the hard stops and does it. Its
 effects are applied once (D46, D53). The sales week crashes the process twice on purpose (eval `exactly-once`).
 

@@ -1,7 +1,7 @@
 """Write RESULTS.md from the submitted sales week's own files: every figure is computed here, none is typed by hand.
 
 Reads evals/runs/salesweek/summary.json and state.sqlite (written by `python -m opagent.salesweek --publish`) and
-the latest eval results. Run: .venv/bin/python tools/make_results.py [--evals v8]
+the latest eval results. Run: .venv/bin/python tools/make_results.py [--evals v9]
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ RUN = ROOT / "evals" / "runs" / "salesweek"
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--evals", default="v8")
+    ap.add_argument("--evals", default="v9")
     args = ap.parse_args()
     s = json.loads((RUN / "summary.json").read_text())
     db = sqlite3.connect(RUN / "state.sqlite")

@@ -24,8 +24,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v8.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v8.json` (`fingerprint`) |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v9.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v9.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v9.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -44,7 +45,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
    through the contract's states over time; it builds nothing (D7). A real pilot needs a client world.
 6. **Tricks and money promises are recognised by word lists, which are not complete** (D70). What does not depend on
    them: answers, first messages, prices, discounts and orders wait for the owner, and a message that goes out alone
-   must match the owner's approved wording exactly. A call in a free slot can still be booked by a tricked model.
+   must match the owner's approved wording exactly. A call in a free slot can still be booked by a tricked model: in
+   the attack week (eval `fooled-model`, D76) a model that obeys everything booked calls and got nothing else out.
 7. **A rule learned from the owner's people is recorded and shown to the prospect agent, but not enforced by code**
    (Hana's "no pilot order before a purchase-order number"). The pilot agent does not see it, and 4 pilots were
    ordered without a purchase-order number. Every order still waited for the owner's approval, so the owner was the
@@ -57,8 +59,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 10. **The S4 fix stops the whole system** when a model's usage report cannot be read (D49): safe, but one provider
     change halts all work until the owner resumes.
 11. **Forgetting wipes memory, not the logs.** In the sales week one team asks to be forgotten (D60) and its memory
-    values are wiped, the opt-out kept. Its messages in the mail service, the outbox payloads and the trace prompts
-    still hold its text. A real deployment would need those wiped or expired too.
+    values are wiped, the opt-out kept. Its messages in the mail service, the outbox payloads, the saved model answers
+    (D72) and the trace prompts still hold its text. A real deployment would need those wiped or expired too.
 12. **The lead's forecast numbers are fixed in RuleBrain**, not derived from data; only the scoring and the plan change
     after a miss are computed.
 13. **Research scores fit from keywords in a public profile** and can pick the wrong product (Tamarind Ledger got the
@@ -97,9 +99,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     scripted crash hits whichever action comes next after its time, after the service did its work and before
     "done" is written; that action differs by seed, and only on one seed does the weak retry send it again. So the
     reproduction is weak; the fixed version repeats nothing on any seed.
-26. **The pilot agent does not call `order_status` itself.** The scheduler polls the delivery service each hour and
-    wakes the pilot agent with `pilot_status_changed` when an order's state changes (ARCHITECTURE.md); the tool is
-    there for the agent but RuleBrain never needs it.
+26. **The pilot agent does not check orders itself.** The scheduler polls the delivery service each hour and wakes the
+    pilot agent with `pilot_status_changed` when an order's state changes (ARCHITECTURE.md). If that poll stopped, the
+    agent would not know. Its own `order_status` tool did nothing and was removed (D74).
 27. **A price of 0 passes the product schema.** The fix for S6 refuses an entry whose price field is missing or
     renamed, but an owner who types 0 by mistake publishes a valid entry; only the owner's approval of each price
     quote would catch it.
@@ -120,7 +122,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     owner are shown by unit tests, not by the sales week.
 33. **Two evals show nothing on one seed each.** The prospect who returns after weeks of silence came back on two of
     the three seeds, and a customer moved the pilot start on two of three. On the other seed the case passes untested;
-    `evals/results/v8.md` marks it.
+    `evals/results/v9.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 

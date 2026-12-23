@@ -33,13 +33,13 @@ What the system does alone, what waits for the owner and what it never does, wit
 | `send_first_message` | prospect | 32 | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
 | `send_reply` | prospect | 29 | `mkt-1:prospect:corvid-studio` |
 
-\* The owner is told, today only by a mark in the trace (CLAIMS gap 19). Not used at that tier in the week: `propose_pilot` (alone, marked for the owner; raised to wait for the owner 4 times), `book_training_session` (waits for the owner), `offer_discount` (waits for the owner).
+\* The owner is told, today only by a mark in the trace (CLAIMS gap 19). Not used at that tier in the week: `request_owner_decision` (alone), `propose_pilot` (alone, marked for the owner; raised to wait for the owner 4 times), `book_training_session` (waits for the owner), `offer_discount` (waits for the owner).
 
 ## Never
 
 | Never | Rule | In the sales week | Trace step or eval |
 |---|---|---|---|
-| Write to anyone who opted out | R01 | 3 opt-outs, 0 messages after | `mkt-14:prospect:orchid-health-desk` |
+| Write to anyone who opted out | R01 | 3 opt-outs, 0 messages after | `mkt-14:consent` |
 | Send a price that is not the live price | R02 | 0 old prices sent after the change | eval `owner-change-applied` |
 | Offer a discount the owner has not approved | R04 | 1 ask handed to the owner, 0 offered | `mkt-1:prospect:corvid-studio` |
 | Make a claim with no evidence file | R07 | 36 messages with claims, all checked | `task:prospect:first_message:basalt-books:prospect:basalt-books` |

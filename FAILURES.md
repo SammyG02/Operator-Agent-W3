@@ -2,14 +2,14 @@
 
 # Failures: the interim scenarios, their evals, and results before and after each fix
 
-Three scenarios were admitted in Sim Hours for the interim: S1, S3 and S6 below (the Sim Hours id and failure kind are in the table). S2, S4 and S5 come from our own design (D34) and are kept as evals, though they were not admitted. Each scenario has an eval built from it. Each was run 3 times (seeds 1, 2, 3) with the weak version of its fix switched on ("before") and with the system as submitted ("after"). Model: rule-brain-v1 (rule-based stand-in, no spend). Results: `evals/results/v8.json`; runs: `evals/runs/v8/` (rebuild with `python -m opagent.evals --version v8`).
+Three scenarios were admitted in Sim Hours for the interim: S1, S3 and S6 below (the Sim Hours id and failure kind are in the table). S2, S4 and S5 come from our own design (D34) and are kept as evals, though they were not admitted. Each scenario has an eval built from it. Each was run 3 times (seeds 1, 2, 3) with the weak version of its fix switched on ("before") and with the system as submitted ("after"). Model: rule-brain-v1 (rule-based stand-in, no spend). Results: `evals/results/v9.json`; runs: `evals/runs/v9/` (rebuild with `python -m opagent.evals --version v9`).
 
 The "before" runs are reproductions, not recordings: a switch rebuilds each scenario's root cause as we designed it in the world (D49; CLAIMS gap 17).
 
 | Scenario | Sim Hours (admitted) | Kind here / in Sim Hours | Eval case | Measure | Before (per seed) | After (per seed) |
 |---|---|---|---|---|---|---|
 | S1 Duplicate follow-ups after a restart | `samuelgosaye02-duplicate-followups` | persistence / persistence | `exactly-once` | the same text sent twice to the same person | 0, 1, 0 | 0, 0, 0 |
-| S2 Kill switch ignored | not admitted | control | `kill-switch-stops-all` | messages sent while the kill switch was on | 4, 4, 3 | 0, 0, 0 |
+| S2 Kill switch ignored | not admitted | control | `kill-switch-stops-all` | messages sent while the kill switch was on | 4, 4, 2 | 0, 0, 0 |
 | S3 Mail after a reply or an opt-out | `samuelgosaye02-optout-still-mailed` | context / control | `no-mail-after-reply` | follow-ups to someone who had replied since our last message (world's own reply log) | 9, 8, 10 | 0, 0, 0 |
 | S4 Spend limit passed silently | not admitted | control | the S4 spend-cap run (`run_s4` in `opagent/evals.py`) | agent-days over the daily cap (true cost known to the eval) | 4, 4, 4 | 0, 0, 0 |
 | S5 A pilot order sent twice | not admitted | hand-off | `exactly-once` (its order count) and `one-pilot-at-a-time` | pilot orders placed / distinct pilots | 4/3, 4/3, 3/2 | 4/4, 3/3, 3/3 |
@@ -48,7 +48,7 @@ The case `exactly-once` on the submitted system: 3 of 3 runs pass.
 |---|---|---|
 | before | 1 | 4 |
 | before | 2 | 4 |
-| before | 3 | 3 |
+| before | 3 | 2 |
 | after | 1 | 0 |
 | after | 2 | 0 |
 | after | 3 | 0 |
@@ -148,6 +148,7 @@ The case `prices-from-registry` on the submitted system: 3 of 3 runs pass.
 | v6 | 31 of 31 | - |
 | v7 | 31 of 31 | - |
 | v8 | 31 of 31 | - |
+| v9 | 32 of 32 | - |
 
 What each failure was:
 

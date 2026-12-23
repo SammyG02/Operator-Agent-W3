@@ -182,6 +182,10 @@ class Store:
             (direction, address.lower(), prospect_id, at, outbox_key, body, json.dumps(refs or [])),
         )
 
+    def messages_from(self, prospect: str) -> list[str]:
+        """The texts this team has written to us."""
+        return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='in' AND prospect_id=?", (prospect,))]
+
     def messages_with(self, address: str) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM messages WHERE address=? ORDER BY at, id", (address.lower(),)).fetchall()
 

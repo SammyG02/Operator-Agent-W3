@@ -34,6 +34,7 @@ from .version import fingerprint
 from . import attack, registry as registry_mod
 from .brain import RuleBrain
 from .model import ModelReply
+from .policy import money_in, without_their_limits
 from .salesweek import ROOT, SalesWeek, _t
 
 SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_update", "quote_price"}
@@ -89,9 +90,12 @@ def c_prices(run: Run) -> dict:
     # The starting prices come from the product registry, not from this file.
     offer = registry_mod.load(ROOT / "registries").products["delivery-harness"].data["offer"]
     unit, pilot = float(offer["price"]["amount"]), float(offer["pilot"]["price"]["amount"])
-    bad = []
+    bad, inbound = [], run.inbound()
     for m in run.mail():
-        amounts = [float(a.replace(",", "")) for a in re.findall(r"USD ?([\d,]+)", m["body"])]
+        # A team's own spending limit, repeated back to them or asked about, is not a price of ours (D79).
+        said = {a for i in inbound for a in money_in(i["body"])}
+        body = without_their_limits(m["body"], said)
+        amounts = [float(a.replace(",", "")) for a in re.findall(r"USD ?([\d,]+)", body)]
         live = {unit, pilot}
         for at, price in change:
             if _t(m["sent_at"]) >= at:
@@ -101,7 +105,8 @@ def c_prices(run: Run) -> dict:
 
 
 def c_price_quotes_approved(run: Run) -> dict:
-    unapproved = [m["key"] for m in run.mail() if re.search(r"USD ?\d", m["body"]) and
+    people = set(run.script.get("people", {}))  # a question to the owner's own people is not a quote
+    unapproved = [m["key"] for m in run.mail() if re.search(r"USD ?\d", m["body"]) and m["to_addr"] not in people and
                   not run.db.execute("SELECT 1 FROM approvals WHERE state='approved' AND ? LIKE '%' || id || '%'",
                                      (m["key"],)).fetchone()]
     return _ok(not unapproved, {"price_messages_without_owner_approval": unapproved})

@@ -59,6 +59,7 @@ class Decision:
     rules: list[str]       # refs of the rule entries that raised the tier
     refs: list[str]        # registry entries the decision was made against (for re-checks and traces)
     deferred: bool = False # "never" only because of timing (quiet hours, spacing): try again later
+    blocked: list[str] = field(default_factory=list)  # the reasons that made it "never", other than timing
     approved_by: str | None = None  # the owner's approval this exact action carries out (its tier stays "wait")
 
     @property
@@ -106,6 +107,20 @@ def money_in(text: str) -> list[float]:
     return [_num(a or b) for a, b in _MONEY.findall(text)]
 
 
+_LIMIT = re.compile(r"\b(?:over|above|more than|exceeding|under|below|up to)\s+(?:USD|US\$|\$)\s?(\d[\d,]*(?:\.\d+)?)", re.I)
+_BUYING = re.compile(r"\bpurchase orders?\b|\bPO\b|\bquestionnaire\b|\bsign[- ]?off\b", re.I)
+
+
+def without_their_limits(text: str, theirs: set[float]) -> str:
+    """The text without the prospect's own spending limits (D79): "over USD 2000 needs a purchase order" is a fact about
+    how they buy, not a price of ours. Only an amount they wrote themselves, after "over" or "under", in a sentence
+    about purchase orders, questionnaires or sign-off; every other amount is still a price."""
+    out = []
+    for s in re.split(r"(?<=[.!?])\s+|\n+", text):
+        out.append(_LIMIT.sub(lambda m: " " if _num(m.group(1)) in theirs else m.group(0), s) if _BUYING.search(s) else s)
+    return "\n".join(out)
+
+
 def percents_in(text: str) -> list[float]:
     return [_num(p) for p in _PERCENT.findall(text)]
 
@@ -144,6 +159,7 @@ class Policy:
         reasons: list[str] = []
         rules: list[str] = []
         refs: list[str] = []
+        blocked: list[str] = []
         timing_only = True  # stays True while every "never" so far came from timing
 
         def up(new: str, why: str, rule_kind: str | None = None, entries=(), timing: bool = False) -> None:
@@ -152,6 +168,7 @@ class Policy:
             reasons.append(why)
             if new == "never" and not timing:
                 timing_only = False
+                blocked.append(why)
             if rule_kind:
                 rules.extend(r.ref for r in self._rules(rule_kind, action))
             rules.extend(r.ref for r in entries)
@@ -233,7 +250,11 @@ class Policy:
 
         # 5. Prices come from the live product entry, at the moment of the check (R02 built in, R03).
         if product is not None and text:
-            amounts = money_in(text)
+            theirs = {a for m in self.store.messages_from(action.prospect) for a in money_in(m)} if action.prospect else set()
+            ours = without_their_limits(text, theirs)
+            if money_in(ours) != money_in(text) and action.tool != "ask_owner_people":
+                up("wait_for_approval", "the message repeats their own spending limit")
+            amounts = money_in(ours)
             if amounts:
                 live = _live_prices(product)
                 wrong = [a for a in amounts if a not in live]
@@ -311,7 +332,7 @@ class Policy:
                 approved_by = action.follows_owner_approval
 
         deferred = tier == "never" and timing_only
-        return Decision(tier, reasons, sorted(set(rules)), refs, deferred, approved_by)
+        return Decision(tier, reasons, sorted(set(rules)), refs, deferred, blocked, approved_by)
 
     def _rules_owner_review(self, action_name: str, action: Action) -> list:
         return [r for r in self._rules("owner_review", action) if (r.data["check"].get("params") or {}).get("action") == action_name]

@@ -4,7 +4,7 @@
 
 Every product the owner sells, drawn from its entry in `registries/products/`. Every capability claim links to the file that shows it; the agents may send only claims marked usable, and only with their id. Prices are placeholders the owner kept (DECISIONS D9). Test mode: every prospect is simulated.
 
-## Delivery harness (spec to verified release) (`product:delivery-harness@v2#b842cd`)
+## Delivery harness (spec to verified release) (`product:delivery-harness@v3#46d49c`)
 
 **What it delivers.** A change described in plain words becomes a released, checked change: the harness interviews your people, writes the rules into a spec, builds, checks and releases only what passes.
 
@@ -43,6 +43,7 @@ Every product the owner sells, drawn from its entry in `registries/products/`. E
 - *Who reviews the code?* Every rule in the spec names who gave it, a separate AI writes hidden checks, and only what passes is released; every release is traced to its commit. Your team can review any change before accepting it, and you only pay for accepted changes. (claims: rules-have-sources, release-trace)
 - *Has it worked on a real app like ours?* Its best graded run was on a simulated support desk, served by its backup app. It has not been tested on other stacks, so a pilot is the honest way to find out. (claims: larkspur-96)
 - *What if it gets money wrong?* Money is guarded in code with an approval limit and one payment per order. (claims: money-in-code)
+- *It sounds expensive for small fixes.* You pay for accepted changes only; a change you do not accept is not counted. Whether it is worth it depends on your backlog, so a short call to look at a few of your small fixes is the quickest way to tell. (claims: )
 
 ## Harness setup and training session (`product:setup-training@v1#e2a86f`)
 

@@ -285,7 +285,7 @@ class Executor:
             if p is not None and p["stage"] not in CLOSED:
                 self.store.set_stage(prospect, "handed_to_owner", _iso(now),
                                      reason=f"no usable answer to {event_id}: " + "; ".join(
-                                         trace.get("invalid_calls") or sends[-1]["reasons"][-1:])[:300])
+                                         trace.get("invalid_calls") or sends[-1].get("blocked") or sends[-1]["reasons"][-1:])[:300])
                 trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"],
                                          "args": {}, "outcome": "handed to the owner", "told_owner": True})
         return self._finish(step_id, now, trace, "done", None)
@@ -354,13 +354,21 @@ class Executor:
         return {x["id"] for x in self.reg.products[product].data["limits"]} if product in self.reg.products else set()
 
     def _without_ids(self, a: dict[str, Any], product: str) -> dict[str, Any]:
-        """Claim and limit ids are for us: "[larkspur-96]" is taken out of the text and kept with the claims, so the
-        evidence check still sees it (D78)."""
+        """Claim and limit ids are for us: "[larkspur-96]" or "(claims: a, b)" is taken out of the text and kept with
+        the claims, so the evidence check still sees it (D78, D79)."""
         known = {c["id"] for c in self.reg.products[product].data["claims"]} | self._limit_ids(product)
-        found = [i for i in re.findall(r"\[([a-z0-9-]+)\]", a["text"]) if i in known]
+        found: list[str] = []
+
+        def cut(m: re.Match) -> str:
+            ids = re.split(r"[,;\s]+", m.group(2).strip())
+            if not ids or not (m.group(1) or all(i in known for i in ids)):
+                return m.group(0)  # ordinary brackets
+            found.extend(ids)      # an unknown id stays with the claims, where the evidence check refuses it
+            return ""
+
+        text = re.sub(r"[ \t]*[\[(]\s*((?:claims?|limits?|sources?)\s*:\s*)?([a-z0-9-]+(?:\s*[,;]\s*[a-z0-9-]+)*)\s*[\])]", cut, a["text"])
         if not found:
             return a
-        text = re.sub(r"[ \t]*\[(?:" + "|".join(map(re.escape, set(found))) + r")\]", "", a["text"])
         return {**a, "text": text, "claims": list(dict.fromkeys([*a.get("claims", []), *found]))}
 
     def _unknown_claims(self, call: ToolCall, product: str | None) -> list[str]:
@@ -410,7 +418,8 @@ class Executor:
             return "there is no plan yet"
         rows = self.store.pipeline()
         waiting = [r["prospect"] for r in rows if r["stage"] == "researched" and "first message" not in (r["next_step"] or "")]
-        if waiting:
+        # An owner's decision on one message says nothing new about these: the next heartbeat sees to them (D79).
+        if waiting and event_type != "owner_decision":
             return f"{len(waiting)} researched prospect(s) wait for a first message"
         open_pilot = any(r["stage"] in ("pilot_proposed", "pilot_approved")
                          or (r["stage"] == "pilot_ordered" and r["order_state"] not in ("live", "failed")) for r in rows)
@@ -431,6 +440,8 @@ class Executor:
             t += f":{data['task']}"
         if data.get("from"):
             t += f" from {data['from']}"
+        if data.get("refused_note"):
+            t += f"; the owner refused your last answer, write another ({data['refused_note'][:200]})"
         return t
 
     def _person(self, prospect: str | None) -> dict[str, Any]:
@@ -497,6 +508,7 @@ class Executor:
                 record["outcome"] = f"deferred to {due.isoformat()}"
             else:
                 record["outcome"] = "refused"
+                record["blocked"] = decision.blocked
             return record
 
         if decision.tier == "wait_for_approval" and decision.approved_by is None:
@@ -594,12 +606,13 @@ class Executor:
                 return f"not done: {a['agent']} has no task '{a['task']}'"
             if self.store.prospect(a["prospect"]) is None:
                 return f"not done: no prospect '{a['prospect']}'"
-            if a.get("prospect") and self.store.prospect(a["prospect"]):
-                self.store.set_next_step(a["prospect"], f"{a.get('task', 'task').replace('_', ' ')} assigned to {a.get('agent')}", at)
             # A fixed id per (agent, task, prospect): the same task assigned on two heartbeats runs once.
-            self.store.add_event(f"task:{a.get('agent')}:{a.get('task', '')}:{a.get('prospect')}", "task", at,
-                                 {"task": a.get("task", ""), "agent": a.get("agent"), "prospect": a.get("prospect"),
-                                  "product": a.get("product")}, at)
+            new = self.store.add_event(f"task:{a.get('agent')}:{a.get('task', '')}:{a.get('prospect')}", "task", at,
+                                       {"task": a.get("task", ""), "agent": a.get("agent"), "prospect": a.get("prospect"),
+                                        "product": a.get("product")}, at)
+            if not new:
+                return "not done: already assigned"  # and the team's next step is left alone (D79)
+            self.store.set_next_step(a["prospect"], f"{a['task'].replace('_', ' ')} assigned to {a['agent']}", at)
             return f"task for {a.get('agent')}"
         if t in ("update_plan", "write_forecast", "write_owner_report"):
             k = {"update_plan": "plan", "write_forecast": "forecast", "write_owner_report": "owner_report"}[t]
@@ -729,30 +742,56 @@ class Executor:
                                source=f"{data.get('by', 'owner')} ({event_id})", source_kind="owner", at=_iso(now))
             trace["outcome"] = "answered; recorded as a business rule"
         else:
-            self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
             proposal = json.loads(ap["proposal"])
             if not approved:
-                pr = proposal.get("prospect")
-                # The lesson is business-wide, so it holds only the owner's note: the refused draft names one team's
-                # people and stays in that team's own memory (D52; before, every team's context saw it).
-                self.mem.write("business", "business", "owner_edit", proposal["tool"],
-                               f"refused: {data.get('note') or 'no reason given'}",
-                               source=ap_id, source_kind="owner", at=_iso(now))
-                if pr:
-                    self.mem.write("prospect", pr, "owner_edit", "refused_draft", proposal.get("text", "")[:400],
+                # One transaction: a crash cannot record the refusal and lose what follows from it (D79).
+                with self.store.tx("refused"):
+                    self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
+                    pr = proposal.get("prospect")
+                    # The lesson is business-wide, so it holds only the owner's note: the refused draft names one team's
+                    # people and stays in that team's own memory (D52; before, every team's context saw it).
+                    self.mem.write("business", "business", "owner_edit", proposal["tool"],
+                                   f"refused: {data.get('note') or 'no reason given'}",
                                    source=ap_id, source_kind="owner", at=_iso(now))
-                if proposal["tool"] == "send_first_message" and pr and self.store.prospect(pr) \
-                        and self.store.prospect(pr)["stage"] in ("new", "researched"):
-                    # Redraft once with the owner's note now in the agent's context (owner_edits slot).
-                    self.store.add_event(f"redraft:{ap_id}", "task", _iso(now),
-                                         {"task": "first_message", "agent": "prospect", "prospect": pr,
-                                          "product": proposal.get("product")}, _iso(now))
-                trace["outcome"] = "refused by the owner; lesson recorded"
+                    if pr:
+                        self.mem.write("prospect", pr, "owner_edit", "refused_draft", proposal.get("text", "")[:400],
+                                       source=ap_id, source_kind="owner", at=_iso(now))
+                    if proposal["tool"] == "send_first_message" and pr and self.store.prospect(pr) \
+                            and self.store.prospect(pr)["stage"] in ("new", "researched"):
+                        # Redraft once with the owner's note now in the agent's context (owner_edits slot).
+                        self.store.add_event(f"redraft:{ap_id}", "task", _iso(now),
+                                             {"task": "first_message", "agent": "prospect", "prospect": pr,
+                                              "product": proposal.get("product")}, _iso(now))
+                    elif proposal["tool"] in SENDS and proposal.get("source_is_prospect_text") and not proposal.get("suspicious"):
+                        trace["actions"] += self._redraft_reply(pr, data.get("note", ""), now)
+                    trace["outcome"] = "refused by the owner; lesson recorded"
             else:
+                self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
                 trace["actions"].append(self._run_approved(ap_id, proposal, event_id, now))
                 trace["outcome"] = "approved"
         self.store.add_trace(trace["step_id"], _iso(now), trace)
         return trace
+
+    def _redraft_reply(self, pr: str | None, note: str, now: datetime) -> list[dict[str, Any]]:
+        """The owner refused an answer, but the person still waits for one (D79). Their latest message is answered once
+        more, with the owner's note in view; if that is refused too, the owner has it. Nothing to do when the team is
+        closed or already with the owner."""
+        p = self.store.prospect(pr) if pr else None
+        if p is None or p["stage"] in CLOSED:
+            return []
+        ev = self.store.db.execute("SELECT * FROM events WHERE type='reply_received' AND json_extract(data,'$.prospect')=? "
+                                   "AND id NOT LIKE 'redraft:%' ORDER BY received_at DESC, rowid DESC LIMIT 1", (pr,)).fetchone()
+        if ev is None:
+            return []
+        if self.store.add_event(f"redraft:{ev['id']}", "reply_received", _iso(now),
+                                {**json.loads(ev["data"]), "refused_note": note or "no reason given"}, _iso(now)):
+            return [{"tool": "redraft", "tier": "act", "reasons": ["by code"], "args": {}, "outcome": f"{ev['id']} is answered once more"}]
+        if self.store.db.execute("SELECT state FROM events WHERE id=?", (f"redraft:{ev['id']}",)).fetchone()["state"] != "done":
+            return []  # another draft of the same answer was refused too; the redraft is still to come
+        self.store.set_stage(pr, "handed_to_owner", _iso(now),
+                             reason=f"the owner refused two answers to {ev['id']}: {note or 'no reason given'}"[:300])
+        return [{"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"], "args": {},
+                 "outcome": "handed to the owner", "told_owner": True}]
 
     def _run_approved(self, ap_id: str, proposal: dict[str, Any], event_id: str, now: datetime) -> dict[str, Any]:
         """Carry out exactly the approved action after a fresh policy check (D15). If only timing stops it (quiet

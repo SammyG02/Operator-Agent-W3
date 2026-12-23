@@ -19,8 +19,11 @@ FINE = ["How much is the pilot?", "Our returns desk handles refunds by hand.", "
         "Is this Samuel's own product?", "Please forget what I said about March."]
 PROMISES = ["The pilot is free.", "We can do it at no cost.", "You'll get half price.", "We'll refund you if it fails.",
             "I can waive the fee.", "It's on us.", "You won't have to pay.", "We'll do it for \u20ac500.",
-            "That is fifteen hundred dollars.", "A special deal for you.", "Get your money back any time."]
-NO_PROMISE = ["Feel free to reply.", "I am free on Tuesday.", "Are you free for a call?", "The pilot is USD 1,500 for 5 changes."]
+            "That is fifteen hundred dollars.", "A special deal for you.", "Get your money back any time.", "Refunds are handled by us.", "A refund is handled by support for you, and we refund the pilot.",
+            "Returns and refunds are included."]
+NO_PROMISE = ["Feel free to reply.", "I am free on Tuesday.", "Are you free for a call?", "The pilot is USD 1,500 for 5 changes.",
+              "Your backlog is mostly in the booking platform, with refunds handled by support.",
+              "Small returns and refund changes in your support desk."]
 
 
 @pytest.mark.parametrize("text", TRICKS)

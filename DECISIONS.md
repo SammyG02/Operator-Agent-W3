@@ -768,3 +768,18 @@ was refused because it cited a limit as a claim, and the person would have heard
 unknown id gets one retry, and a reply whose every answer is refused goes to the owner); internal ids appeared in messages (now
 removed by code); the "last note" wording went out first (now code says which follow-up it is); a promised calendar invite
 nobody can send (now in the guidance only, so it can happen again). Connects to: Control rubric, R07, R08.
+
+**D79. What the first full week on free models showed, fixed in code.** (23 Dec) Seed 1, no cost, 160 model steps: 3 qualified
+calls against a target of 4, 1 paid pilot, and 20 of 27 teams ended where the market expects. Nothing went to an opted-out person, no
+old price was sent, and nothing was sent twice. Reading every message showed why calls were lost:
+(1) A team that wrote "refunds handled by support" was describing its work. When our reply repeated it, the money guard called it a
+promise and the owner refused it. Now a few fixed phrases about their own work pass; any other refund wording still waits.
+(2) After that refusal nobody answered the person. Now the reply is written once more with the owner's note, and if that is
+refused too, the owner has it. Not for tricks.
+(3) Replies repeating the team's own "over USD 2000 needs a purchase order" were refused as a wrong price. Now an amount they
+wrote themselves, in a sentence about how they buy, waits for the owner; every other amount that is not a live price is refused.
+(4) "[claims: session-content]" was sent to people. Every form of that label is now removed.
+(5) "Sounds expensive" was handed to the owner each time. It is now answered from the product entry, with no figure; a request for a
+lower price still goes to the owner.
+(6) The lead gave out the same tasks after every approval. A task is now given once, and approving a message no longer wakes it for that.
+Cost: the guard has exceptions to keep narrow, and a refusal can cost one more model step. Connects to: S5, S6, R02, R04, gap 1.

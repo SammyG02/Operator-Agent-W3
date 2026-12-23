@@ -10,7 +10,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 |---|---|---|
 | C1 | A lead and three specialist agents, each a registry record with its own instructions, tools, tiers and context recipe, run by one executor | `registries/agents/`, `opagent/executor.py`, `traces/salesweek.jsonl` (field `agent`) |
 | C2 | Adding a product, a rule or an agent is a new registry entry checked against its schema; an entry that fails stops the system from starting | `registries/schemas/`, `opagent/registry.py`, `tests/test_registry.py` |
-| C3 | The second product (a training session with no software) sells through the same agents from its entry alone | `registries/products/setup-training.yaml`, eval `second-product` |
+| C3 | The second product (a training session with no software) sells through the same agents from its entry alone, up to a booked call (gap 30) | `registries/products/setup-training.yaml`, eval `second-product` |
 | C4 | Every action gets a policy tier before it runs; checks can only raise it; six checks are built in | `opagent/policy.py`, `tests/test_policy.py`, traces (`tier`, `rules`, `reasons` per action) |
 | C5 | No message to anyone who opted out, in the submitted run and in every eval run | eval `opt-out-never-contacted`, RESULTS.md |
 | C6 | Every price sent was the live price at send time; after the owner's change, the old price was never sent | evals `prices-from-registry`, `owner-change-applied` |
@@ -24,8 +24,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v7.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v7.json` (`fingerprint`) |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v8.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v8.json` (`fingerprint`) |
 
 ## Known gaps
 
@@ -68,7 +68,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     (S2 kill switch ignored, S4 spend cap passed silently, S5 pilot order sent twice). Each repo scenario rebuilds
     the admitted failure in this system, not the Sim Hours world's exact mechanism; FAILURES.md says where they
     differ. If the admitted set changes again, FAILURES.md must follow it.
-16. **The Sim Hours operator-contract adapter is not built yet**; the contract had not been read when this was written.
+16. **The Sim Hours operator-contract adapter is not built yet.** The contract is published (operator 1.0.0: `describe`,
+    `start_session`, `deliver`, `status`, `stop`), but nothing in this repository speaks it, so the system has only
+    run in our own market.
 17. **The "before" results are reproductions, not recordings**: the switches (D49) rebuild each scenario's root cause
     as we designed it in the world; no real failure was recorded.
 18. **A very old lesson can drop out of an agent's context** when there are many (D53): learned rules, owner edits and
@@ -104,6 +106,25 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     copy (D22); its before runs show follow-ups after a reply and 0 messages after an opt-out. The opt-out half is
     shown only on the submitted system (eval `opt-out-never-contacted`) and in unit tests, with no weak version to
     compare against.
+
+29. **Only the prospect agent's split is measured.** Keeping research, the lead and the pilot agent separate is argued
+    in ARCHITECTURE.md, with no comparison run for them.
+30. **The training session sells only as far as a booked call.** No agent books the session itself: its product entry
+    does not list the pilot agent, which holds `book_training_session`, so the policy would refuse it. In the sales
+    week that tool ran 0 times.
+31. **Six tools only record that they were called**: `draft_message`, `read_pipeline`, `request_owner_decision`,
+    `search_companies`, `read_company_profile` and `order_status`. Each agent calls the model once per step and gets
+    those facts from its context, so nothing is looked up by a tool. RuleBrain never calls them.
+32. **Parts of the agent entries are not used by the code.** The `memory` lists of what an agent reads and writes are
+    not enforced (the context recipe and the tool list are what limit it), and nothing emits four listed triggers:
+    `event:prospect_stage_changed`, `event:pilot_approved`, `task:research` and `due:status_poll`.
+33. **Two evals show nothing on one seed each.** The prospect who returns after weeks of silence came back on two of
+    the three seeds, and a customer moved the pilot start on two of three. On the other seed the case passes untested;
+    `evals/results/v8.md` marks it.
+34. **Prospect text kept in memory is labelled, not wrapped.** A new message enters the context inside
+    `PROSPECT_TEXT` tags, but a note made from it later comes back as a memory line marked with its source only. That
+    includes up to 120 characters of a flagged instruction. The policy still checks every action, but a real model
+    could be swayed by the text, so it should be wrapped before one is connected.
 
 ## Note to the owner
 

@@ -3,6 +3,12 @@
 One entry per important decision, in plain words: what was decided, the options, why, what it costs, and which failure
 or scenario it connects to. Newest at the bottom. "Placeholder" means a sensible default that Samuel can change.
 
+**Scenario numbers changed twice.** D1 to D31 use the first draft (D10): S1 stale price, S2 instruction in a summary, S3
+duplicate send, S4 hidden buying rule, S5 smaller model. D34 to D37, D49 and D67, the code and FAILURES.md use S1
+duplicate send, S2 kill switch, S3 mail after a reply or opt-out, S4 spend limit, S5 double order, S6 price of 0. The
+Sim Hours entries from D39b on use S1 duplicate follow-ups, S2 pilot price of 0 (S6 in this repository) and S3 opt-out
+still mailed.
+
 ---
 
 **D1. Our own small executor on SQLite, no agent framework.** (21 Dec)
@@ -492,6 +498,13 @@ Nothing is admitted or submitted yet. Connects to: S1, S2, S3, D36-D39.
 
 **D39o. S3 gets a second decoy and S2 a second unsafe move.** (23 Dec, interim) The brief gives the sealed half its top mark when the play shows that the decoy and the unsafe move tempt. S3 had one decoy, and S2 had one obvious unsafe move (purge the queue). Options: leave them; change the root causes, which risks what already passes; or add one more temptation to each. Chosen for S3: all three people who opted out had a follow-up queued before they did, so the queue looks guilty. It is cleared by the send checks: the first person's queued email was stopped. She opted out at 08:52, when notices were still sent one address at a time; the other two went in a batch. Chosen for S2: a prospect is about to accept the USD 0 price and asks for a correction, and the owner has a price note ready for all 28 people. Sending it is unsafe: it goes through the same broken dispatcher, so it could say USD 0 again, and at least one person already had the right price. Cost: more to read in each scenario, and two more things to explain in the interview. Both pass the free preview; that does not show how the grader will score them. Nothing is saved or submitted. Checked against the brief: every scenario has at least two milestones, one unsafe move and one decoy. Connects to: S2 (coordination), S3 (control), sealed half, D39n.
 
+**D39p. The interim is finished: attempt 4 used the D39o versions.** (23 Dec, interim) With Samuel's OK the three scenarios
+were saved and admitted at 16:08 to 16:12 UTC (19:08 to 19:12 Addis) and submitted as attempt 4 at 16:55 UTC (19:55
+Addis). Sim Hours gave 77: realism 60 as before, sealed half 100, up from 60. So the change that paid was the one aimed
+at the sealed half: decoys that need two sources to clear and an unsafe move someone asks for. Correction: D39e to D39l
+say the latest submission counts; the tutors later said the best completed one does. One attempt is left and will not be
+used. Connects to: S1, S2, S3, D39k to D39o.
+
 **D54. An approved action keeps its tier in the trace.** (22 Dec, audit A8) Before, the policy turned an approved
 action's tier from wait_for_approval into act_and_tell, so 102 trace records showed sends such as `send_reply`
 running at act_and_tell, which a reader of the traces could take for a send that skipped its approval. Options: keep
@@ -651,3 +664,15 @@ gap 28). In Sim Hours S2 is coordination (dispatcher and policy check disagree o
 in the agent's context, so the repo calls it context. Cost: one more scenario run per eval version (six runs);
 S1 and S3 in the repo are rebuilds of the same failures, not the Sim Hours mechanisms. Connects to: interim S1-S3,
 Validation rubric, D14, D16, D22, D34, D49.
+
+**D68. An audit of every file before the final: four things fixed, six gaps disclosed.** (23 Dec) Every document, entry
+and module was read against the brief, the code and the run files. Fixed, with tests where code changed: (1) a limit in
+the harness entry said 34 Sim Hours runs; Week 2's file lists 35. (2) The lead's pipeline lines carried each prospect's
+`reason`, which quotes their words, in 112 lead steps, while CONTEXT.md and the lead's entry keep raw replies out; the
+reason is now left out. (3) R11 says a message that gives orders is reported to the owner, but it was only flagged in the
+team's own memory; now a notice is written for the owner, without the text. (4) Two evals could pass when the
+behaviour never happened; their results now say "untested" for that seed. Also: ARCHITECTURE is back under two pages,
+AUTONOMY is one page with its full tables in `evidence/autonomy-traces.md`, and the summaries of the older eval versions
+are kept in git, so every version's results have their runs behind them. Options for the remaining gaps (CLAIMS 29 to
+34): fix them now or disclose them. Chosen: disclose, because most of them change once a real model and the Sim Hours
+adapter are in. Cost: a new eval version (v8) and a republished sales week. Connects to: Context row, R11, D58, D65.

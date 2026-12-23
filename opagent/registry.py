@@ -99,7 +99,7 @@ def _merge_sources(base: list[dict[str, Any]], child: list[dict[str, Any]]) -> l
 
 def _deep_merge(base: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
     """Child wins. Dicts merge key by key (so a child adds tools without repeating the base's); context sources merge
-    by slot; guard lists (_UNION_LISTS) are unions; other lists and values are replaced."""
+    by slot; guard lists (_UNION_LISTS) are unions; guidance adds up; other lists and values are replaced."""
     out = copy.deepcopy(base)
     for k, v in child.items():
         if isinstance(v, dict) and isinstance(out.get(k), dict):
@@ -108,6 +108,8 @@ def _deep_merge(base: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
             out[k] = _merge_sources(out[k], v)
         elif k in _UNION_LISTS and isinstance(v, list) and isinstance(out.get(k), list):
             out[k] = out[k] + [x for x in v if x not in out[k]]
+        elif k == "guidance" and out.get(k):
+            out[k] = out[k].rstrip() + "\n\n" + v  # the base's guidance always comes first; a child only adds to it
         else:
             out[k] = copy.deepcopy(v)
     return out

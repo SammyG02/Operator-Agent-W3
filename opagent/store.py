@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS steps (
   event       TEXT NOT NULL,
   agent       TEXT NOT NULL,
   prospect    TEXT,
-  state       TEXT NOT NULL CHECK (state IN ('started', 'done', 'stopped')),
+  state       TEXT NOT NULL CHECK (state IN ('started', 'done', 'stopped', 'waiting')),
   started_at  TEXT NOT NULL,
   ended_at    TEXT,
   runs        INTEGER NOT NULL DEFAULT 1  -- more than 1 means it was resumed after a crash

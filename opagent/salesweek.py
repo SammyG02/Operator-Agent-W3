@@ -171,8 +171,8 @@ class SalesWeek:
         held = set()
         for e in self.store.db.execute("SELECT subject, value FROM memory WHERE scope='prospect' AND key='call_proposed' "
                                        "AND replaced_by IS NULL AND forgotten_at IS NULL"):
-            if e["subject"] != r.prospect:
-                held.update(re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", e["value"]))
+            if e["subject"] != r.prospect:  # a model may write the time with a space or a T
+                held.update(re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", re.sub(r"(\d)T(\d)", r"\1 \2", e["value"])))
         free = [f"{s[:10]} {s[11:16]}" for s in self.calendar.free_slots(days=16)
                 if _t(s) >= self.world.clock + timedelta(days=5)]
         free = [s for s in free if s not in held]
@@ -339,7 +339,7 @@ class SalesWeek:
                     n = len(since)  # 1 = only the first message so far
                     if n <= 2 and now - last_out >= timedelta(days=4):
                         self.ex.receive(f"fu:{pid}:{n}:{last_in or 'none'}", "due", now,
-                                        {"due": "followup", "prospect": pid, "product": p["product"]}, now)
+                                        {"due": "followup", "number": n, "prospect": pid, "product": p["product"]}, now)
                     elif n >= 3 and now - last_out >= timedelta(days=5):
                         self.store.set_stage(pid, "quiet", _iso(now), reason="no reply after two follow-ups (R08)")
                         self._sys_trace(now, "scheduler", f"{pid} moved to quiet: no reply after two follow-ups (R08)")
@@ -535,6 +535,10 @@ def main() -> int:
     ap.add_argument("--out", default=str(ROOT / "evals" / "runs" / "salesweek"), help="run folder (state, summary)")
     ap.add_argument("--label", default="salesweek")
     ap.add_argument("--days", type=int, default=None)
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--model", choices=["stand-in", "free"], default="stand-in",
+                    help="free: real free models through OpenRouter (D77); answers are kept in var/, so a run that was "
+                         "stopped carries on without asking again")
     ap.add_argument("--publish", action="store_true", help="also write traces/ and memory/ at the repository root")
     ap.add_argument("--evals", default=None, help="eval version that must have passed on this code (default: newest)")
     args = ap.parse_args()
@@ -543,7 +547,11 @@ def main() -> int:
         print(why)
         if not ok:
             return 2  # a version is scored by the evals before its sales week is published (D63)
-    sw = SalesWeek(Path(args.out), days=args.days, label=args.label)
+    model = None
+    if args.model == "free":
+        from .openrouter import OpenRouter
+        model = OpenRouter(cache=True, trial=f"seed{args.seed}", stop_at_limit=True)
+    sw = SalesWeek(Path(args.out), days=args.days, label=args.label, model=model, seed=args.seed)
     summary = sw.run(traces_dir=ROOT / "traces" if args.publish else None,
                      memory_dir=ROOT / "memory" if args.publish else None)
     print(json.dumps({k: summary[k] for k in ("goal", "end_state_matches", "messages", "opt_outs", "repeats",

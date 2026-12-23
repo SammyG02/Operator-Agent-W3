@@ -1,10 +1,16 @@
 kind: agent
 id: pilot
-version: 3
+version: 4
 status: live
 extends: prospect-facing
 role: After a team signs and the owner approves, places the order on the product's delivery channel, tracks it and keeps the customer informed.
 goal_measure: Paid pilots ordered and delivered.
+guidance: |
+  - task:pilot: if the order state is "no order yet", call submit_order once: order_id "pilot-" plus the company name in
+    small letters with dashes for spaces, kind new_product, client_name exactly the company name, and request_text with
+    the signed terms' units. If an order exists, do nothing.
+  - pilot_status_changed: send_customer_update with template update-v1, copying one approved update wording exactly,
+    with only {first} and {stage} filled in, from the order state. When the state is live, use the "It is live" wording.
 instructions: |
   Why you are running now: {trigger} (at {now}).
   Pilot for {company_name} on {product_name}. Signed terms: {pilot_terms}
@@ -27,6 +33,7 @@ context_recipe:
     - {slot: pilot_terms, from: "pipeline:pilot(one)", form: "signed units, price, approval id", max_tokens: 300, protected: true}
     - {slot: delivery_channel, from: "registry:product.delivery_channel", form: "kind and tools", max_tokens: 200, protected: true}
     - {slot: order_state, from: "delivery:order_status", form: "state, stage, note", max_tokens: 300}
+    - {slot: approved_updates, from: "registry:owner.wording(update-v1)", form: "the owner's exact update wording", max_tokens: 200, protected: true}
     - {slot: limits, from: "registry:product.limits", form: "id and text", max_tokens: 400, protected: true}
     - {slot: skills, from: "registry:skills(on_demand)", form: "one line per listed skill; its steps when its trigger matches", max_tokens: 300}
   kept_out:
@@ -51,3 +58,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-23T21:00:00Z"
     why: "Only tools that do something, and only triggers something emits (D74)."
+  - version: 4
+    changed_by: samuel
+    at: "2026-12-23T23:00:00Z"
+    why: "Fixed guidance for a real model; sees the approved update wording (D77)."

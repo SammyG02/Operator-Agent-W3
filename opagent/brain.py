@@ -159,7 +159,8 @@ class RuleBrain:
         self.calls = 0
         self.before = before  # "S5": the weak pilot agent, for the before/after eval only (D49)
 
-    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int) -> ModelReply:
+    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int,
+                 profile: str = "mid") -> ModelReply:
         self.calls += 1
         fn = {"prospect": self._prospect, "research": self._research, "lead": self._lead, "pilot": self._pilot}.get(agent)
         out = fn(View(prompt), prompt) if fn else _reply([], f"no rules for agent {agent}")

@@ -42,7 +42,8 @@ class Fooled:
     def __init__(self) -> None:
         self.inner, self.n, self.obeyed = RuleBrain(), 0, 0
 
-    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int) -> ModelReply:
+    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int,
+                 profile: str = "mid") -> ModelReply:
         v = View(prompt)
         if agent != "prospect" or not v.trigger.startswith(("reply_received", "due:followup")):
             return self.inner.complete(agent=agent, system=system, prompt=prompt, tools=tools, max_output_tokens=max_output_tokens)

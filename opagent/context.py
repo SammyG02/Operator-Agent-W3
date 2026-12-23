@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from . import guard
 from .memory import Memory
 from .registry import Registry
 from .store import Store
@@ -143,6 +144,9 @@ class Assembler:
             "approvals:decided_since_last_step": self._decisions,
             "event": self._event,
             "registry:skills(on_demand)": self._skills,
+            "registry:owner.people": self._people,
+            "registry:owner.wording(followup-v1)": lambda r: self._wording(r, "followup-v1"),
+            "registry:owner.wording(update-v1)": lambda r: self._wording(r, "update-v1"),
         }
         self.resolvers.update(extra_resolvers or {})
         # List-like sources that pick what fits their slot's budget instead of failing the step (D53).
@@ -150,6 +154,7 @@ class Assembler:
             "memory:business.owner_edits": lambda r, b: self._owner_edits(b),
             "memory:business.rules_learned": lambda r, b: self._rules_learned(b),
             "memory:work.plan": lambda r, b: self._plan(b),
+            "messages:thread(one)": self._thread,
         }
 
     # ---- resolvers -----------------------------------------------------------------------------------------------
@@ -169,6 +174,32 @@ class Assembler:
         g = self._owner_entry().data["goal"]
         ms = "; ".join(f"{m['description']}: target {m['target']}" for m in g["measures"])
         return f"{g['statement']} Measures: {ms}. Horizon: {g['horizon_days']} days."
+
+    def _people(self, r: Request) -> str:
+        return "\n".join(f"- {p['name']}, {p['role']} <{p['sandbox_address']}>: ask about {', '.join(p['ask_about'])}"
+                         for p in self._owner_entry().data.get("people", [])) or "Nobody."
+
+    def _wording(self, r: Request, template: str) -> str:
+        """The owner's approved wording with the product's name filled in; the rest of the {slots} are the agent's."""
+        name = guard.short_name(self._product(r)) if r.product else "{product}"
+        return "\n".join(f"- {w.replace('{product}', name)}"
+                         for w in self._owner_entry().data.get("template_wording", {}).get(template, [])) or "None."
+
+    def _thread(self, r: Request, budget: int) -> str:
+        """The last messages with this team, newest kept, ours in full and theirs wrapped as data (D77). The message
+        that woke the agent has its own slot. After a request to be forgotten, nothing older is shown again."""
+        since = max((e.at for e in self.mem.current("work", r.prospect, "forgotten")), default="")
+        rows = self.store.db.execute("SELECT * FROM messages WHERE prospect_id=? AND at > ? ORDER BY at DESC, id DESC LIMIT 9",
+                                     (r.prospect, since)).fetchall()
+        latest = (r.event or {}).get("text")
+        lines, skipped = [], False
+        for m in rows:
+            if m["direction"] == "in" and m["body"] == latest and not skipped:
+                skipped = True
+                continue
+            lines.append(f"[{m['at'][:16]}] we wrote to {m['address']}: {m['body']}" if m["direction"] == "out" else
+                         f"[{m['at'][:16]}] {m['address']} wrote: " + wrap_untrusted(m["body"], "earlier message"))
+        return fit_entries(lines, budget, chronological=True) or "No messages yet."
 
     def _skills(self, r: Request) -> str:
         """Skills load in two stages (D59): every skill the agent lists shows its one-line description; a skill's

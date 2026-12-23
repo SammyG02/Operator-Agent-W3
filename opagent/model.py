@@ -1,7 +1,7 @@
 """The model interface. The executor calls a Model; which provider sits behind it is configuration.
 
-A real provider is added once the owner chooses a key and a spending cap. Until then ScriptedModel stands in: it
-answers from a script, so the whole loop can be tested at no cost and with the same answer every time.
+Real models answer through opagent/openrouter.py. RuleBrain (brain.py) and ScriptedModel stand in for them, so the
+whole loop can be tested at no cost and with the same answer every time.
 """
 
 from __future__ import annotations
@@ -25,10 +25,20 @@ class ModelReply:
     tokens_in: int
     tokens_out: int
     cost_usd: float | None      # None: the provider's usage report could not be read (the executor fails closed)
+    meta: dict[str, Any] = field(default_factory=dict)  # how the call went (seconds, attempts), for the trace
+
+
+class ModelUnavailable(Exception):
+    """No model answered. Nothing was decided, so nothing may be assumed: the event is kept for later."""
+
+
+class ModelLimit(ModelUnavailable):
+    """A cap of our own, or the provider refusing the key: trying another model does not help."""
 
 
 class Model(Protocol):
-    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int) -> ModelReply: ...
+    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int,
+                 profile: str = "mid") -> ModelReply: ...
 
 
 class ScriptedModel:
@@ -39,7 +49,8 @@ class ScriptedModel:
         self.name = name
         self.calls = 0
 
-    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int) -> ModelReply:
+    def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int,
+                 profile: str = "mid") -> ModelReply:
         self.calls += 1
         out = self.script(agent, prompt)
         if isinstance(out, ModelReply):

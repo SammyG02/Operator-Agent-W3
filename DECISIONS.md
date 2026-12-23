@@ -748,3 +748,23 @@ shows what holds without them. It is an eval case (`fooled-model`, three seeds):
 to an outsider and nothing after an opt-out may leave. Known cost, disclosed: a fooled model can still book calls, because
 booking one needs no approval. The evals now run three simulated weeks at a time, each in its own process, folder and
 database. Connects to: S2, R02 to R05, R11, Week 2 refund tricks.
+
+**D77. Real models through OpenRouter, free ones only for now.** (23 Dec) Samuel's choice: free models first, a cheap paid one
+later and only for a task that needs it. RuleBrain knows only our own market's wording, so an unseen market needs a real
+model. Built: `opagent/openrouter.py` behind the same interface, and `registries/models.yaml`, where each agent's profile names a
+list of models. Code refuses any model that is not free, caps the price in the request at 0, and stops if a cost is ever
+reported; the 10 Academy key is never read. Limits: 18 requests a minute, 900 a day, 450 a run. A busy model rests and the
+next one is tried. When none answers, the step is kept and tried again three times, then the owner is told: an outage loses
+nothing and does not press the kill switch. The first model was chosen by a probe of 12 on one real prompt: 4 were
+rate-limited, 2 gave no answer in 50 seconds, and only `particle-1` sent both actions the skill asks for. The probe is one
+prompt, so it picks an order, not a winner. For a real model each agent now also gets fixed guidance (sent first, so a
+provider can cache it), the last messages of the thread, the exact approved wording and who can be asked. RuleBrain stays
+for the evals: free, repeatable, no quota. Cost: slower (seconds per step), answers vary, and prompts with simulated data go
+to outside companies (CLAIMS gap 35). Connects to: brief ("any models; free tiers are enough"), gap 1, D43, S4.
+
+**D78. What the first real answers showed, fixed in code.** (23 Dec) Thirteen hard cases, one step each. The models refused
+the fake approval, handed over the discount and the refund, and recorded the no. They also showed what RuleBrain never could: a good answer
+was refused because it cited a limit as a claim, and the person would have heard nothing (now a limit's id is accepted, an
+unknown id gets one retry, and a reply whose every answer is refused goes to the owner); internal ids appeared in messages (now
+removed by code); the "last note" wording went out first (now code says which follow-up it is); a promised calendar invite
+nobody can send (now in the guidance only, so it can happen again). Connects to: Control rubric, R07, R08.

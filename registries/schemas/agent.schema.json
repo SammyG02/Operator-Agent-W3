@@ -16,6 +16,7 @@
     "role": {"type": "string"},
     "goal_measure": {"type": "string"},
     "instructions": {"type": "string", "description": "A template; {slots} are filled by the executor from the context recipe."},
+    "guidance": {"type": "string", "description": "Fixed text the model gets before the instructions, the same on every step; a child's text is added after its base's."},
     "model": {
       "type": "object",
       "required": ["profile", "max_output_tokens", "max_turns", "cost_cap_usd_per_day"],

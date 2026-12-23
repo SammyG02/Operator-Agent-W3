@@ -106,7 +106,7 @@ def test_duplicate_reply_event_runs_the_agent_once():
 
 def test_opt_out_then_no_followup_ever():
     def script(agent, prompt):
-        if "leave me alone" in prompt:
+        if "now: reply_received" in prompt:
             return {"reason": "She opted out.", "calls": [{"tool": "record_opt_out"}]}
         return {"reason": "follow up", "calls": [{"tool": "send_followup", "args": {"text": FOLLOWUP, "template": "followup-v1"}}]}
 

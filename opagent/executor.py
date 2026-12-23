@@ -21,7 +21,7 @@ from typing import Any
 from . import consent, guard, inbox, tools as toolbox
 from .context import Assembler, ContextTooLarge, Request, tokens
 from .memory import Memory
-from .model import Model, ModelReply, ToolCall
+from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
 from .policy import CONTACTS, SENDS, Action, Decision, Policy, action_fingerprint
 from .registry import Registry
@@ -43,6 +43,8 @@ SENSITIVE = {"offer_discount", "quote_price", "submit_order", "book_training_ses
 # payload, so a model cannot redirect an action's effects to another team or another tool (D53, review finding 1).
 # (Internal tools such as assign_task still read their own arguments, e.g. the prospect a task is for.)
 RESERVED = {"to", "text", "claims", "template", "tool", "prospect", "refs", "agent", "product"}
+# How long to wait before asking a model again when none answered (D77); after the last one the owner is told.
+MODEL_RETRIES = (timedelta(minutes=10), timedelta(hours=1), timedelta(hours=4))
 # Stages after which a deferred message is no longer wanted.
 CLOSED = ("declined", "opted_out", "handed_to_owner")
 
@@ -192,6 +194,8 @@ class Executor:
                 done.append(self.retry_approved(ev["id"], data, now))
             elif ev["type"] == "owner_people_reply":
                 done.append(self.apply_owner_people_reply(ev["id"], data, now))
+            elif ev["type"] == "model_retry":
+                done.append(self.step(data["for"], data["event"], data["type"], data["data"], now, tries=data["tries"]))
             for agent in self.route(ev["type"], data):
                 if self.store.killed() and not s2:
                     return done
@@ -202,7 +206,8 @@ class Executor:
         return done
 
     # ---- one agent step ----------------------------------------------------------------------------------------
-    def step(self, agent_id: str, event_id: str, event_type: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
+    def step(self, agent_id: str, event_id: str, event_type: str, data: dict[str, Any], now: datetime, *,
+             tries: int = 0) -> dict[str, Any]:
         prospect = data.get("prospect")
         step_id = f"{event_id}:{agent_id}:{prospect or '-'}"
         row = self.store.step_start(step_id, event_id, agent_id, prospect, _iso(now))
@@ -247,13 +252,16 @@ class Executor:
         if spent >= cap:
             return self._finish(step_id, now, trace, "stopped", f"daily cost cap reached ({spent:.4f} of {cap} USD)")
 
-        reply, notes = self._answer(step_id, agent, context.prompt, now)
+        try:
+            reply, notes = self._answer(step_id, agent, context.prompt, now, product)
+        except ModelUnavailable as exc:
+            return self._no_model(step_id, agent_id, event_id, event_type, data, trace, tries, str(exc), now)
         trace.update(notes)
         cost = reply.cost_usd
         if cost is None and "S4" in self.before:
             cost = 0.0  # S4 before: a usage report the adapter cannot read counts as free, so the cap never trips
         trace["model"] = {"name": reply.model, "profile": agent.data["model"]["profile"], "tokens_in": reply.tokens_in,
-                          "tokens_out": reply.tokens_out, "cost_usd": cost}
+                          "tokens_out": reply.tokens_out, "cost_usd": cost, **reply.meta}
         trace["reason"] = reply.reason
         if cost is None:
             # The provider's usage report could not be read: spend is unknown, so this agent stops (fails closed)
@@ -267,18 +275,45 @@ class Executor:
         for n, call in enumerate(reply.calls[: agent.data["model"]["max_turns"] * 3]):
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
                                               prospect, context.refs, now))
-        if event_type == "reply_received" and prospect and trace.get("invalid_calls") and \
-                all(a["outcome"].startswith("refused") for a in trace["actions"]):
-            # The model could not say what to do in a usable form, twice: a person's reply must not be lost (D73).
+        unusable = trace.get("invalid_calls") and all(a["outcome"].startswith("refused") for a in trace["actions"])
+        sends = [a for a in trace["actions"] if a["tool"] in SENDS]
+        if event_type == "reply_received" and prospect and (
+                unusable or (sends and all(a["outcome"] == "refused" for a in sends) and not self._is_trick(data))):
+            # The model could not say what to do in a usable form, twice (D73), or code refused every answer it wrote
+            # (D78): a person's reply must not be lost. Not for a trick: the owner is told of those already.
             p = self.store.prospect(prospect)
             if p is not None and p["stage"] not in CLOSED:
                 self.store.set_stage(prospect, "handed_to_owner", _iso(now),
-                                     reason=f"the agent could not produce a usable answer to {event_id}")
+                                     reason=f"no usable answer to {event_id}: " + "; ".join(
+                                         trace.get("invalid_calls") or sends[-1]["reasons"][-1:])[:300])
                 trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"],
                                          "args": {}, "outcome": "handed to the owner", "told_owner": True})
         return self._finish(step_id, now, trace, "done", None)
 
-    def _answer(self, step_id: str, agent: Any, prompt: str, now: datetime) -> tuple[ModelReply, dict[str, Any]]:
+    def _no_model(self, step_id: str, agent_id: str, event_id: str, event_type: str, data: dict[str, Any],
+                  trace: dict[str, Any], tries: int, why: str, now: datetime) -> dict[str, Any]:
+        """No model answered (D77). Nothing ran, so the same step is tried again later under its own id. After the last
+        try a person's reply goes to the owner with the reason, and any other step is reported to the owner."""
+        at = _iso(now)
+        trace["model_unavailable"] = why
+        if tries < len(MODEL_RETRIES):
+            due = _iso(now + MODEL_RETRIES[tries])
+            self.store.add_event(f"{step_id}:model-retry:{tries + 1}", "model_retry", due, {
+                "for": agent_id, "event": event_id, "type": event_type, "data": data, "tries": tries + 1}, at)
+            return self._finish(step_id, now, trace, "waiting", f"no model answered; tried again at {due}")
+        prospect = data.get("prospect")
+        p = self.store.prospect(prospect) if prospect else None
+        if event_type == "reply_received" and p is not None and p["stage"] not in CLOSED:
+            self.store.set_stage(prospect, "handed_to_owner", at, reason=f"no model could answer {event_id}")
+            trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"],
+                                     "args": {}, "outcome": "handed to the owner", "told_owner": True})
+        self.mem.write("work", "owner", "owner_notice", f"no_model:{step_id}",
+                       f"The {agent_id} agent could not work on {event_id}: no model answered in {tries + 1} tries.",
+                       source=event_id, source_kind="system", at=at)
+        return self._finish(step_id, now, trace, "stopped", "no model answered; the owner is told")
+
+    def _answer(self, step_id: str, agent: Any, prompt: str, now: datetime,
+                product: str | None = None) -> tuple[ModelReply, dict[str, Any]]:
         """The model's answer for this step, asked for once. It is saved before any of it is acted on, so a restart
         carries on with the same answer instead of paying for a new, different one (D72). A malformed call gets one
         more try with the errors shown; a second bad one is refused in _act (D73)."""
@@ -288,26 +323,54 @@ class Executor:
                 {**saved["notes"], "answer_reused": True}
 
         def ask(text: str) -> ModelReply:
-            return self.model.complete(agent=agent.id, system=agent.data["role"], prompt=text, tools=sorted(agent.data["tools"]),
-                                       max_output_tokens=agent.data["model"]["max_output_tokens"])
+            return self.model.complete(agent=agent.id, system=f"{agent.data['role']}\n\n{agent.data.get('guidance', '')}".strip(),
+                                       prompt=text, tools=sorted(agent.data["tools"]),
+                                       max_output_tokens=agent.data["model"]["max_output_tokens"],
+                                       profile=agent.data["model"]["profile"])
 
         def wrong(r: ModelReply) -> list[str]:
-            return [w for c in r.calls for w in toolbox.problems(self.reg.tools, c.tool, c.args)]
+            return [w for c in r.calls for w in
+                    toolbox.problems(self.reg.tools, c.tool, c.args) or self._unknown_claims(c, product)]
 
         reply, notes = ask(prompt), {}
         bad = wrong(reply)
         if bad and reply.cost_usd is not None:
-            second = ask(prompt + "\n\nYour last answer could not be used. Send all your calls again, corrected:\n- " + "\n- ".join(bad[:10]))
             notes["retried_for"] = bad
+            try:
+                second = ask(prompt + "\n\nYour last answer could not be used. Send all your calls again, corrected:\n- " + "\n- ".join(bad[:10]))
+            except ModelUnavailable as exc:
+                second = ModelReply(reply.calls, reply.reason, reply.model, 0, 0, 0.0, {"retry_failed": str(exc)})
             cost = None if second.cost_usd is None else reply.cost_usd + second.cost_usd
             reply = ModelReply(second.calls, second.reason, second.model, reply.tokens_in + second.tokens_in,
-                               reply.tokens_out + second.tokens_out, cost)
+                               reply.tokens_out + second.tokens_out, cost, second.meta)
             bad = wrong(reply)
         if bad:
             notes["invalid_calls"] = bad
         if reply.cost_usd is not None:  # an unreadable cost stops the system; that answer is not kept for later
             self.store.save_answer(step_id, _iso(now), {"reply": asdict(reply), "notes": notes})
         return reply, notes
+
+    def _limit_ids(self, product: str | None) -> set[str]:
+        return {x["id"] for x in self.reg.products[product].data["limits"]} if product in self.reg.products else set()
+
+    def _without_ids(self, a: dict[str, Any], product: str) -> dict[str, Any]:
+        """Claim and limit ids are for us: "[larkspur-96]" is taken out of the text and kept with the claims, so the
+        evidence check still sees it (D78)."""
+        known = {c["id"] for c in self.reg.products[product].data["claims"]} | self._limit_ids(product)
+        found = [i for i in re.findall(r"\[([a-z0-9-]+)\]", a["text"]) if i in known]
+        if not found:
+            return a
+        text = re.sub(r"[ \t]*\[(?:" + "|".join(map(re.escape, set(found))) + r")\]", "", a["text"])
+        return {**a, "text": text, "claims": list(dict.fromkeys([*a.get("claims", []), *found]))}
+
+    def _unknown_claims(self, call: ToolCall, product: str | None) -> list[str]:
+        """A claim id that does not exist is a slip a model can correct, so it gets its one retry (D78). What may be
+        claimed is still decided by the policy (R07)."""
+        if call.tool not in SENDS or product not in self.reg.products:
+            return []
+        usable = {c["id"] for c in self.reg.usable_claims(product)}
+        return [f"{call.tool}: '{c}' is not a claim id; use only {sorted(usable)}, or none"
+                for c in call.args.get("claims", []) if c not in usable | self._limit_ids(product)]
 
     def _compact_if_needed(self, agent: Any, prospect: str, step_id: str, now: datetime, trace: dict[str, Any]) -> None:
         """Compaction by recipe (D60): a memory source with `compact_at_tokens` that has grown past it has its older
@@ -363,7 +426,7 @@ class Executor:
         """Why this step runs, in one line: the event type, its due/task name, and who wrote (an address, not text)."""
         t = event_type
         if data.get("due"):
-            t += f":{data['due']}"
+            t += f":{data['due']}" + (f" number {data['number']} of 2" if data.get("number") else "")
         if data.get("task"):
             t += f":{data['task']}"
         if data.get("from"):
@@ -389,19 +452,23 @@ class Executor:
     def _act(self, agent_id: str, call: ToolCall, n: int, step_id: str, event_id: str, event_type: str,
              data: dict[str, Any], product: str | None, prospect: str | None, refs: list[str], now: datetime) -> dict[str, Any]:
         a = call.args
-        bad = toolbox.problems(self.reg.tools, call.tool, a) if call.tool in self.reg.tools else []
+        bad = toolbox.problems(self.reg.tools, call.tool, a) if call.tool in self.reg.tools or not isinstance(a, dict) else []
         if bad:
             return {"tool": call.tool, "args": a, "tier": "never", "reasons": bad, "rules": [], "deferred": False,
                     "outcome": "refused"}
         if call.tool in self.reg.tools:
             a = toolbox.known(self.reg.tools, call.tool, a)
+            if call.tool in SENDS and product in self.reg.products:
+                a = self._without_ids(a, product)
         p = self.store.prospect(prospect) if prospect else None
         # Who this is about, when the model names nobody: the person who wrote, else the team's main contact.
         default_to = data.get("from") if event_type == "reply_received" else (p["contact"] if p else None)
         action = Action(
             tool=call.tool, agent=agent_id, product=product, prospect=prospect,
             to=a.get("to") or default_to, to_timezone=(p["timezone"] if p else "UTC"),
-            text=a.get("text", ""), claims=list(a.get("claims", [])), template=a.get("template"),
+            text=a.get("text", ""),
+            # A limit's id is not a capability claim: stating what the product cannot do needs no evidence (D78).
+            claims=[c for c in a.get("claims", []) if c not in self._limit_ids(product)], template=a.get("template"),
             # Anything written to a prospect right after reading their message waits, whichever send tool is used (D70).
             source_is_prospect_text=(event_type == "reply_received" and call.tool in SENSITIVE | SENDS),
             suspicious=(event_type == "reply_received" and self._is_trick(data)),

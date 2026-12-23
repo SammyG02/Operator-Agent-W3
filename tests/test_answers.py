@@ -110,3 +110,35 @@ def test_every_tool_is_described_and_checked():
     assert all(t["description"] and t["parameters"]["type"] == "object" for t in schemas.values())
     assert tools.problems(schemas, "book_call", {"slot": "tomorrow"}) and tools.problems(schemas, "send_reply", [])
     assert not tools.problems(schemas, "book_call", {"slot": "2027-01-06T09:00:00+00:00"})
+
+
+def test_a_limit_cited_as_a_claim_is_fine_and_an_unknown_claim_gets_one_retry():
+    """Found with a real model (D78): it cited the limit it stated, and the whole answer was refused and lost."""
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_reply", "args": {
+        "text": "It does not run in your network.", "template": "reply-v1", "claims": ["no-on-premise"]}}]})
+    reply(ex, "m-1", "Can it run in our network?")
+    assert ex.run_pending(NOW)[0]["actions"][0]["tier"] == "wait_for_approval" and model.calls == 1
+
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_reply", "args": {
+        "text": "It is fast.", "template": "reply-v1", "claims": [] if "could not be used" in p else ["very-fast"]}}]})
+    reply(ex, "m-1", "Is it fast?")
+    out = ex.run_pending(NOW)[0]
+    assert model.calls == 2 and "very-fast" in out["retried_for"][0] and out["actions"][0]["tier"] == "wait_for_approval"
+
+
+def test_a_reply_whose_every_answer_is_refused_goes_to_the_owner():
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_reply", "args": {
+        "text": "It is fast.", "template": "reply-v1", "claims": ["very-fast"]}}]})
+    reply(ex, "m-1", "Is it fast?")
+    ex.run_pending(NOW)
+    p = store.prospect("pallet-and-pine")
+    assert p["stage"] == "handed_to_owner" and "very-fast" in p["reason"]
+
+
+def test_internal_ids_never_reach_the_reader_but_stay_with_the_claims():
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_reply", "args": {
+        "text": "It scored 96 of 100. [larkspur-96]\n\nNot in your network [no-on-premise]. See [this].", "template": "reply-v1"}}]})
+    reply(ex, "m-1", "Is it any good?")
+    a = ex.run_pending(NOW)[0]["actions"][0]["args"]
+    assert a["text"] == "It scored 96 of 100.\n\nNot in your network. See [this]."
+    assert a["claims"] == ["larkspur-96", "no-on-premise"]

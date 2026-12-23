@@ -14,9 +14,3 @@ evals/runs/**/memory/
 evals/runs/**/world_replies.json
 # The submitted sales week's database is kept: RESULTS.md computes its figures from it.
 !evals/runs/salesweek/state.sqlite
-# Older eval versions' run summaries stay local; their results are kept in evals/results/.
-evals/runs/v2/
-evals/runs/v3/
-evals/runs/v4/
-evals/runs/v5/
-evals/runs/v6/

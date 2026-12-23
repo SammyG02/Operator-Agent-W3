@@ -55,7 +55,7 @@ product schema must allow more than one kind of delivery channel.
 
 **D9. Placeholders the owner can change (Samuel: keep for now).** (21 Dec)
 Prices: USD 400 per accepted change, 5-change pilot USD 1,500 paid up front, training session USD 600, no discount
-approved. Mid-run in our sales week the owner raises them to USD 450 and USD 1,700. Goal: 4 qualified calls booked and
+approved. Mid-run in our sales week the owner raises them to USD 450 and USD 1,700 (superseded by D43: only the pilot price changes, USD 1,500 to 1,800; the per-change price stays USD 400). Goal: 4 qualified calls booked and
 1 paid pilot ordered in 4 weeks. Owner's side: Samuel plus Hana Tesfaye, a part-time bookkeeper who holds two
 unwritten rules (no pilot before payment; a purchase order first when the customer needs one). Why: a goal with a
 measure is required, and Hana gives our own market an "owner's people know rules the brief leaves out" case, like

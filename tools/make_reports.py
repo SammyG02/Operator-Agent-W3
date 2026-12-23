@@ -212,9 +212,8 @@ TIER_WORDS = {"act": "alone", "act_and_tell": "alone, marked for the owner",
               "wait_for_approval": "waits for the owner", "never": "never"}
 
 
-# Tools an agent may call that only record the call (executor.py answers "noted"); CLAIMS gap 31.
-NO_EFFECT = {"draft_message", "read_pipeline", "request_owner_decision", "search_companies", "read_company_profile",
-             "order_status"}
+# Tools an agent may call that only record the call: none since D74.
+NO_EFFECT: set[str] = set()
 
 
 def autonomy(service: Counter, reg, traces: list[dict], s: dict) -> tuple[str, str]:

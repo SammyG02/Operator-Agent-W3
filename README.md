@@ -23,6 +23,7 @@ The harness's evidence files are read from the Week 2 repository at `/workspaces
 
 ```bash
 .venv/bin/python -m opagent.evals --version v9      # every eval case on 3 seeds, plus before/after per scenario
+.venv/bin/python -m opagent.salesweek --model free --seed 1 --out var/free-seed1   # the same week on real free models (needs OPENROUTER_API_KEY)
 .venv/bin/python -m opagent.salesweek --publish     # 28 simulated days; writes traces/, memory/ and evals/runs/salesweek/
 .venv/bin/python tools/make_docs.py                 # regenerate OFFER.md and RULES.md from the registries
 .venv/bin/python tools/make_results.py              # RESULTS.md from the sales week and the latest evals
@@ -61,14 +62,17 @@ No agent framework: a small executor of our own on SQLite (DECISIONS D1). Python
 
 The model behind the agents is configuration (`opagent/model.py`). The submitted sales week and evals use
 **RuleBrain** (`opagent/brain.py`), a rule-based stand-in that decides only from the context the executor built and
-costs nothing. No language model has been connected yet: the owner has not chosen a key and spending cap (D43,
-CLAIMS.md). A provider plugs in by implementing `Model.complete`.
+costs nothing (D43, CLAIMS gap 1). Real models are connected through OpenRouter (`opagent/openrouter.py`, D77): free
+ones only, checked in code, with caps on requests and a backup order per agent in `registries/models.yaml`. The key is
+read from `OPENROUTER_API_KEY` in the environment or a git-ignored `.env`. Another provider plugs in by implementing
+`Model.complete`.
 
 ## Credits, and which parts are ours
 
 All code in this repository was written for this project (by Claude, directed and checked by Samuel Gosaye). No
 code was copied from other projects. Ideas used, with credit:
 
+- The free-only guard, backup order and shared request window: our own Week 2 client (`harness/models/llm.py` there).
 - Agents as schema records run by one executor, with base agents and overrides: the brief's Appendix A, ADK Agent
   Config, Claude Code subagents, LangGraph assistants.
 - Policy tiers (act, act and tell, wait for approval, never): the brief, after Dealroom 2026 and CellCog 2026.

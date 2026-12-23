@@ -30,10 +30,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 
 ## Known gaps
 
-1. **No language model has run the system.** Every run uses RuleBrain, a rule-based stand-in (D43). It decides only
-   from the traced context, but its keyword rules were written knowing what our own market sends. So the sales week
-   shows that the system's code (policy, outbox, memory, context, routing) holds; it does not show how a model would
-   write, understand replies, or behave in a market it has not seen. The owner has not yet chosen a key and a cap.
+1. **The submitted sales week and every eval run on RuleBrain, a rule-based stand-in, not on a language model** (D43).
+   Its keyword rules were written knowing what our own market sends, so those runs show that the system's code (policy,
+   outbox, memory, context, routing) holds, not how a model writes or behaves in a market it has not seen. Real free
+   models are connected (D77) and have answered single hard cases; no full run with one is part of the evidence yet.
 2. **pass^k measures the code and the market's variation, not a model's.** The k runs differ by seed (arrival order,
    reply delays). RuleBrain is deterministic: the same seed gives the same run (`tests/test_salesweek.py`).
 3. **Costs are USD 0.00 and tokens are estimates** (about four characters per token), not a provider's count.
@@ -125,6 +125,11 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     `evals/results/v9.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
+35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
+    provider may keep or train on what it is sent. Everything sent is simulated (test mode), so nothing private leaves;
+    with real customers this would need a provider that promises not to keep data, and the owner's agreement.
+36. **Free models are slow and not always there.** In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
+    in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
 
 ## Note to the owner
 

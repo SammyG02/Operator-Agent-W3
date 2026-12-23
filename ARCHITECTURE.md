@@ -13,7 +13,8 @@ runs. D numbers refer to `DECISIONS.md`.
 | **prospect** | Owns **one** team's whole conversation, from first message to pilot offer | first message, reply, price quote, discount (wait); follow-up, call booking, hand-off (act and tell); opt-out, decline, commitment, forget (act) | reply, follow-up due, task |
 | **pilot** | Places the signed pilot on the product's delivery channel and keeps the customer informed | submit_order (wait); send_customer_update (act and tell) | pilot task, order state change |
 
-The model is configuration (`opagent/model.py`). Today it is `RuleBrain`, a rule-based stand-in (D43, CLAIMS gap 1).
+The model is configuration: `RuleBrain`, a rule-based stand-in, for the evals (D43, CLAIMS gap 1), or free real models
+through OpenRouter, chosen per agent in `registries/models.yaml` (D77).
 
 ## How work moves
 

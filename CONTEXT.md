@@ -5,7 +5,9 @@ record (`opagent/context.py`). Each source names where it is read from, its form
 **protected** (never cut: if it does not fit, the step stops instead of running on partial facts, D24) and whether it
 is **untrusted** (text from outside the business, wrapped as `<PROSPECT_TEXT>` data, D4). Budgets are estimated at four
 characters per token. Every trace records each slot's source, size, budget and whether it was cut, plus the full
-prompt, so this document can be checked against `traces/`. Measured sizes per agent are in `evals/results/`
+prompt, so this document can be checked against `traces/`. Before that prompt the model gets its agent's fixed text (role
+and `guidance` in its registry record, the base's first); it is the same on every step and is not repeated in the trace,
+which names the agent's version instead (D77). Measured sizes per agent are in `evals/results/`
 (case `context-budgets`).
 
 ## What each agent sees
@@ -37,7 +39,7 @@ prospects' raw replies, prices (the lead never quotes), API keys, other agents' 
 May write: prospect memory (fit score and reasons, product, people, what is unknown). **Kept out:** threads, prices
 and discounts, other companies' records.
 
-### prospect (7,000)
+### prospect (8,500)
 
 | Slot | From | Form | Budget | Protected |
 |---|---|---|---|---|
@@ -52,6 +54,9 @@ and discounts, other companies' records.
 | free_slots | owner's calendar | next free slots, offered slots held | 200 | no |
 | owner_edits | memory: business, the owner's refusals and notes | latest five | 300 | yes |
 | rules_learned | memory: business, rules from the owner's people and open questions to them | latest five | 200 | yes |
+| thread | the last messages with this team (at most nine) | ours in full, theirs wrapped as `PROSPECT_TEXT`; newest kept; nothing from before a request to be forgotten | 1,200 | no |
+| approved_followups | registry: the owner's approved follow-up wording | exact text, the product's name filled in | 300 | yes |
+| owner_people | registry: the owner's people | name, role, address, what to ask them | 100 | yes |
 | latest_message | the event that woke it | wrapped as `PROSPECT_TEXT` | 1,200 | no, untrusted |
 | skills | registry: the skills the agent lists (price-question, opt-out, capability-question, discount-request, buying-process) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
 
@@ -67,6 +72,7 @@ the policy and outbox.
 | owner | registry: owner | name, voice, goal | 300 | yes |
 | pilot_terms | the live product entry's pilot terms | units, price, entry version | 300 | yes |
 | delivery_channel | registry: product delivery channel | kind and tools | 200 | yes |
+| approved_updates | registry: the owner's approved update wording | exact text | 200 | yes |
 | order_state | delivery service `order_status` | state, stage, order id | 300 | no |
 | limits | registry: product limits | id and text | 400 | yes |
 | skills | registry: the skills the agent lists (order-fields, status-update) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |

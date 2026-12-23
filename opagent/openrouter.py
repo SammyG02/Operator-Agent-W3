@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import http.client
 import json
 import os
 import sqlite3
@@ -76,7 +77,7 @@ def post(url: str, key: str, body: dict[str, Any], timeout: float) -> dict[str, 
             raise ModelLimit("the provider asks for payment (402)") from None
         wait = e.headers.get("Retry-After") or ""
         raise Failed(f"HTTP {e.code}", min(float(wait), 300) if wait.replace(".", "", 1).isdigit() else 45) from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:  # also cut off mid-answer (D80)
         raise Failed(f"{type(e).__name__}", 60) from None
     except ValueError:
         raise Failed("the answer was not JSON", 60) from None
@@ -154,24 +155,25 @@ class OpenRouter:
 
     # ---- the answer ----------------------------------------------------------------------------------------------
     def _read(self, raw: dict[str, Any], model: str) -> ModelReply:
+        calls, whys = [], []
         try:
             choice = raw["choices"][0]
             msg = choice["message"]
-        except (KeyError, IndexError, TypeError):
-            raise Failed("no answer in the body", 60) from None
-        calls, whys = [], []
-        for c in msg.get("tool_calls") or []:
-            f = c.get("function") or {}
-            args: Any = f.get("arguments") or "{}"
-            try:
-                args = json.loads(args) if isinstance(args, str) else args
-            except ValueError:
-                pass  # left as text: the executor's schema check refuses it and says why
-            if isinstance(args, dict) and "why" in args:
-                whys.append(f"{f.get('name')}: {args.pop('why')}")
-            calls.append(ToolCall(str(f.get("name")), args))
-        text = (msg.get("content") or "").strip()
-        if not calls and (choice.get("finish_reason") == "length" or not text):
+            for c in msg.get("tool_calls") or []:
+                f = c.get("function") or {}
+                args: Any = f.get("arguments") or "{}"
+                try:
+                    args = json.loads(args) if isinstance(args, str) else args
+                except ValueError:
+                    pass  # left as text: the executor's schema check refuses it and says why
+                if isinstance(args, dict) and "why" in args:
+                    whys.append(f"{f.get('name')}: {args.pop('why')}")
+                calls.append(ToolCall(str(f.get("name")), args))
+            text = (msg.get("content") or "").strip()
+            finish = choice.get("finish_reason")
+        except (KeyError, IndexError, TypeError, AttributeError):
+            raise Failed("no readable answer in the body", 60) from None
+        if not calls and (finish == "length" or not text):
             raise Failed("empty or cut-off answer", 5)
         u = raw.get("usage") or {}
         cost = u.get("cost")

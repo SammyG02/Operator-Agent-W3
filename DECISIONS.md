@@ -783,3 +783,9 @@ wrote themselves, in a sentence about how they buy, waits for the owner; every o
 lower price still goes to the owner.
 (6) The lead gave out the same tasks after every approval. A task is now given once, and approving a message no longer wakes it for that.
 Cost: the guard has exceptions to keep narrow, and a refusal can cost one more model step. Connects to: S5, S6, R02, R04, gap 1.
+
+**D80. A dropped connection is a failed try, not a crash.** (23 Dec) The second free-model week stopped after 46 model steps: a
+provider hung up halfway through an answer, and Python reports that as a kind of error our code did not list. Now it counts
+as one failed try and the next model is asked. New tests cut real local connections in four ways and send answers of ten wrong
+shapes; one of those would also have crashed. The saved answers let the week restart without asking again for most steps. Connects to:
+brief ("services fail for a while"), D77.

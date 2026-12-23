@@ -1,6 +1,8 @@
 """The connection to real models (D77), tested against a fake provider: no network, no key, no quota."""
 
 import json
+import socket
+import threading
 from datetime import timedelta
 
 import pytest
@@ -10,7 +12,7 @@ from opagent import registry
 from opagent.context import Assembler, Request
 from opagent.memory import Memory
 from opagent.model import ModelLimit, ModelUnavailable
-from opagent.openrouter import ROOT, Counter, Failed, OpenRouter, read_key
+from opagent.openrouter import ROOT, Counter, Failed, OpenRouter, post, read_key
 from opagent.store import Store
 from test_executor import LENA, NOW, build, reply
 
@@ -226,3 +228,29 @@ def test_a_test_run_ends_at_a_cap_instead_of_handing_every_team_to_the_owner(tmp
     m.limits["requests_per_run"] = 0
     with pytest.raises(SystemExit, match="run's cap"):
         m.complete(**ASK)
+
+
+HEAD = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+
+
+@pytest.mark.parametrize("raw", [HEAD + b"Transfer-Encoding: chunked\r\n\r\n5\r\n{\"a\":\r\n", b"", b"nonsense\r\n\r\n",
+                                 HEAD + b"Content-Length: 500\r\n\r\n{\"a\""])
+def test_a_connection_cut_mid_answer_is_a_failed_attempt_not_a_crash(raw):
+    """D80: a provider hung up halfway through an answer and the whole sales week stopped. Real sockets, local only."""
+    with socket.create_server(("127.0.0.1", 0)) as srv:
+        def serve():
+            c, _ = srv.accept()
+            with c:
+                c.recv(65536)
+                c.sendall(raw)
+        threading.Thread(target=serve, daemon=True).start()
+        with pytest.raises(Failed):
+            post(f"http://127.0.0.1:{srv.getsockname()[1]}/x", "test", {}, 5)
+
+
+@pytest.mark.parametrize("odd", [[], None, "hi", {}, {"choices": []}, {"choices": [None]}, {"choices": [{"message": None}]},
+                                 {"choices": [{"message": {"content": [1]}}]}, {"choices": [{"message": {"tool_calls": ["x"]}}]},
+                                 {"error": {"message": "busy"}}])
+def test_an_answer_of_the_wrong_shape_moves_on_to_the_next_model(tmp_path, odd):
+    f, m = client(tmp_path, odd, OK)
+    assert m.complete(**ASK).calls[0].tool == "send_reply" and len(f.seen) == 2

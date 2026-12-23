@@ -63,6 +63,19 @@ def test_opt_out_is_never_even_with_an_approval(policy, store):
     assert d.tier == "never" and not d.deferred
 
 
+def test_an_approval_does_not_cover_a_redrafted_text(policy, store):
+    """D15: an approval matches the exact action, not only its id. A redraft under the old approval id waits again."""
+    approved = reply("Thanks Lena, the pilot starts Monday.", follows_owner_approval="ap-3")
+    store.add_approval("ap-3", action_fingerprint(approved), [], [], "2026-12-21T09:00:00+00:00")
+    store.decide_approval("ap-3", True, "2026-12-21T09:05:00+00:00", "samuel")
+    assert policy.decide(approved, NOW).approved_by == "ap-3"
+
+    redrafted = reply("Thanks Lena, the pilot starts Monday at half price.", follows_owner_approval="ap-3")
+    d = policy.decide(redrafted, NOW)
+    assert d.approved_by is None and not d.allowed_now
+    assert any("covers a different action" in r for r in d.reasons)
+
+
 def test_opt_out_holds_without_its_rule_file(tmp_path, store):
     d = tmp_path / "registries"
     shutil.copytree(DEFAULT_REGISTRY_DIR, d)

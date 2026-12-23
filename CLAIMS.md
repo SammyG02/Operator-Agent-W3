@@ -114,12 +114,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 30. **The training session sells only as far as a booked call.** No agent books the session itself: its product entry
     does not list the pilot agent, which holds `book_training_session`, so the policy would refuse it. In the sales
     week that tool ran 0 times.
-31. **Six tools only record that they were called**: `draft_message`, `read_pipeline`, `request_owner_decision`,
-    `search_companies`, `read_company_profile` and `order_status`. Each agent calls the model once per step and gets
-    those facts from its context, so nothing is looked up by a tool. RuleBrain never calls them.
-32. **Parts of the agent entries are not used by the code.** The `memory` lists of what an agent reads and writes are
-    not enforced (the context recipe and the tool list are what limit it), and nothing emits four listed triggers:
-    `event:prospect_stage_changed`, `event:pilot_approved`, `task:research` and `due:status_poll`.
+31. **The learned rules are shown, not enforced.** An answer to `request_owner_decision` or from the owner's people
+    enters the agents' context as a rule (D74), but code enforces only the entries in `registries/rules/`.
+32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
+    owner are shown by unit tests, not by the sales week.
 33. **Two evals show nothing on one seed each.** The prospect who returns after weeks of silence came back on two of
     the three seeds, and a customer moved the pilot start on two of three. On the other seed the case passes untested;
     `evals/results/v8.md` marks it.

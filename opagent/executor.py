@@ -18,10 +18,10 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import consent, guard
+from . import consent, guard, inbox, tools as toolbox
 from .context import Assembler, ContextTooLarge, Request, tokens
 from .memory import Memory
-from .model import Model, ToolCall
+from .model import Model, ModelReply, ToolCall
 from .outbox import Outbox, make_key
 from .policy import CONTACTS, SENDS, Action, Decision, Policy, action_fingerprint
 from .registry import Registry
@@ -36,7 +36,7 @@ OUTBOX_KIND = {
     "submit_order": "submit_order",
 }
 # Events on which an agent's wake_check runs first; a reply or a task always reaches the model (D61).
-WAKE_CHECKED = {"heartbeat", "owner_decision", "pilot_status_changed", "prospect_stage_changed"}
+WAKE_CHECKED = {"heartbeat", "owner_decision", "pilot_status_changed"}
 # Tools that, when the step was started by a prospect's message, count as asked for by that message (D4).
 SENSITIVE = {"offer_discount", "quote_price", "submit_order", "book_training_session", "propose_pilot"}
 # Fields the executor sets itself in an outbox payload. A tool argument with one of these names never reaches the
@@ -90,6 +90,11 @@ class Executor:
                                source=event_id, source_kind="system", at=_iso(received_at))
         return new
 
+    def _ask_owner(self, ap_id: str, action: Action, refs: list[str], reasons: list[str], now: datetime) -> bool:
+        """Queue one exact action for the owner, with everything needed to decide (D75)."""
+        return self.store.add_approval(ap_id, action_fingerprint(action), refs, reasons, _iso(now),
+                                       proposal=asdict(action), brief=inbox.brief(action, reasons, self.reg))
+
     def _is_trick(self, data: dict[str, Any]) -> bool:
         return guard.trick(data.get("text", ""), next(iter(self.reg.owners.values())).data["name"])
 
@@ -111,9 +116,9 @@ class Executor:
             self.store.hold_contact(pr, "paused", at, event_id)
             ap_id = f"ap:{event_id}:contact"
             action = Action(tool="resume_contact", agent="system", prospect=pr, product=data.get("product"), to=frm)
-            self.store.add_approval(ap_id, action_fingerprint(action), [], [
+            self._ask_owner(ap_id, action, [], [
                 f"{frm} may have asked us to stop ({event_id}); contact with {pr} is paused. Approve: contact goes on "
-                "and the message is answered. Refuse: it is recorded as an opt-out."], at, proposal=asdict(action))
+                "and the message is answered. Refuse: it is recorded as an opt-out."], now)
             actions = [{"tool": "pause_contact", "args": {"prospect": pr}, "tier": "act", "reasons": ["read by code"],
                         "approval": ap_id, "outcome": "contact paused; waiting for the owner"}]
         self.store.add_trace(f"{event_id}:consent", at, {
@@ -242,9 +247,8 @@ class Executor:
         if spent >= cap:
             return self._finish(step_id, now, trace, "stopped", f"daily cost cap reached ({spent:.4f} of {cap} USD)")
 
-        tools = sorted(agent.data["tools"])
-        reply = self.model.complete(agent=agent_id, system=agent.data["role"], prompt=context.prompt, tools=tools,
-                                    max_output_tokens=agent.data["model"]["max_output_tokens"])
+        reply, notes = self._answer(step_id, agent, context.prompt, now)
+        trace.update(notes)
         cost = reply.cost_usd
         if cost is None and "S4" in self.before:
             cost = 0.0  # S4 before: a usage report the adapter cannot read counts as free, so the cap never trips
@@ -263,7 +267,47 @@ class Executor:
         for n, call in enumerate(reply.calls[: agent.data["model"]["max_turns"] * 3]):
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
                                               prospect, context.refs, now))
+        if event_type == "reply_received" and prospect and trace.get("invalid_calls") and \
+                all(a["outcome"].startswith("refused") for a in trace["actions"]):
+            # The model could not say what to do in a usable form, twice: a person's reply must not be lost (D73).
+            p = self.store.prospect(prospect)
+            if p is not None and p["stage"] not in CLOSED:
+                self.store.set_stage(prospect, "handed_to_owner", _iso(now),
+                                     reason=f"the agent could not produce a usable answer to {event_id}")
+                trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"],
+                                         "args": {}, "outcome": "handed to the owner", "told_owner": True})
         return self._finish(step_id, now, trace, "done", None)
+
+    def _answer(self, step_id: str, agent: Any, prompt: str, now: datetime) -> tuple[ModelReply, dict[str, Any]]:
+        """The model's answer for this step, asked for once. It is saved before any of it is acted on, so a restart
+        carries on with the same answer instead of paying for a new, different one (D72). A malformed call gets one
+        more try with the errors shown; a second bad one is refused in _act (D73)."""
+        saved = self.store.saved_answer(step_id)
+        if saved is not None:
+            return ModelReply(**{**saved["reply"], "calls": [ToolCall(**c) for c in saved["reply"]["calls"]]}), \
+                {**saved["notes"], "answer_reused": True}
+
+        def ask(text: str) -> ModelReply:
+            return self.model.complete(agent=agent.id, system=agent.data["role"], prompt=text, tools=sorted(agent.data["tools"]),
+                                       max_output_tokens=agent.data["model"]["max_output_tokens"])
+
+        def wrong(r: ModelReply) -> list[str]:
+            return [w for c in r.calls for w in toolbox.problems(self.reg.tools, c.tool, c.args)]
+
+        reply, notes = ask(prompt), {}
+        bad = wrong(reply)
+        if bad and reply.cost_usd is not None:
+            second = ask(prompt + "\n\nYour last answer could not be used. Send all your calls again, corrected:\n- " + "\n- ".join(bad[:10]))
+            notes["retried_for"] = bad
+            cost = None if second.cost_usd is None else reply.cost_usd + second.cost_usd
+            reply = ModelReply(second.calls, second.reason, second.model, reply.tokens_in + second.tokens_in,
+                               reply.tokens_out + second.tokens_out, cost)
+            bad = wrong(reply)
+        if bad:
+            notes["invalid_calls"] = bad
+        if reply.cost_usd is not None:  # an unreadable cost stops the system; that answer is not kept for later
+            self.store.save_answer(step_id, _iso(now), {"reply": asdict(reply), "notes": notes})
+        return reply, notes
 
     def _compact_if_needed(self, agent: Any, prospect: str, step_id: str, now: datetime, trace: dict[str, Any]) -> None:
         """Compaction by recipe (D60): a memory source with `compact_at_tokens` that has grown past it has its older
@@ -345,10 +389,18 @@ class Executor:
     def _act(self, agent_id: str, call: ToolCall, n: int, step_id: str, event_id: str, event_type: str,
              data: dict[str, Any], product: str | None, prospect: str | None, refs: list[str], now: datetime) -> dict[str, Any]:
         a = call.args
+        bad = toolbox.problems(self.reg.tools, call.tool, a) if call.tool in self.reg.tools else []
+        if bad:
+            return {"tool": call.tool, "args": a, "tier": "never", "reasons": bad, "rules": [], "deferred": False,
+                    "outcome": "refused"}
+        if call.tool in self.reg.tools:
+            a = toolbox.known(self.reg.tools, call.tool, a)
         p = self.store.prospect(prospect) if prospect else None
+        # Who this is about, when the model names nobody: the person who wrote, else the team's main contact.
+        default_to = data.get("from") if event_type == "reply_received" else (p["contact"] if p else None)
         action = Action(
             tool=call.tool, agent=agent_id, product=product, prospect=prospect,
-            to=a.get("to") or (p["contact"] if p else None), to_timezone=(p["timezone"] if p else "UTC"),
+            to=a.get("to") or default_to, to_timezone=(p["timezone"] if p else "UTC"),
             text=a.get("text", ""), claims=list(a.get("claims", [])), template=a.get("template"),
             # Anything written to a prospect right after reading their message waits, whichever send tool is used (D70).
             source_is_prospect_text=(event_type == "reply_received" and call.tool in SENSITIVE | SENDS),
@@ -382,8 +434,7 @@ class Executor:
 
         if decision.tier == "wait_for_approval" and decision.approved_by is None:
             ap_id = f"ap:{step_id}:{n}"
-            created = self.store.add_approval(ap_id, action_fingerprint(action), refs + decision.refs,
-                                              decision.reasons, _iso(now), proposal=asdict(action))
+            created = self._ask_owner(ap_id, action, refs + decision.refs, decision.reasons, now)
             record["outcome"] = f"waiting for the owner ({ap_id})" if created else f"already waiting ({ap_id})"
             record["approval"] = ap_id
             return record
@@ -465,7 +516,17 @@ class Executor:
             self.store.add_event(f"task:pilot:pilot:{pr}", "task", at,
                                  {"task": "pilot", "agent": "pilot", "prospect": pr, "product": action.product}, at)
             return "pilot proposed; pilot agent tasked"
+        if t == "request_owner_decision":
+            # A question, not an action: it waits like an approval, and the answer becomes a business rule (D74).
+            ap_id = f"ask:{a['topic'].strip().lower()}"  # one question per topic, however often it comes up
+            new = self._ask_owner(ap_id, action, [], [f"{action.agent} asks: {a['question']}"], now)
+            return f"asked the owner ({ap_id})" if new else f"already asked ({ap_id})"
         if t == "assign_task":
+            who = self.reg.runnable_agents().get(a["agent"])
+            if who is None or f"task:{a['task']}" not in who.data["triggers"]:
+                return f"not done: {a['agent']} has no task '{a['task']}'"
+            if self.store.prospect(a["prospect"]) is None:
+                return f"not done: no prospect '{a['prospect']}'"
             if a.get("prospect") and self.store.prospect(a["prospect"]):
                 self.store.set_next_step(a["prospect"], f"{a.get('task', 'task').replace('_', ' ')} assigned to {a.get('agent')}", at)
             # A fixed id per (agent, task, prospect): the same task assigned on two heartbeats runs once.
@@ -478,9 +539,6 @@ class Executor:
             self.mem.write("work", "business", k, a.get("key", k), action.text or json.dumps(a), source=source,
                            source_kind="agent", at=at)
             return f"{k} written"
-        if t in ("draft_message", "read_pipeline", "request_owner_decision", "search_companies",
-                 "read_company_profile", "order_status"):
-            return "noted"
         return "no handler"
 
     def _apply_effects(self, key: str, result: dict[str, Any], at: str) -> str | None:
@@ -594,6 +652,15 @@ class Executor:
                 self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
                 trace["actions"].append(self._decide_paused(json.loads(ap["proposal"]), approved, ap_id, now))
             trace["outcome"] = "approved" if approved else "refused by the owner; recorded as an opt-out"
+        elif json.loads(ap["proposal"])["tool"] == "request_owner_decision":
+            with self.store.tx("answer"):
+                self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
+                q = json.loads(ap["proposal"])["extra"]
+                self.mem.write("business", "business", "rule_learned", f"owner:{q['topic']}",
+                               f"{q['question']} The owner says {'yes' if approved else 'no'}."
+                               + (f" {data['note']}" if data.get("note") else ""),
+                               source=f"{data.get('by', 'owner')} ({event_id})", source_kind="owner", at=_iso(now))
+            trace["outcome"] = "answered; recorded as a business rule"
         else:
             self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
             proposal = json.loads(ap["proposal"])
@@ -692,8 +759,7 @@ class Executor:
                 rec["outcome"] = "refused"
         elif decision.tier == "wait_for_approval":
             ap_id = f"ap:{data['key']}"
-            created = self.store.add_approval(ap_id, action_fingerprint(action), data.get("refs", []) + decision.refs,
-                                              decision.reasons, _iso(now), proposal=asdict(action))
+            created = self._ask_owner(ap_id, action, data.get("refs", []) + decision.refs, decision.reasons, now)
             rec["outcome"] = f"waiting for the owner ({ap_id})" if created else f"already waiting ({ap_id})"
             rec["approval"] = ap_id
         else:

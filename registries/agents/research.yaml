@@ -1,6 +1,6 @@
 kind: agent
 id: research
-version: 1
+version: 2
 status: live
 extends: base
 role: Finds companies the products can serve, scores their fit and maps who decides; never writes to anyone.
@@ -17,8 +17,6 @@ model:
   max_turns: 4
   cost_cap_usd_per_day: 0.50
 tools:
-  search_companies: act
-  read_company_profile: act
   write_prospect_record: act
 context_recipe:
   max_context_tokens: 5000
@@ -33,7 +31,7 @@ context_recipe:
 memory:
   reads: [prospect, business]
   writes: [prospect]
-triggers: ["event:new_prospect", "task:research"]
+triggers: ["event:new_prospect"]
 skills: [fit-scoring, buying-process-questions]
 evals: [kill-switch-stops-all, second-product, discovery]
 lineage:
@@ -41,3 +39,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-21T12:00:00Z"
     why: First entry (D2).
+  - version: 2
+    changed_by: samuel
+    at: "2026-12-23T21:00:00Z"
+    why: "Only tools that do something, and only triggers something emits (D74)."

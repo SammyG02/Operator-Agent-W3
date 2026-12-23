@@ -12,6 +12,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,8 @@ from referencing import Registry as RefRegistry, Resource
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REGISTRY_DIR = ROOT / "registries"
+
+from . import tools  # noqa: E402
 
 KINDS = {"owner": "owners", "product": "products", "agent": "agents", "rule": "rules", "skill": "skills"}
 
@@ -51,6 +54,7 @@ class Registry:
     agents: dict[str, Entry] = field(default_factory=dict)  # resolved, including abstract bases
     rules: dict[str, Entry] = field(default_factory=dict)
     skills: dict[str, Entry] = field(default_factory=dict)  # know-how loaded on demand (D59)
+    tools: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> description and arguments (D73)
     errors: list[str] = field(default_factory=list)
 
     def runnable_agents(self) -> dict[str, Entry]:
@@ -222,6 +226,21 @@ def _check_refs(reg: Registry) -> None:
             errs.append(f"{a.ref}: skill(s) with no live entry: {missing}")
             del reg.agents[aid]
 
+    # An agent's tools must exist, and its memory lists are binding: a context source it may not read, or a tool that
+    # writes a scope it may not write, refuses the entry (D73, D74).
+    for aid, a in list(reg.runnable_agents().items()):
+        d, bad = a.data, []
+        bad += [f"tool '{t}' is not defined in schemas/tools.json" for t in d["tools"] if t not in reg.tools]
+        for s in d["context_recipe"]["sources"]:
+            m = re.match(r"memory:(\w+)", s["from"])
+            if m and m.group(1) not in d["memory"]["reads"]:
+                bad.append(f"context source '{s['slot']}' reads {m.group(1)} memory, which 'memory.reads' does not allow")
+        bad += [f"tool '{t}' writes {tools.WRITES[t]} memory, which 'memory.writes' does not allow"
+                for t in d["tools"] if t in tools.WRITES and tools.WRITES[t] not in d["memory"]["writes"]]
+        if bad:
+            errs.extend(f"{a.ref}: {b}" for b in bad)
+            del reg.agents[aid]
+
     numbers: dict[int, str] = {}
     for rid, r in list(reg.rules.items()):
         d = r.data
@@ -248,7 +267,7 @@ def _check_refs(reg: Registry) -> None:
 def load(registry_dir: Path | str = DEFAULT_REGISTRY_DIR) -> Registry:
     registry_dir = Path(registry_dir)
     validators = _schema_validators(registry_dir / "schemas")
-    reg = Registry()
+    reg = Registry(tools=tools.load(registry_dir / "schemas" / "tools.json"))
     raw_agents: dict[str, Entry] = {}
 
     for kind, folder in KINDS.items():

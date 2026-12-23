@@ -1,6 +1,6 @@
 kind: agent
 id: lead
-version: 2
+version: 3
 status: live
 extends: base
 role: Plans toward the owner's goal, assigns work to the specialists, reports to the owner and flags when the goal is at risk.
@@ -21,7 +21,6 @@ model:
   max_turns: 6
   cost_cap_usd_per_day: 1.00
 tools:
-  read_pipeline: act
   assign_task: act
   update_plan: act
   write_forecast: act
@@ -44,7 +43,7 @@ memory:
   reads: [work, business]
   writes: [work]
 wake_check: pipeline_has_work
-triggers: ["heartbeat:hourly", "event:owner_decision", "event:prospect_stage_changed", "event:pilot_status_changed"]
+triggers: ["heartbeat:hourly", "event:owner_decision", "event:pilot_status_changed"]
 skills: [goal-at-risk-report]
 evals: [kill-switch-stops-all, goal-reported, owner-change-applied, owner-edit-learned]
 lineage:
@@ -56,3 +55,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-22T12:00:00Z"
     why: "Sales week: reads its own plan and forecast back, so it can score the forecast and change the plan (D42)."
+  - version: 3
+    changed_by: samuel
+    at: "2026-12-23T21:00:00Z"
+    why: "Only tools that do something, and only triggers something emits (D74)."

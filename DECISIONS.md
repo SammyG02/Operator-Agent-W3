@@ -713,3 +713,29 @@ prospect words from memory; or keep them and wrap them everywhere. Chosen: wrap,
 from a public profile count as outside text too. Also found: cutting an over-long message to its budget removed the closing
 tag, so everything after it read as the prospect's words; a cut now closes the tag. Cost: about 4% more input tokens in the
 sales week (269,118 to 280,149, estimated). Connects to: R11, scenario kind "context", Context and Control rubrics.
+
+**D72. The model's answer is saved before any of it is acted on.** (23 Dec) After a crash mid-step the model used to be asked
+again. RuleBrain gives the same answer twice; a real model may not, so half of one answer and half of another could run, and
+the call was paid for twice. Options: a checkpoint after every node, as LangGraph does; or save the one thing that cannot be
+recomputed. Chosen: save the answer under the step's id (table `answers`). An answer whose cost cannot be read is not kept.
+Tested by killing a real process with SIGKILL after the answer, and after the send: one model call, one message. Cost: one
+small write per step. Connects to: D19, D44, Memory and persistence rubric, the tutorial on checkpoints.
+
+**D73. Every tool has a schema, and every call is checked against it.** (23 Dec) Agents passed the model tool names only, and
+nothing checked the arguments: fine for RuleBrain, not for a model that invents a tool or leaves out the text. Now
+`registries/schemas/tools.json` says what each tool does and takes. Unknown arguments are dropped. A malformed answer gets
+one more try with the errors shown; a second one is refused, and if nothing usable is left for a person's reply, the team
+goes to the owner with the reason. Only one retry, because each costs money. When the model names no address, an answer or an
+opt-out is about the person who wrote, not the main contact. Connects to: Control rubric, "each hand-off has its reason".
+
+**D74. No tool that does nothing, and the memory lists are binding.** (23 Dec) Closes CLAIMS gaps 31 and 32. Five tools only
+answered "noted" (`draft_message`, `read_pipeline`, `search_companies`, `read_company_profile`, `order_status`): removed,
+because the context already gives each agent those facts, and a model would waste calls on them. The sixth,
+`request_owner_decision`, now works: the question waits in the owner's queue, once per topic, and the answer becomes a
+business rule. An agent entry whose context reads, or whose tools write, a memory scope its lists do not allow is refused at
+load. Four triggers nothing emits are gone. Connects to: Context rubric, the final run's hidden rules.
+
+**D75. The owner is shown enough to decide.** (23 Dec) From the tutorial, and from the finding that tired people approve
+unsafe actions (Beurer-Kellner et al. 2025, arXiv 2506.08837). Each approval now carries the exact text, who it goes to, the
+evidence files, why it waits, a warning when the prospect's message looked like a trick, and what yes and no each do
+(`python -m opagent.inbox`). Cost: one more field to keep true. Connects to: Control rubric, tutorial.

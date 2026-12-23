@@ -79,9 +79,11 @@ def _followup(text, to=LENA):
 def test_only_the_approved_wording_goes_out_alone():
     a, svc = _followup(GOOD)
     assert a["tier"] == "act_and_tell" and svc.calls == 1
-    for bad in (GOOD.replace("Would it", "It is yours to keep. Would it"), GOOD.replace("Lena", "Lena, all is settled"), ""):
+    for bad in (GOOD.replace("Would it", "It is yours to keep. Would it"), GOOD.replace("Lena", "Lena, all is settled")):
         a, svc = _followup(bad)
         assert a["tier"] == "wait_for_approval" and svc.calls == 0
+    a, svc = _followup("")  # an empty message is not a message
+    assert a["tier"] == "never" and svc.calls == 0
 
 
 def test_an_unknown_address_waits_for_the_owner():

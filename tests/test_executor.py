@@ -209,7 +209,7 @@ def test_routing_comes_from_registry_triggers():
     ex, *_ = build(answer_with_price)
     assert ex.route("heartbeat", {}) == ["lead"]
     assert ex.route("reply_received", {}) == ["prospect"]
-    assert ex.route("task", {"task": "research", "agent": "research"}) == ["research"]
+    assert ex.route("new_prospect", {}) == ["research"]
     assert ex.route("pilot_status_changed", {}) == ["lead", "pilot"]
 
 

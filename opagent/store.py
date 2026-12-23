@@ -57,7 +57,13 @@ CREATE TABLE IF NOT EXISTS approvals (
   created_at  TEXT NOT NULL,
   decided_at  TEXT,
   decided_by  TEXT,
-  note        TEXT
+  note        TEXT,
+  brief       TEXT                        -- JSON: what the owner is shown before deciding (inbox.py, D75)
+);
+CREATE TABLE IF NOT EXISTS answers (
+  step        TEXT PRIMARY KEY,           -- the model's answer, saved before any of it is acted on (D72)
+  at          TEXT NOT NULL,
+  reply       TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pipeline (
   prospect    TEXT PRIMARY KEY,           -- prospect (company) id
@@ -117,7 +123,8 @@ class Store:
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.executescript(SCHEMA)
         # Columns added after the first schema: add them to a database made before (no data is changed).
-        for table, col in (("outbox", "effects_at"), ("pipeline", "order_state")):
+        for table, col in (("outbox", "effects_at"), ("pipeline", "order_state"),
+                           ("approvals", "brief")):
             cols = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
             if col not in cols:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
@@ -186,12 +193,12 @@ class Store:
 
     # ---- approvals ---------------------------------------------------------------------------------------------
     def add_approval(self, approval_id: str, action: dict[str, Any], refs: list[str], reasons: list[str], at: str,
-                     proposal: dict[str, Any] | None = None) -> bool:
+                     proposal: dict[str, Any] | None = None, brief: dict[str, Any] | None = None) -> bool:
         cur = self.db.execute(
-            "INSERT OR IGNORE INTO approvals(id, action, proposal, refs, reasons, state, created_at) "
-            "VALUES (?,?,?,?,?, 'waiting', ?)",
+            "INSERT OR IGNORE INTO approvals(id, action, proposal, refs, reasons, state, created_at, brief) "
+            "VALUES (?,?,?,?,?, 'waiting', ?, ?)",
             (approval_id, json.dumps(action, sort_keys=True), json.dumps(proposal, sort_keys=True) if proposal else None,
-             json.dumps(refs), json.dumps(reasons), at),
+             json.dumps(refs), json.dumps(reasons), at, json.dumps(brief) if brief else None),
         )
         return cur.rowcount == 1
 
@@ -293,6 +300,13 @@ class Store:
 
     def step_end(self, step_id: str, at: str, state: str = "done") -> None:
         self.db.execute("UPDATE steps SET state=?, ended_at=? WHERE id=?", (state, at, step_id))
+
+    def save_answer(self, step_id: str, at: str, reply: dict[str, Any]) -> None:
+        self.db.execute("INSERT OR IGNORE INTO answers(step, at, reply) VALUES (?,?,?)", (step_id, at, json.dumps(reply)))
+
+    def saved_answer(self, step_id: str) -> dict[str, Any] | None:
+        row = self.db.execute("SELECT reply FROM answers WHERE step=?", (step_id,)).fetchone()
+        return json.loads(row["reply"]) if row else None
 
     def last_step_at(self, agent: str) -> str | None:
         row = self.db.execute("SELECT max(ended_at) AS t FROM steps WHERE agent=? AND state='done'", (agent,)).fetchone()

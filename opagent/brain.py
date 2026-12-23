@@ -503,7 +503,7 @@ class RuleBrain:
                 "request_text": "Paid pilot: five accepted changes from the team's support-desk backlog, as agreed."}}],
                 "The team agreed and the owner approved the pilot: place the order on the delivery channel (Factory "
                 "contract v1 fields; waits for the owner).")
-        if v.trigger.startswith("pilot_status_changed") or v.trigger.startswith("due:status_poll"):
+        if v.trigger.startswith("pilot_status_changed"):
             m = re.match(r"state: (\w+)", state)
             if not m:
                 return _reply([], "no order state in context")

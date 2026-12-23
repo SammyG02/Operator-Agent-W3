@@ -90,10 +90,10 @@ def test_opt_out_holds_without_its_rule_file(tmp_path, store):
 
 def test_kill_switch_stops_everything(policy, store):
     store.set_kill(True, "2026-12-22T09:59:00+00:00", "samuel")
-    for tool in ("send_followup", "book_call", "record_opt_out", "draft_message"):
+    for tool in ("send_followup", "book_call", "record_opt_out", "remember"):
         assert policy.decide(reply("x", tool=tool), NOW).tier == "never"
     store.set_kill(False, "2026-12-22T10:00:00+00:00", "samuel")
-    assert policy.decide(reply("x", tool="draft_message"), NOW).tier == "act"
+    assert policy.decide(reply("x", tool="remember"), NOW).tier == "act"
 
 
 def test_live_price_waits_and_a_wrong_price_is_never(policy):

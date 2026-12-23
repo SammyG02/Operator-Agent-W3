@@ -3,7 +3,7 @@
 For each source in the recipe it reads the named place (registry, memory, pipeline, event ...), cuts it to the
 source's size budget, and fills the slot in the agent's instructions. Text from outside the business is wrapped as
 PROSPECT_TEXT. Protected sources are never cut: if one does not fit, the step stops instead of running on partial
-facts (D24, scenario S5). What was loaded, from where and at what size goes into the trace, so the traces can be
+facts (D24). What was loaded, from where and at what size goes into the trace, so the traces can be
 checked against CONTEXT.md.
 """
 
@@ -120,7 +120,7 @@ class Assembler:
         self.reg = registry
         self.store = store
         self.mem = memory
-        self.protect = protect  # False only for the S5 "before" eval: protected sources may be cut
+        self.protect = protect  # False lets a test show the weak version: protected sources may be cut
         self.resolvers: dict[str, Callable[[Request], str]] = {
             "registry:owner": self._owner,
             "registry:owner.goal": self._goal,
@@ -250,10 +250,12 @@ class Assembler:
                          for o in self._product(r).get("objections", [])) or "None listed."
 
     def _pipeline(self, r: Request) -> str:
+        """One line per prospect. The pipeline's `reason` is left out: it can quote the prospect, and prospects' raw
+        words are kept out of the lead's context (CONTEXT.md, D68)."""
         rows = self.store.pipeline()
         return "\n".join(
             f"{p['prospect']}: {p['stage']}; next: {p['next_step'] or '-'}; due: {p['due_at'] or '-'}; "
-            f"last contact: {p['last_contact'] or '-'}" + (f"; reason: {p['reason']}" if p['reason'] else "")
+            f"last contact: {p['last_contact'] or '-'}"
             + (f"; order: {p['order_state']}" if p['order_state'] else "")
             for p in rows) or "No prospects yet."
 

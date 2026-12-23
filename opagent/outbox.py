@@ -4,8 +4,8 @@ How: the action gets a fixed key before anything happens, and the key is written
 Only the caller that wrote the claim may perform the action. The key is also passed to the service, and after a
 crash the outbox asks the service whether that key was already done before trying again.
 
-The key comes from what the action is for (kind, prospect, step), never from the text the model wrote (D19,
-scenario S3). `key_mode="text_hash"` keeps the weak version only so the S3 eval can show the before and after.
+The key comes from what the action is for (kind, prospect, step), never from the text the model wrote (D19).
+`key_mode="text_hash"` keeps the weak version only so a unit test can show why.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def make_key(kind: str, prospect: str, step: str, *, text: str = "", key_mode: s
     step: what the action is for, decided before the model runs, such as "followup-2", "reply-to:msg-41" or
     "pilot-order". The same step after a restart gives the same key, so the second attempt is recognised.
     """
-    if key_mode == "text_hash":  # the weak version, kept for the S3 before/after eval only
+    if key_mode == "text_hash":  # the weak version, kept for a unit test only (D19)
         return f"{kind}:{prospect}:" + hashlib.sha256(text.encode()).hexdigest()[:16]
     if key_mode != "step":
         raise ValueError(f"unknown key_mode {key_mode!r}")

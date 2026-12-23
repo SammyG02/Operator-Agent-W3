@@ -45,7 +45,7 @@ def test_prospect_agent_sees_its_own_prospect_and_the_live_offer(parts):
     assert "USD 1,500" in ctx.prompt and "[larkspur-96]" in ctx.prompt
     assert '<PROSPECT_TEXT source="msg-4">' in ctx.prompt
     assert ctx.total_tokens <= ctx.budget
-    assert any(r.startswith("product:delivery-harness@v1") for r in ctx.refs)
+    assert any(r.startswith("product:delivery-harness@v2") for r in ctx.refs)
 
 
 def test_lead_sees_the_pipeline_and_all_open_commitments_but_no_thread(parts):
@@ -91,12 +91,12 @@ def test_price_change_shows_in_the_next_step(parts, tmp_path):
     shutil.copytree(DEFAULT_REGISTRY_DIR, d)
     p = d / "products" / "delivery-harness.yaml"
     data = yaml.safe_load(p.read_text())
-    data["version"] = 2
+    data["version"] = 3
     data["offer"]["pilot"]["price"]["amount"] = 1700
     p.write_text(yaml.safe_dump(data, sort_keys=False))
     ctx = Assembler(registry.load(d), store, mem).build(prospect_req())
     assert "USD 1,700" in ctx.prompt and "USD 1,500" not in ctx.prompt
-    assert any("@v2" in r for r in ctx.refs)
+    assert any("@v3" in r for r in ctx.refs)
 
 
 def test_trace_lists_every_slot_with_its_source_and_size(parts):

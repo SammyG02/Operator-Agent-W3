@@ -22,7 +22,7 @@ The harness's evidence files are read from the Week 2 repository at `/workspaces
 ## Run the sales week
 
 ```bash
-.venv/bin/python -m opagent.evals --version v7      # every eval case on 3 seeds, plus before/after per scenario
+.venv/bin/python -m opagent.evals --version v8      # every eval case on 3 seeds, plus before/after per scenario
 .venv/bin/python -m opagent.salesweek --publish     # 28 simulated days; writes traces/, memory/ and evals/runs/salesweek/
 .venv/bin/python tools/make_docs.py                 # regenerate OFFER.md and RULES.md from the registries
 .venv/bin/python tools/make_results.py              # RESULTS.md from the sales week and the latest evals
@@ -43,7 +43,7 @@ or market file and the evals must run again before the week can be published.
 | Path | What |
 |---|---|
 | `registries/` | Schemas and entries: owner, products (the harness and a training session), agents, skills, 14 rules |
-| `evidence/` | Evidence files written in this repository (the training session plan) |
+| `evidence/` | The training session plan (claim evidence) and `autonomy-traces.md`, the trace steps behind AUTONOMY.md |
 | `opagent/` | The system: executor, policy, outbox, store, memory, context assembly, sandbox services, market, sales week, evals |
 | `market/` | The simulated prospects and the owner's script |
 | `memory/week-N/` | Memory at the end of each simulated week of the submitted sales week |
@@ -73,11 +73,12 @@ code was copied from other projects. Ideas used, with credit:
   Config, Claude Code subagents, LangGraph assistants.
 - Policy tiers (act, act and tell, wait for approval, never): the brief, after Dealroom 2026 and CellCog 2026.
 - Context recipes, compaction that keeps commitments as their own entries, protected slots: Anthropic, *Effective
-  context engineering for AI agents* (2025).
-- Prospect text treated as data, never instructions: Greshake et al. 2023.
+  context engineering for AI agents* (2025). Skills loaded in two stages: Anthropic, *Agent Skills* (2025).
+- Prospect text treated as data, never instructions: Greshake et al. 2023 (arXiv 2302.12173).
 - Outbox with a fixed key written before acting: the transactional outbox and idempotency-key patterns; Week 2's own
   lesson (one complaint paid twice).
-- pass^k: τ-bench (2024).
+- pass^k: τ-bench, Yao et al. 2024 (arXiv 2406.12045).
+- Levels of autonomy in AUTONOMY.md: Feng, McDonald and Zhang 2025 (arXiv 2506.12469).
 
 Ours: the registries and schemas, executor, policy, outbox, memory, context assembly, sandbox services, market and
 its generator, RuleBrain, the sales-week runner, the evals and every document.

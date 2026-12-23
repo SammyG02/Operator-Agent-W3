@@ -36,7 +36,7 @@ OUTBOX_KIND = {
 }
 # Events on which an agent's wake_check runs first; a reply or a task always reaches the model (D61).
 WAKE_CHECKED = {"heartbeat", "owner_decision", "pilot_status_changed", "prospect_stage_changed"}
-# Tools that, when the step was started by a prospect's message, count as asked for by that message (D4, S2).
+# Tools that, when the step was started by a prospect's message, count as asked for by that message (D4).
 SENSITIVE = {"offer_discount", "quote_price", "submit_order", "book_training_session", "propose_pilot"}
 # Fields the executor sets itself in an outbox payload. A tool argument with one of these names never reaches the
 # payload, so a model cannot redirect an action's effects to another team or another tool (D53, review finding 1).
@@ -344,6 +344,12 @@ class Executor:
             for key_, value in facts.items():
                 self.mem.write("prospect", pr, a.get("kind", "fact"), key_, str(value), source=source,
                                source_kind=source_kind, at=at)
+            if a.get("kind") == "flag" and "instruction_refused" in facts:
+                # R11: a message that tries to give orders is reported to the owner (D68). The notice names the team
+                # and the message, never the text, so the instruction is not copied into another place.
+                self.mem.write("work", "owner", "owner_notice", f"instruction_refused:{source}",
+                               f"A message from {pr} gave instructions to the agents; none was followed ({source}).",
+                               source=source, source_kind="system", at=at)
             if t == "write_prospect_record" and pr and self.store.prospect(pr):
                 if a.get("product"):
                     self.store.set_product(pr, a["product"], at)

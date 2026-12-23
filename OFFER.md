@@ -4,7 +4,7 @@
 
 Every product the owner sells, drawn from its entry in `registries/products/`. Every capability claim links to the file that shows it; the agents may send only claims marked usable, and only with their id. Prices are placeholders the owner kept (DECISIONS D9). Test mode: every prospect is simulated.
 
-## Delivery harness (spec to verified release) (`product:delivery-harness@v1#a1ec01`)
+## Delivery harness (spec to verified release) (`product:delivery-harness@v2#b842cd`)
 
 **What it delivers.** A change described in plain words becomes a released, checked change: the harness interviews your people, writes the rules into a spec, builds, checks and releases only what passes.
 
@@ -33,7 +33,7 @@ Every product the owner sells, drawn from its entry in `registries/products/`. E
 - `builder-app-never-live`: An app written by the harness's builder has never served a graded run; every release so far used the backup app. (source: week2:CLAIMS.md#G1)
 - `checks-miss-some`: The checks miss some cases (1 of 6 planted bugs, three rules with no check). (source: week2:CLAIMS.md#G3,G33)
 - `support-desk-only`: Tested only on the three clients of its Sim Hours runs (Larkspur Pantry, Halden Trail and a contract-check shop); nothing on other stacks or domains. (source: week2:evidence/simhours-runs.md (every run listed; client names))
-- `one-order-at-a-time`: It has only ever run one order at a time (its 34 Sim Hours runs never overlapped); larger loads are untested. (source: week2:evidence/simhours-runs.md (start and end of each run))
+- `one-order-at-a-time`: It has only ever run one order at a time (its 35 Sim Hours runs never overlapped); larger loads are untested. (source: week2:evidence/simhours-runs.md (start and end of each run))
 - `no-on-premise`: It runs on the owner's machine and Sim Hours' relay; it does not build inside a customer's own servers. (source: week2:README.md)
 - `cost-per-delivery-unmeasured`: Cost per delivery has not been measured independently; only the harness's own figures exist. (source: week2:CLAIMS.md#G5)
 - `price-not-measured`: The per-change price is the owner's offer, not something Week 2 measured. (source: this repository, DECISIONS.md D9 (prices are the owner's placeholders))

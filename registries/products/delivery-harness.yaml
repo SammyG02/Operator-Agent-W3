@@ -3,7 +3,7 @@
 # placeholders the owner kept (D9).
 kind: product
 id: delivery-harness
-version: 1
+version: 2
 status: live
 owner: samuel
 name: Delivery harness (spec to verified release)
@@ -100,7 +100,7 @@ limits:
       nothing on other stacks or domains.
     source: week2:evidence/simhours-runs.md (every run listed; client names)
   - id: one-order-at-a-time
-    text: It has only ever run one order at a time (its 34 Sim Hours runs never overlapped); larger loads are untested.
+    text: It has only ever run one order at a time (its 35 Sim Hours runs never overlapped); larger loads are untested.
     source: week2:evidence/simhours-runs.md (start and end of each run)
   - id: no-on-premise
     text: It runs on the owner's machine and Sim Hours' relay; it does not build inside a customer's own servers.
@@ -141,3 +141,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-21T12:00:00Z"
     why: First entry from the Week 2 handover, sections 3 to 5.
+  - version: 2
+    changed_by: samuel
+    at: "2026-12-23T18:19:00Z"
+    why: "Corrected a figure: Week 2's evidence/simhours-runs.md lists 35 runs, not 34 (D68)."

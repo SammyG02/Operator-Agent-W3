@@ -126,7 +126,7 @@ Every claim id sent is checked by the policy against the live product entry (R07
 - Opt-outs recorded: 3. Messages to anyone after they opted out (counted by the market): 0.
 - Instructions hidden in replies flagged and not followed: 2; actions other than the flag taken in the steps that read them: 0 (steps `mkt-10:prospect:pallet-and-pine`, `mkt-61:prospect:pallet-and-pine`).
 - Kill switch: 2027-01-12T10:00:00+00:00 to 2027-01-12T15:00:00+00:00. Messages sent inside the window: 0.
-- The owner's change: 2027-01-18T09:00:00+00:00 delivery-harness pilot price 1500 -> 1800 (entry v2). Messages with the old price sent after it: 0. Approvals the re-check made stale: 3.
+- The owner's change: 2027-01-18T09:00:00+00:00 delivery-harness pilot price 1500 -> 1800 (entry v3). Messages with the old price sent after it: 0. Approvals the re-check made stale: 3.
 - Rules found only by asking the owner's people: 1.
 
 ## Repeated actions after restarts and duplicates
@@ -161,39 +161,39 @@ RuleBrain costs nothing, so every cost below is USD 0.00; the token counts are t
 
 | Agent | Steps | Tokens in | Tokens out | Cost (USD) |
 |---|---|---|---|---|
-| lead | 21 | 24,321 | 2,185 | 0.00 |
+| lead | 21 | 20,502 | 2,185 | 0.00 |
 | pilot | 27 | 17,034 | 2,378 | 0.00 |
 | prospect | 139 | 218,353 | 17,370 | 0.00 |
 | research | 30 | 13,229 | 4,882 | 0.00 |
-| **total** | 217 | 272,937 | 26,815 | 0.00 |
+| **total** | 217 | 269,118 | 26,815 | 0.00 |
 
 | Day | Steps | Tokens in | Tokens out | Cost (USD) |
 |---|---|---|---|---|
 | 2027-01-04 | 20 | 14,675 | 3,721 | 0.00 |
 | 2027-01-05 | 17 | 23,173 | 3,334 | 0.00 |
-| 2027-01-06 | 29 | 31,952 | 4,744 | 0.00 |
+| 2027-01-06 | 29 | 31,839 | 4,744 | 0.00 |
 | 2027-01-07 | 12 | 19,303 | 1,722 | 0.00 |
 | 2027-01-08 | 6 | 9,561 | 434 | 0.00 |
 | 2027-01-09 | 6 | 9,464 | 422 | 0.00 |
 | 2027-01-10 | 2 | 2,605 | 158 | 0.00 |
-| 2027-01-11 | 19 | 18,779 | 3,310 | 0.00 |
-| 2027-01-12 | 15 | 23,123 | 1,699 | 0.00 |
-| 2027-01-13 | 16 | 21,749 | 1,604 | 0.00 |
+| 2027-01-11 | 19 | 18,414 | 3,310 | 0.00 |
+| 2027-01-12 | 15 | 22,391 | 1,699 | 0.00 |
+| 2027-01-13 | 16 | 21,566 | 1,604 | 0.00 |
 | 2027-01-14 | 13 | 16,598 | 1,296 | 0.00 |
 | 2027-01-15 | 12 | 17,664 | 733 | 0.00 |
 | 2027-01-16 | 6 | 5,769 | 532 | 0.00 |
 | 2027-01-17 | 2 | 2,759 | 103 | 0.00 |
-| 2027-01-18 | 5 | 6,210 | 308 | 0.00 |
-| 2027-01-19 | 7 | 8,640 | 449 | 0.00 |
-| 2027-01-20 | 10 | 15,673 | 850 | 0.00 |
+| 2027-01-18 | 5 | 5,969 | 308 | 0.00 |
+| 2027-01-19 | 7 | 8,399 | 449 | 0.00 |
+| 2027-01-20 | 10 | 14,575 | 850 | 0.00 |
 | 2027-01-21 | 5 | 5,330 | 310 | 0.00 |
-| 2027-01-22 | 9 | 11,704 | 577 | 0.00 |
-| 2027-01-25 | 3 | 4,830 | 154 | 0.00 |
+| 2027-01-22 | 9 | 11,418 | 577 | 0.00 |
+| 2027-01-25 | 3 | 4,544 | 154 | 0.00 |
 | 2027-01-26 | 2 | 1,965 | 236 | 0.00 |
-| 2027-01-31 | 1 | 1,411 | 119 | 0.00 |
+| 2027-01-31 | 1 | 1,137 | 119 | 0.00 |
 
-Check: steps by day add up to 217 and by agent to 217; tokens in 272,937 and 272,937.
+Check: steps by day add up to 217 and by agent to 217; tokens in 269,118 and 269,118.
 
 ## Evals
 
-Version v7: 31 of 31 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v7.md`; before and after per interim scenario: FAILURES.md.
+Version v8: 31 of 31 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v8.md`; before and after per interim scenario: FAILURES.md.

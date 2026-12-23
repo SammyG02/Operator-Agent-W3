@@ -16,7 +16,7 @@ prompt, so this document can be checked against `traces/`. Measured sizes per ag
 |---|---|---|---|---|
 | owner | registry: owner entry | name, voice, goal | 300 | yes |
 | goal | registry: owner goal | goal and measures | 200 | yes |
-| pipeline | pipeline table, all prospects | one line each: stage, next step, due, last contact | 3,000 | no |
+| pipeline | pipeline table, all prospects | one line each: stage, next step, due, last contact, order state; never the reason, which can quote a prospect (D68) | 3,000 | no |
 | commitments | memory: work, open commitments | one line per open promise | 1,000 | yes |
 | plan | memory: work, plan and forecast | current entries with time | 600 | yes |
 | owner_decisions | approvals decided since its last step | decision, by whom, when | 800 | yes |

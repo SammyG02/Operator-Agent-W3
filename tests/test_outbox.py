@@ -82,8 +82,8 @@ def test_crash_after_claim_before_send_sends_once_on_recovery(tmp_path: Path):
     assert factory.calls == 1
 
 
-def test_scenario_s3_text_hash_key_repeats_after_a_redraft():
-    """Before the fix (S3): the key came from the text, so a re-drafted message after a restart got a new key."""
+def test_text_hash_key_repeats_after_a_redraft():
+    """The weak version (D19): the key came from the text, so a re-drafted message after a restart got a new key."""
     store, mail = Store(), FakeMail()
     box = Outbox(store, {"send_message": mail})
     for text in ("Hi Ruth, following up.", "Hi Ruth, just following up."):  # the model re-drafted after a restart

@@ -1,4 +1,4 @@
-# The owner's simulated decisions for our own sales week. Read by opagent/owner.py; no model plays the owner.
+# The owner's simulated decisions for our own sales week. Read by opagent/salesweek.py; no model plays the owner.
 # Every value here is a placeholder Samuel can change (D9, D43). Times are UTC; Addis Ababa is UTC+3.
 owner: samuel
 start: "2027-01-04T00:00:00+00:00"      # a Monday; the sales week runs the owner's 28-day goal horizon

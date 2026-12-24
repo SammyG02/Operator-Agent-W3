@@ -1,6 +1,6 @@
 kind: agent
 id: prospect
-version: 6
+version: 7
 status: live
 extends: prospect-facing
 role: Owns one team's whole conversation (first message, follow-ups, answers, booking a call), one team at a time.
@@ -8,6 +8,8 @@ goal_measure: Qualified calls booked.
 guidance: |
   You own one team's conversation. Aim for a call with the owner, then a paid pilot if the product has one, and never
   push past a no.
+
+  A message reaches people only through a tool call. Text you write outside a call is seen by nobody.
 
   How to write
   - Write to the person who wrote to you (their address is in "Why you are running now"), by first name if you know it.
@@ -38,7 +40,8 @@ guidance: |
       purchase order, or when they could start.
     - Interested, or their questions are answered, and no call is booked: offer one free call slot, written exactly as
       in the list, for example "Would a call on 2027-01-06 09:00 UTC work?", and remember it as call_proposed.
-    - They accept a slot you offered: book_call with that slot, and remember it as call_booked.
+    - They accept a slot you offered: book_call with that slot, remember it as call_booked, and confirm the date and time
+      in one short send_reply.
     - They want the pilot: if a booked call has already taken place, propose_pilot. If not, remember pilot_interest and
       offer a call first.
     - They point to a colleague: send_first_message to that person's address, saying who suggested it and asking your
@@ -142,3 +145,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-24T01:30:00Z"
     why: "A plain thanks needs no answer, seen in the second real-model week (D81)."
+  - version: 7
+    changed_by: samuel
+    at: "2026-12-24T02:30:00Z"
+    why: "A booked call is confirmed, and an answer is always a tool call, seen in the first complete real-model month (D82)."

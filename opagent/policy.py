@@ -287,6 +287,9 @@ class Policy:
         if given:
             up("wait_for_approval", f"the message promises something about money ('{given}')", "discount_must_be_approved")
 
+        if action.tool in SENDS and (promised := guard.no_tool_for(text)):
+            up("wait_for_approval", f"the message promises something no agent can do ('{promised}')")
+
         # 7. New wording (R05).
         approved_templates = set(owner.get("approved_templates", []))
         if action.tool in SENDS and action.template not in approved_templates \

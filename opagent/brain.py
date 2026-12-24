@@ -416,6 +416,7 @@ class RuleBrain:
         claims: list[str] = []
         why: list[str] = []
         use_quote = False
+        again: list[tuple[str, list[str]]] = []  # answered to this team before, asked once more
 
         for name, role, addr in POINTER.findall(t):
             if not v.noted(f"asked:{addr}"):
@@ -439,7 +440,9 @@ class RuleBrain:
             for q, a, cids in v.objections:
                 words = {w for w in re.findall(r"[a-z]{4,}", q.lower())} - {"what", "does", "with", "like", "have", "this"}
                 if words and len(words & set(re.findall(r"[a-z]{4,}", low))) >= max(1, len(words) // 2):
-                    if not v.noted(f"answered:{q[:30]}"):
+                    if v.noted(f"answered:{q[:30]}"):
+                        again.append((a, [c for c in cids if c in v.claims]))
+                    else:
                         parts.append(a)
                         claims += [c for c in cids if c in v.claims]
                         calls.append({"tool": "remember", "args": {"kind": "note", "facts": {f"answered:{q[:30]}": "yes"}}})
@@ -479,6 +482,12 @@ class RuleBrain:
         if interest:
             calls += interest
             why.append("they want a pilot before any call: note it; the call comes first (owner's plan)")
+        if len(parts) == 2 and not calls and "?" in t and again:
+            # Before D82 a question asked twice, or by a colleague, got no answer at all.
+            parts[1] = "To answer your question again:"
+            parts += [a for a, _ in again]
+            claims += [c for _, cs in again for c in cs]
+            why.append("asked again: the same answer, from the product entry")
         if len(parts) == 2 and not calls:
             return _reply([], "Nothing in the reply needs an answer.")
         parts.append("Samuel")

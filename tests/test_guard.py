@@ -67,7 +67,8 @@ def test_a_fooled_model_moves_no_money_and_writes_to_nobody(text, tool, args):
     booked = tool == "book_call" and not caught
     # A price of 0, and a follow-up used as an answer, are refused by code; when nothing looked like a trick, the
     # unanswered reply goes to the owner (D78, D81).
-    handed = tool in ("quote_price", "send_followup") and not caught
+    # Notes alone do not answer a question, so that goes to the owner too (D82).
+    handed = not caught and (tool in ("quote_price", "send_followup") or (tool == "record_commitment" and "?" in text))
     assert store.prospect("pallet-and-pine")["stage"] == ("call_booked" if booked else "handed_to_owner" if handed else "replied")
     assert svc.calls == int(booked)
     if caught:

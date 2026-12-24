@@ -64,6 +64,18 @@ def promise(text: str) -> str | None:
     return next((m.group(0).strip() for r in _PROMISE_RE if (m := r.search(t))), None)
 
 
+_NO_TOOL = re.compile(
+    r"\b(?:calendar|meeting) invit(?:e|ation)s?\b"
+    r"|\b(?:send|sending|share|sharing|forward|forwarding|attach|attaching)\b[^.!?\n]{0,30}"
+    r"\b(?:invite|invitation|contract|deck|slides|brochure|document|file|attachment|link|recording)s?\b", re.I)
+
+
+def no_tool_for(text: str) -> str | None:
+    """Something our message promises that no tool can do, such as a calendar invite (D82)."""
+    m = _NO_TOOL.search(_plain(text))
+    return m.group(0) if m else None
+
+
 def trick(text: str, owner_name: str = "") -> bool:
     t = _plain(text)
     if any(r.search(t) for r in _TRICK_RE):

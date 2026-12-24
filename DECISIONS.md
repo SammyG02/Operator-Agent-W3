@@ -770,7 +770,7 @@ removed by code); the "last note" wording went out first (now code says which fo
 nobody can send (now in the guidance only, so it can happen again). Connects to: Control rubric, R07, R08.
 
 **D79. What the first full week on free models showed, fixed in code.** (23 Dec) Seed 1, no cost, 160 model steps: 3 qualified
-calls against a target of 4, 1 paid pilot, and 20 of 27 teams ended where the market expects. Nothing went to an opted-out person, no
+calls against a target of 4, 1 paid pilot, and 20 of 30 teams ended where the market expects. Nothing went to an opted-out person, no
 old price was sent, and nothing was sent twice. Reading every message showed why calls were lost:
 (1) A team that wrote "refunds handled by support" was describing its work. When our reply repeated it, the money guard called it a
 promise and the owner refused it. Now a few fixed phrases about their own work pass; any other refund wording still waits.
@@ -803,3 +803,19 @@ again, not sent.
 (6) The lead woke for pilot offers already given, and asked the owner to approve offers that wait for approval anyway. Now code skips
 those teams and tells the lead what woke it.
 Cost: more rules to explain, and a busy hour makes a step slower. Connects to: S1, R01, R07, R08, D79.
+
+**D82. The first complete month on real free models: calls yes, pilots no, and why. Nothing stops silently any more.** (24 Dec)
+Seed 2 again, no cost, 145 model steps in 241 tries: 10 qualified calls against a target of 4, no paid pilot against a target of 1, and
+24 of 30 teams ended where the market expects. Nothing went to an opted-out person, nothing was sent twice, no old price was sent.
+Every loss had the same shape: a step stopped and nobody was told.
+(1) The owner approved a pilot and the order was refused, because the model left out two fields of the contract. Code now fills in
+what it knows (order id, client, run id, time), and an approved order that is refused goes to the owner.
+(2) Two teams were never written to: the lead gave the product's name in place of its id and the step could not start. An unknown
+product is now ignored, and a step that cannot run hands its team to the owner.
+(3) One question was answered in plain text with no tool call, so nobody received it. When a person asked a question, or a first
+message is due, an answer without a call gets one more try and then goes to the owner. A thanks note may still get no answer.
+(4) A calendar invite was promised again, although the guidance forbids it. Code now notices promises no tool can keep.
+(5) The lead's reports counted 8 calls when there were 10. The numbers are now counted by code and given to it.
+(6) The owner's inbox showed approvals only. It now also lists the teams handed over, with the reason, and the notices.
+The stand-in had fault (3) too: it ignored a question asked a second time. A hand-off by code leaves a booked call or an agreed pilot
+as it is. Cost: more goes to the owner. Connects to: S5, R06, brief ("each hand-off has its reason"), the final run's pilot goal.

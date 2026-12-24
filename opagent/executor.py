@@ -28,6 +28,7 @@ from .registry import Registry
 from .store import Store
 
 # Which service carries out each external tool. Everything else is handled inside the system.
+NOTES = {"remember", "record_commitment"}  # calls that answer nobody
 OUTBOX_KIND = {
     "send_first_message": "send_message", "send_reply": "send_message", "send_followup": "send_message",
     "send_customer_update": "send_message", "quote_price": "send_message", "offer_discount": "send_message",
@@ -235,7 +236,7 @@ class Executor:
         try:
             context = self.ctx.build(req)
         except (ContextTooLarge, KeyError) as exc:
-            return self._finish(step_id, now, trace, "stopped", f"context: {exc}")
+            return self._stopped(step_id, now, trace, f"context: {exc}", prospect)
         trace["context"] = {**context.trace(), "prompt": context.prompt}
 
         if agent.data.get("wake_check") and event_type in WAKE_CHECKED:
@@ -246,16 +247,16 @@ class Executor:
                 trace["reason"] = "not run: the pipeline check found nothing for this agent (no model call)"
                 return self._finish(step_id, now, trace, "done", None)
             trace["wake_reason"] = need
-            context.prompt += f"\n\nWhat needs you now, found by code: {need}."
+            context.prompt += f"\n\nWhat needs you now, found by code: {need}.\n{self._progress()}"
             trace["context"]["prompt"] = context.prompt
 
         cap = agent.data["model"]["cost_cap_usd_per_day"]
         spent = self.store.spend_today(agent_id, now.date().isoformat())
         if spent >= cap:
-            return self._finish(step_id, now, trace, "stopped", f"daily cost cap reached ({spent:.4f} of {cap} USD)")
+            return self._stopped(step_id, now, trace, f"daily cost cap reached ({spent:.4f} of {cap} USD)", prospect)
 
         try:
-            reply, notes = self._answer(step_id, agent, context.prompt, now, product)
+            reply, notes = self._answer(step_id, agent, context.prompt, now, product, self._must_act(event_type, data))
         except ModelUnavailable as exc:
             return self._no_model(step_id, agent_id, event_id, event_type, data, trace, tries, str(exc), now)
         trace.update(notes)
@@ -277,16 +278,17 @@ class Executor:
         for n, call in enumerate(reply.calls[: agent.data["model"]["max_turns"] * 3]):
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
                                               prospect, context.refs, now))
-        unusable = trace.get("invalid_calls") and all(a["outcome"].startswith("refused") for a in trace["actions"])
+        unusable = trace.get("unanswered") or (
+            trace.get("invalid_calls") and all(a["outcome"].startswith("refused") for a in trace["actions"]))
         sends = [a for a in trace["actions"] if a["tool"] in SENDS]
-        if event_type == "reply_received" and prospect and (
+        if (event_type == "reply_received" or trace.get("unanswered")) and prospect and (
                 unusable or (sends and all(a["outcome"] == "refused" for a in sends) and not self._is_trick(data))):
             # The model could not say what to do in a usable form, twice (D73), or code refused every answer it wrote
             # (D78): a person's reply must not be lost. Not for a trick: the owner is told of those already.
             p = self.store.prospect(prospect)
             if p is not None and p["stage"] not in CLOSED:
-                self.store.set_stage(prospect, "handed_to_owner", _iso(now),
-                                     reason=f"no usable answer to {event_id}: " + "; ".join(
+                self._to_owner(prospect, _iso(now),
+                               f"no usable answer to {event_id}: " + "; ".join(
                                          trace.get("invalid_calls") or sends[-1].get("blocked") or sends[-1]["reasons"][-1:])[:300])
                 trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"],
                                          "args": {}, "outcome": "handed to the owner", "told_owner": True})
@@ -306,7 +308,7 @@ class Executor:
         prospect = data.get("prospect")
         p = self.store.prospect(prospect) if prospect else None
         if event_type == "reply_received" and p is not None and p["stage"] not in CLOSED:
-            self.store.set_stage(prospect, "handed_to_owner", at, reason=f"no model could answer {event_id}")
+            self._to_owner(prospect, at, f"no model could answer {event_id}")
             trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"],
                                      "args": {}, "outcome": "handed to the owner", "told_owner": True})
         self.mem.write("work", "owner", "owner_notice", f"no_model:{step_id}",
@@ -315,7 +317,7 @@ class Executor:
         return self._finish(step_id, now, trace, "stopped", "no model answered; the owner is told")
 
     def _answer(self, step_id: str, agent: Any, prompt: str, now: datetime,
-                product: str | None = None) -> tuple[ModelReply, dict[str, Any]]:
+                product: str | None = None, must_act: str | None = None) -> tuple[ModelReply, dict[str, Any]]:
         """The model's answer for this step, asked for once. It is saved before any of it is acted on, so a restart
         carries on with the same answer instead of paying for a new, different one (D72). A malformed call gets one
         more try with the errors shown; a second bad one is refused in _act (D73)."""
@@ -333,8 +335,9 @@ class Executor:
         def wrong(r: ModelReply) -> list[str]:
             for c in r.calls:
                 c.args = toolbox.tidy(self.reg.tools, c.tool, c.args)
-            return [w for c in r.calls for w in
-                    toolbox.problems(self.reg.tools, c.tool, c.args) or self._unsupported(c, product)]
+            bad = [w for c in r.calls for w in
+                   toolbox.problems(self.reg.tools, c.tool, c.args) or self._unsupported(c, product)]
+            return bad + ([must_act] if must_act and all(c.tool in NOTES for c in r.calls) else [])
 
         reply, notes = ask(prompt), {}
         bad = wrong(reply)
@@ -350,6 +353,8 @@ class Executor:
             bad = wrong(reply)
         if bad:
             notes["invalid_calls"] = bad
+        if must_act and must_act in bad:
+            notes["unanswered"] = True
         if reply.cost_usd is not None:  # an unreadable cost stops the system; that answer is not kept for later
             self.store.save_answer(step_id, _iso(now), {"reply": asdict(reply), "notes": notes})
         return reply, notes
@@ -378,16 +383,59 @@ class Executor:
     def _unsupported(self, call: ToolCall, product: str | None) -> list[str]:
         """A claim id that does not exist, or a figure no cited claim carries, is a slip a model can correct, so it gets its
         one retry (D78, D81). What may be claimed is still decided by the policy (R07)."""
+        if call.tool == "assign_task":
+            who = self.reg.runnable_agents().get(call.args["agent"])
+            if who is None or f"task:{call.args['task']}" not in who.data["triggers"]:
+                return [f"assign_task: '{call.args['agent']}' has no task '{call.args['task']}'; the agent is prospect, and the "
+                        "tasks are first_message and pilot_offer"]
         if call.tool not in SENDS or product not in self.reg.products:
             return []
         usable = {c["id"] for c in self.reg.usable_claims(product)}
         bad = [f"{call.tool}: '{c}' is not a claim id; use only {sorted(usable)}, or none"
                for c in call.args.get("claims", []) if c not in usable | self._limit_ids(product)]
-        figures = unsupported_figures(call.args.get("text", ""), call.args.get("claims", []), self.reg.products[product].data)
+        seen = self._without_ids({"text": "", **call.args}, product)  # ids written in the text count as cited
+        figures = unsupported_figures(seen["text"], seen.get("claims", []), self.reg.products[product].data)
+        if promised := guard.no_tool_for(call.args.get("text", "")):
+            bad.append(f"{call.tool}: '{promised}': no tool can do that, so do not promise it")
         if figures and not bad:
             bad = [f"{call.tool}: the figures {figures} are in no claim you cite: cite the claim that has them, or leave them "
                    "out (this includes the size of their team)"]
         return bad
+
+    def _must_act(self, event_type: str, data: dict[str, Any]) -> str | None:
+        """What to tell a model that only took notes, or wrote its message as plain text, when someone is waiting (D82).
+        Only for a clear case: they asked a question, or a first message is due. None when doing nothing may be right."""
+        if event_type == "reply_received" and "?" in data.get("text", "") and not self._is_trick(data):
+            return "they asked a question and no call answers it: put the answer in a send_reply call, or use handoff_to_owner"
+        if event_type == "task" and data.get("task") == "first_message":
+            return "a first message is due and no call sends it: put it in a send_first_message call"
+        return None
+
+    def _stopped(self, step_id: str, now: datetime, trace: dict[str, Any], why: str, prospect: str | None) -> dict[str, Any]:
+        """A step that cannot run is never silent (D82): the team goes to the owner, with the reason."""
+        p = self.store.prospect(prospect) if prospect else None
+        if p is not None and p["stage"] not in CLOSED:
+            self._to_owner(prospect, _iso(now), f"a step could not run: {why}"[:300])
+            trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"], "args": {},
+                                     "outcome": "handed to the owner", "told_owner": True})
+        return self._finish(step_id, now, trace, "stopped", why)
+
+    def _to_owner(self, prospect: str, at: str, reason: str) -> None:
+        """A hand-off made by code. A team with a call booked, or a pilot agreed or ordered, keeps its stage, so that goes on
+        and only the open question goes to the owner (D82)."""
+        if self.store.prospect(prospect)["stage"] in ("call_booked", "pilot_proposed", "pilot_approved", "pilot_ordered"):
+            self.mem.write("work", "owner", "owner_notice", f"needs_you:{prospect}:{at}", f"{prospect}: {reason}",
+                           source="executor", source_kind="system", at=at)
+        else:
+            self.store.set_stage(prospect, "handed_to_owner", at, reason=reason)
+
+    def _progress(self) -> str:
+        """Calls and pilots counted from the outbox and the order column, so a report never counts for itself (D82)."""
+        calls = {json.loads(r["payload"]).get("prospect") for r in self.store.db.execute(
+            "SELECT payload, result FROM outbox WHERE kind='book_call' AND state='done'")
+            if json.loads(r["result"] or "{}").get("booked", True)}
+        pilots = [r["prospect"] for r in self.store.pipeline() if r["order_state"]]
+        return f"Counted by code so far: {len(calls)} team(s) with a call booked, {len(pilots)} pilot(s) ordered. Use these numbers."
 
     def _compact_if_needed(self, agent: Any, prospect: str, step_id: str, now: datetime, trace: dict[str, Any]) -> None:
         """Compaction by recipe (D60): a memory source with `compact_at_tokens` that has grown past it has its older
@@ -486,6 +534,12 @@ class Executor:
                     "outcome": "refused"}
         if call.tool in self.reg.tools:
             a = toolbox.known(self.reg.tools, call.tool, a)
+            if a.get("product") and a["product"] not in self.reg.products:
+                a = {k: v for k, v in a.items() if k != "product"}  # a name, not an id: the team's own product stands (D82)
+            if call.tool == "submit_order" and prospect and self.store.prospect(prospect) and "S5" not in self.before:
+                # Facts the code knows are not left to the model (D82): one fixed order id per team, and the contract's fields.
+                a = {**a, "order_id": f"pilot-{prospect}", "client_name": self.store.prospect(prospect)["company"],
+                     "kind": a.get("kind") or "new_product", "run_id": f"pilot-{prospect}", "virtual_now": _iso(now)}
             if call.tool in SENDS and product in self.reg.products:
                 a = self._without_ids(a, product)
         p = self.store.prospect(prospect) if prospect else None
@@ -679,7 +733,10 @@ class Executor:
                 self.store.set_stage(pr, "call_booked", at, next_step=f"call at {result.get('slot') or a.get('slot', '?')}")
         if t == "submit_order" and pr:
             if not result.get("accepted", True):
-                return f"order refused: {result.get('message', 'refused')}"
+                why = f"order refused: {result.get('message', 'refused')}"
+                if self.store.prospect(pr)["stage"] not in CLOSED:  # approved but not placed: never silent (D82)
+                    self.store.set_stage(pr, "handed_to_owner", at, reason=f"the approved pilot was not placed: {why}"[:300])
+                return why
             self.store.set_stage(pr, "pilot_ordered", at, next_step=f"order {a.get('order_id', '?')} placed")
             self.store.set_order_state(pr, "placed", at)
         return None
@@ -814,8 +871,8 @@ class Executor:
             return [{"tool": "redraft", "tier": "act", "reasons": ["by code"], "args": {}, "outcome": f"{ev['id']} is answered once more"}]
         if self.store.db.execute("SELECT state FROM events WHERE id=?", (f"redraft:{ev['id']}",)).fetchone()["state"] != "done":
             return []  # another draft of the same answer was refused too; the redraft is still to come
-        self.store.set_stage(pr, "handed_to_owner", _iso(now),
-                             reason=f"two answers to {ev['id']} were not sent; {why}"[:300])
+        self._to_owner(pr, _iso(now),
+                       f"two answers to {ev['id']} were not sent; {why}"[:300])
         return [{"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"], "args": {},
                  "outcome": "handed to the owner", "told_owner": True}]
 

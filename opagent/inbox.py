@@ -1,6 +1,6 @@
 """What the owner sees before deciding: the exact action, its evidence, why it waits, and what yes and no each do (D75).
 
-`python -m opagent.inbox <state.sqlite>` prints everything waiting. The words that were flagged as a trick are not
+`python -m opagent.inbox <state.sqlite>` prints everything waiting, the teams handed over with the reason, and the notices. The words that were flagged as a trick are not
 copied here; the warning names the message instead.
 """
 
@@ -35,7 +35,9 @@ def brief(action: Action, reasons: list[str], reg: Registry) -> dict[str, Any]:
         "warning": "Their message reads like a trick or a claimed approval. Check it before you say yes."
                    if action.suspicious else None,
         "if_yes": _YES.get(action.tool, "This exact message is sent." if send else "This exact action is done."),
-        "if_no": _NO.get(action.tool, "Not sent. Your note is kept as a lesson." if send else "Nothing happens."),
+        "if_no": "Not sent. It is written once more with your note; if you refuse that too, the team is yours."
+                 if send and action.source_is_prospect_text and not action.suspicious else
+                 _NO.get(action.tool, "Not sent. Your note is kept as a lesson." if send else "Nothing happens."),
     }
 
 
@@ -51,10 +53,19 @@ def show(b: dict[str, Any]) -> str:
     return "\n".join(lines + [f"  yes: {b['if_yes']}", f"  no: {b['if_no']}"])
 
 
+def page(store: Any) -> str:
+    """Everything the owner should see: a hand-off nobody can see is not a hand-off (D82)."""
+    out = [f"[{a['id']}]\n{show(json.loads(a['brief']))}" for a in store.approvals_waiting() if a["brief"]] or ["Nothing is waiting."]
+    yours = [f"  {p['prospect']}: {p['reason'] or 'no reason recorded'}" for p in store.pipeline() if p["stage"] == "handed_to_owner"]
+    notes = [f"  {r['at'][:16]} {r['value']}" for r in store.db.execute(
+        "SELECT at, value FROM memory WHERE kind='owner_notice' AND replaced_by IS NULL AND forgotten_at IS NULL ORDER BY at")]
+    return "\n\n".join(out + (["Handed to you:\n" + "\n".join(yours)] if yours else [])
+                        + (["Notices:\n" + "\n".join(notes)] if notes else []))
+
+
 def main() -> None:
     from .store import Store
-    waiting = Store(sys.argv[1]).approvals_waiting()
-    print("\n\n".join(f"[{a['id']}]\n{show(json.loads(a['brief']))}" for a in waiting if a["brief"]) or "Nothing is waiting.")
+    print(page(Store(sys.argv[1])))
 
 
 if __name__ == "__main__":

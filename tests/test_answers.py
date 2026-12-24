@@ -263,3 +263,80 @@ def test_an_approved_message_about_a_time_gone_by_is_written_again_not_sent():
 def test_a_list_of_facts_is_joined_not_asked_again():
     args = tools.tidy(registry.load().tools, "write_prospect_record", {"facts": {"fit": ["small team", 15], "odd": [{"a": 1}]}})
     assert args["facts"] == {"fit": "small team; 15", "odd": [{"a": 1}]}
+
+
+def _asks(*answers):
+    """An agent whose first answer is `answers[0]`, then `answers[1]` once it is told what was wrong."""
+    return lambda a, p: {"calls": answers[-1] if "could not be used" in p else answers[0], "reason": "Hi, we do that."}
+
+
+def test_an_answer_written_as_plain_text_is_asked_for_again_as_a_call():
+    """D82: in the first complete real-model month a question was answered in plain text, so nobody received it."""
+    good = [{"tool": "send_reply", "args": {"text": "It has not been tested there.", "template": "reply-v1"}}]
+    ex, store, mem, svc, model = build(_asks([], good))
+    reply(ex, "m-1", "Does it work on our app?")
+    out = ex.run_pending(NOW)[0]
+    assert model.calls == 2 and out["actions"][0]["tier"] == "wait_for_approval"
+
+    ex, store, mem, svc, model = build(_asks([{"tool": "remember", "args": {"facts": {"asked": "yes"}}}]))
+    reply(ex, "m-1", "Does it work on our app?")
+    ex.run_pending(NOW)
+    assert model.calls == 2 and "asked a question" in store.prospect("pallet-and-pine")["reason"]
+
+    ex, store, mem, svc, model = build(_asks([]))
+    reply(ex, "m-1", "Thanks for the note.")
+    ex.run_pending(NOW)
+    assert model.calls == 1 and store.prospect("pallet-and-pine")["stage"] == "replied"  # nothing to say is fine
+
+
+def test_a_question_to_the_owner_does_not_stop_a_pilot_already_agreed():
+    ex, store, mem, svc, model = build(_asks([]))
+    reply(ex, "m-1", "When does it start?")
+    store.set_stage("pallet-and-pine", "pilot_proposed", NOW.isoformat())
+    ex.run_pending(NOW)
+    assert store.prospect("pallet-and-pine")["stage"] == "pilot_proposed"
+    assert "pallet-and-pine: no usable answer" in inbox.page(store)
+
+
+def test_a_step_that_cannot_run_goes_to_the_owner():
+    """D82: two teams were never written to, because their step stopped and nobody was told."""
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": []})
+    store.set_stage("pallet-and-pine", "researched", NOW.isoformat())
+    out = ex.step("prospect", "t-1", "task", {"task": "first_message", "prospect": "pallet-and-pine", "product": "no such"}, NOW)
+    p = store.prospect("pallet-and-pine")
+    assert out["outcome"].startswith("stopped") and p["stage"] == "handed_to_owner" and "could not run" in p["reason"]
+    assert "Handed to you:\n  pallet-and-pine: a step could not run" in inbox.page(store)
+
+
+def test_a_product_name_in_place_of_its_id_does_no_harm_and_a_wrong_agent_is_asked_again():
+    good = [{"tool": "assign_task", "args": {"agent": "prospect", "task": "first_message", "prospect": "pallet-and-pine",
+                                             "product": "delivery harness"}}]
+    ex, store, mem, svc, model = build(_asks([{"tool": "assign_task", "args": {**good[0]["args"], "agent": "sales_rep"}}], good))
+    store.set_stage("pallet-and-pine", "researched", NOW.isoformat())
+    out = ex.step("lead", "hb:1", "heartbeat", {}, NOW)
+    assert model.calls == 2 and out["actions"][0]["outcome"] == "task for prospect"
+    assert '"product": null' in store.db.execute("SELECT data FROM events WHERE type='task'").fetchone()[0]
+
+
+def test_the_code_fills_in_the_order_and_a_refused_order_is_never_silent():
+    """D82: an approved pilot was refused for two missing fields; the stage did not move and nobody was told."""
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "submit_order", "args": {
+        "order_id": "my-own-id", "request_text": "Five changes."}}]})
+    ex.ctx.resolvers["delivery:order_status"] = lambda r: "no order yet"
+    ex.ctx.resolvers["pipeline:pilot(one)"] = lambda r: "5 accepted changes, USD 1,500"
+    svc.perform = lambda kind, key, payload: seen.append(payload) or {"accepted": False, "message": "closed today"}
+    seen = []
+    store.set_stage("pallet-and-pine", "pilot_proposed", NOW.isoformat())
+    ex.step("pilot", "t-1", "task", {"task": "pilot", "prospect": "pallet-and-pine"}, NOW)
+    ap = store.approvals_waiting()[0]
+    ex.receive("dec-1", "owner_decision", NOW, {"approval": ap["id"], "approved": True, "by": "samuel"}, NOW)
+    ex.run_pending(NOW)
+    assert seen[0]["order_id"] == seen[0]["run_id"] == "pilot-pallet-and-pine" and seen[0]["virtual_now"] and seen[0]["client_name"]
+    assert "closed today" in store.prospect("pallet-and-pine")["reason"]
+
+
+@pytest.mark.parametrize("text, bad", [("I'll send a calendar invite ahead of it.", True), ("I will send you the contract today.", True),
+                                       ("Send me a few of your small fixes.", False), ("See you on the call.", False)])
+def test_a_promise_no_tool_can_keep_is_noticed(text, bad):
+    from opagent import guard
+    assert bool(guard.no_tool_for(text)) is bad

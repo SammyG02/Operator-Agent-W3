@@ -18,12 +18,12 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import consent, fit, guard, inbox, talk, tools as toolbox
+from . import consent, fit, guard, inbox, plain, talk, tools as toolbox
 from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
-from .policy import (ENDED_BY_A_STOP, OTHER_PRICE, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, order_terms, unsupported_figures,
+from .policy import (ENDED_BY_A_STOP, NO_PRICE, OTHER_PRICE, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, order_terms, unsupported_figures,
                      without_their_limits)
 from .registry import Registry
 from .store import Store
@@ -753,6 +753,8 @@ class Executor:
             if c.tool == "propose_pilot":
                 bad += [f"propose_pilot: they never wrote about \"{x[:80]}\": list only changes they named" for x in
                         c.args.get("changes") or [] if not self._they_said(pr, x)]
+            if c.tool in SENDS and (slip := plain.slips(str(c.args.get("text", "")))):
+                bad.append(f"{c.tool}: {slip}")
             if fit.broken(self.store, pr) and c.tool in SELLS:
                 bad.append(f"{c.tool}: they have a dealbreaker: answer honestly with send_reply and offer nothing")
         held = fit.record(self.store, pr) if data.get("task") == "first_message" else {}
@@ -974,8 +976,14 @@ class Executor:
         p = self.store.prospect(prospect)
         if p is None:
             return {}
-        return {"company_name": guard.clean_name(p["company"]), "person_name": p["contact"], "person_role": "",
+        return {"company_name": guard.clean_name(p["company"]), "person_name": self._named(prospect, p["contact"]), "person_role": "",
                 "voice": next(iter(self.reg.owners.values())).data["voice"]}
+
+    def _named(self, prospect: str, address: str | None) -> str | None:
+        """The name research found in the profile, beside the address: from the address alone a customer became "Hello lea" (D103)."""
+        found = next((e.value for e in self.mem.current("prospect", prospect) if e.key == "contact" and e.kind == "fact"), "")
+        m = re.match(r"([^,<>]+), [^<>]*<([^<>]+)>", found)
+        return f"{m.group(1).strip()} <{address}>" if m and address and m.group(2).lower() == address.lower() else address
 
     def _finish(self, step_id: str, now: datetime, trace: dict[str, Any], state: str, why: str | None) -> dict[str, Any]:
         trace["outcome"] = state if why is None else f"{state}: {why}"
@@ -1445,7 +1453,7 @@ class Executor:
                         self.store.add_event(f"redraft:{ap_id}", "task", _iso(now),
                                              {"task": "first_message", "agent": "prospect", "prospect": pr,
                                               "product": proposal.get("product")}, _iso(now))
-                    elif proposal["tool"] == "submit_order" and pr and OTHER_PRICE in ap["reasons"] and self.store.prospect(pr)["stage"] not in CLOSED:
+                    elif proposal["tool"] == "submit_order" and pr and (OTHER_PRICE in ap["reasons"] or NO_PRICE in ap["reasons"]) and self.store.prospect(pr)["stage"] not in CLOSED:
                         # They said yes to another price: the pilot is offered again at the live one, through the owner (D99).
                         self.store.add_event(f"redraft:{ap_id}", "task", _iso(now), {"task": "pilot_offer", "agent": "prospect", "prospect": pr,
                                              "product": proposal.get("product")}, _iso(now))
@@ -1474,7 +1482,7 @@ class Executor:
     def _order_ended(self, prospect: str) -> bool:
         """The team's last order was withdrawn before it was placed, so a new yes needs a new order."""
         last = self._last_order(prospect)
-        ended = last is not None and (last["state"] == "stale" or last["state"] == "refused" and OTHER_PRICE in last["reasons"])
+        ended = last is not None and (last["state"] == "stale" or last["state"] == "refused" and (OTHER_PRICE in last["reasons"] or NO_PRICE in last["reasons"]))
         return ended and not self.store.prospect(prospect)["order_state"]
 
     def _order_after_pause(self, prospect: str, now: datetime) -> str:

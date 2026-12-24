@@ -261,6 +261,23 @@ def unsafe_for_staff(text: str, known_mail: list[str] = ()) -> str | None:
     return None
 
 
+_YOU = re.compile(r"\byou(?:rs?|rselves|rself)?\b", re.I)
+_THEM = re.compile(r"\b(?:their|them|the owner|the customer|the prospect)\b", re.I)
+_NO_TOOL = re.compile(r"\b(?:I|we)(?:'ll| will)(?: also| then| just)?\s+(?:remind you|be in touch before|check in before|(?:send|email|mail)\s+(?:you\s+)?(?:an?\s+|the\s+)?"
+                      r"(?:short\s+|quick\s+|calendar\s+|meeting\s+)?(?:reminder|invite|invitation|agenda|link))\b", re.I)
+
+
+def slips(text: str) -> str | None:
+    """Two things a real model wrote to customers that nobody should get (D103): words about them where it should speak to them, and a small
+    promise that no tool of ours keeps."""
+    t = _norm(text)
+    if (m := _THEM.search(t)) and not _YOU.search(t):
+        return f"it talks about them ('{m.group(0)}') and not to them: write \"you\" and \"your\", with a greeting"
+    if m := _NO_TOOL.search(t):
+        return f"it promises something we have no tool for ('{m.group(0)}'): leave that out"
+    return None
+
+
 def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), known_mail: list[str] = ()) -> str | None:
     """Why this reply may not go out alone, or None. `own`: the owner's sentences; `theirs`: what this team wrote; `names`: the
     people and companies of this conversation, the owner first; `known_mail`: addresses that may be named."""

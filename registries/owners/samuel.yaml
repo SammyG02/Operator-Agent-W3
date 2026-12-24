@@ -1,7 +1,7 @@
 # The owner the agents work for. Only sandbox addresses: nothing leaves the sandbox.
 kind: owner
 id: samuel
-version: 3
+version: 4
 status: live
 name: Samuel Gosaye
 contact:
@@ -42,7 +42,7 @@ template_wording:
     - "Hello {first}, One last note from me: if {product} is ever useful, just reply and Samuel will pick it up. Otherwise I won't write again. Samuel"
   update-v1:
     - "Hello {first}, An update on your pilot order: it is now at the '{stage}' stage. I'll write again when it moves. Samuel"
-    - "Hello {first}, An update on your pilot order: it is now at the 'live' stage. It is live. Samuel"
+    - "Hello {first}, An update on your pilot order: it is live now. Samuel"
 voice: >-
   Plain, short and friendly; one idea per paragraph; no hype words; always says what the harness has not shown it can do
   when that matters to the reader; signs as "Samuel".
@@ -59,3 +59,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-23T20:00:00Z"
     why: Write down the approved wording of follow-ups and order updates, so the template id alone no longer counts (D70).
+  - version: 4
+    changed_by: samuel
+    at: "2026-12-24T22:00:00Z"
+    why: "The update for a live pilot says it once and in plain words (placeholder, D103)."

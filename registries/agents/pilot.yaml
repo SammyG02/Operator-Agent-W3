@@ -1,6 +1,6 @@
 kind: agent
 id: pilot
-version: 5
+version: 6
 status: live
 extends: prospect-facing
 role: After a team signs and the owner approves, places the order on the product's delivery channel, tracks it and keeps the customer informed.
@@ -10,13 +10,15 @@ guidance: |
     small letters with dashes for spaces, kind new_product, and client_name exactly the company name. Code writes the terms
     and the changes the team asked for. If an order exists, do nothing.
   - pilot_status_changed: send_customer_update with template update-v1, copying one approved update wording exactly,
-    with only {first} and {stage} filled in, from the order state. When the state is live, use the "It is live" wording.
-    When it failed or was cancelled, write instead, in two or three sentences: their pilot order has stopped, the owner is
-    looking at it and will write to them. No cause, no date, no promise. The owner reads it before it goes.
+    with only {first} and {stage} filled in, from the order state. When the state is live, use the "it is live now" wording.
+    When it failed or was cancelled, send the words given below for that instead. Add no cause, no date and no promise.
+    Always write to the person, with "you" and "your", never about them. The owner reads it before it goes.
 instructions: |
   Why you are running now: {trigger} (at {now}).
   Pilot for {company_name} on {product_name}. Signed terms: {pilot_terms}
   Delivery channel: {delivery_channel}. Order state: {order_state}
+  If the order failed or was cancelled, the words are: "Hello (their first name), Your pilot order has stopped before it was finished.
+  I am sorry about that. {owner_name} is looking at it and will write to you about what happens next."
   Prepare the order or a status update for {person_name}. State only what the order status says; never promise a
   date the status does not support.
   Skills (their steps load only when needed): {skills}
@@ -68,3 +70,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-24T18:00:00Z"
     why: "A failed order goes to the owner first, and the order lists the changes the customer wants (D98)."
+  - version: 6
+    changed_by: samuel
+    at: "2026-12-24T22:00:00Z"
+    why: "The words for a failed order are given as they must be sent: a real model copied our description of them to the customer (D103)."

@@ -31,6 +31,7 @@ ENDED_BY_A_STOP = CONTACTS | {"submit_order"}
 SELLS = {"send_first_message", "send_followup", "quote_price", "offer_discount", "book_call", "book_training_session", "propose_pilot", "submit_order"}
 _OFFERS = re.compile(r"\d{4}-\d{2}-\d{2}|\b(?:call|pilot|session|chat)\b[^.!?]*\?", re.I)
 OTHER_PRICE = "the last price they were told is"
+NO_PRICE = "they were never told a price"
 # An order in one of these states is over, and nothing was delivered.
 FAILED = {"failed", "rejected", "cancelled", "canceled", "refused"}
 FINISHED = FAILED | {"live"}
@@ -305,6 +306,8 @@ class Policy:
             known = self._known_mail(action, owner)
             if risk := plain.risky(text, known):
                 up("wait_for_approval", f"WARNING: look closely, {risk}")
+            elif action.tool in SENDS and (slip := plain.slips(text)):
+                up("wait_for_approval", f"look closely: {slip}")
             elif action.tool == "ask_owner_people" and action.source_is_prospect_text:
                 if why := plain.unsafe_for_staff(text, known):
                     up("wait_for_approval", f"a question to your own people, written after a customer's message: {why}")
@@ -449,18 +452,22 @@ class Policy:
         return Decision(tier, reasons, sorted(set(rules)), refs, deferred, blocked, approved_by)
 
     def _told_another_price(self, prospect: str | None, product: dict[str, Any]) -> str | None:
-        """What the team last heard about the pilot's price, when it is not the live one."""
+        """What the team last heard about the pilot's price, when it is not the live one, or that they heard none from us (D103)."""
         if not prospect or not product["offer"].get("pilot"):
             return None
         price, live = float(product["offer"]["pilot"]["price"]["amount"]), _live_prices(product)
-        theirs = limits_in(self.store.messages_from(prospect))
+        theirs, any_price = limits_in(self.store.messages_from(prospect)), False
         for m in reversed(self.store.messages_to_team(prospect)):
             amounts = money_in(without_their_limits(m, theirs))
             if price in amounts:
                 return None
+            any_price = any_price or bool(amounts)
             if old := [a for a in amounts if a not in live]:
                 return (f"OLD PRICE: {OTHER_PRICE} {', '.join(f'{a:,.0f}' for a in old)}, and the pilot now costs {price:,.0f}. "
                         "Refuse, and they are offered the pilot at the new price first; approve only if they agreed to it")
+        if not any_price:
+            return (f"NO PRICE IN WRITING: {NO_PRICE} by us, and this order says {price:,.0f}. "
+                    "Refuse, and they are offered the pilot with its price first; approve only if they know it, for example from your call")
         return None
 
     def _check_writer(self, action: Action, now: datetime, up) -> None:

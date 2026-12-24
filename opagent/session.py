@@ -604,7 +604,9 @@ class Session:
         closed = ("declined", "opted_out", "handed_to_owner", "pilot_ordered", "pilot_proposed")
         if re.search(r"held|complet|done|attended|happened|finished", state) and "not" not in state:
             offer = self.reg.products[row["product"]].data["offer"] if row["product"] in self.reg.products else {}
-            if offer.get("pilot") and row["stage"] not in closed:
+            # A team that is with the owner gets its offer too once the call was held: it waits for the owner like every offer (D103).
+            with_owner = row["stage"] == "handed_to_owner" and not fit.broken(self.store, pid)
+            if offer.get("pilot") and (row["stage"] not in closed or with_owner):
                 self._task("pilot_offer", pid, row["product"])
         elif re.search(r"cancel|declin|no.?show|missed", state):
             old = when(pick(c, "slot", "start", "starts_at", "start_at", "when"))

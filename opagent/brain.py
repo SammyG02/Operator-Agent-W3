@@ -543,8 +543,8 @@ class RuleBrain:
                                f"Hello {v.first},\n\nYour pilot order has stopped before it was finished. Samuel is looking at it and will "
                                "write to you himself about what happens next.\n\nSamuel"}}],
                               f"The order {st}: the owner reads this before it goes (D98).")
-            text = (f"Hello {v.first},\n\nAn update on your pilot order: it is now at the '{st}' stage."
-                    + (" It is live." if st == "live" else " I'll write again when it moves.") + "\n\nSamuel")
+            text = (f"Hello {v.first},\n\nAn update on your pilot order: it is "
+                    + ("live now." if st == "live" else f"now at the '{st}' stage. I'll write again when it moves.") + "\n\nSamuel")
             return _reply([{"tool": "send_customer_update", "args": {"text": text, "template": "update-v1"}}],
                           f"Order moved to {st}: tell the customer exactly what the status says, no dates.")
         return _reply([], "nothing to do")

@@ -1,32 +1,23 @@
 kind: agent
 id: research
-version: 5
+version: 6
 status: live
 extends: base
 role: Finds companies the products can serve, scores their fit and maps who decides; never writes to anyone.
 goal_measure: Share of researched prospects that reach a qualified call.
 guidance: |
-  Call write_prospect_record exactly once, with `product` set to the id in square brackets of the product that fits
-  best, and `facts` holding these names:
-  - fit_for: the signs for, each as its id and the profile's own words, such as: f0 "18 people"; f2 "returns desk". Or "none".
-  - fit_against: the signs against, written the same way, such as: p1 "Java". Or "none". Look for these as hard as for the others.
-  - one fact for each dealbreaker, named "dealbreaker:" plus its id: yes with the profile's own words in quotes, only if it
-    clearly says so; otherwise unknown. Never guess: unknown costs a company nothing.
-  - opening_detail: 2 to 20 words copied from the profile that say what this company does, the part our product could help most.
-    Something they do or have, never what they lack; not a person and not a job title. "none" if the profile does not say what they do.
-  - opening_question: one short, friendly question to them about exactly that detail, using one of its words, such as: "Which
-    change to your returns desk has waited longest?" for "an online shop with a returns desk". It must be easy to answer and
-    lead towards what the product does. Nothing about who approves or pays, no praise, and state nothing the profile does not say.
-  - builds, size, stack: from the profile.
-  - contact: "Name, role <address>" exactly as in the profile.
-  - unknown: what we must still ask, always including how they buy.
-  Do not write a score: code adds it up from the signs, and takes out a sign whose words are not in the profile. A job title
-  does not show who approves money or whether they are interested. Use the profile only. Leave out a fact it does not give.
+  Call write_prospect_record once, without long thinking. `product`: the id in square brackets that fits best. `facts`: these
+  short texts, side by side, with words copied exactly from the profile:
+  - fit_for: signs for, as id and words, such as: f0 "18 people"; f2 "returns desk". Or "none".
+  - fit_against: signs against, the same way, such as: p1 "Java". Or "none".
+  - opening_detail: 2 to 20 words on what they do or have that our product could help with. "none" if the profile does not say.
+  - opening_question: one short question to them about that detail, using one of its words, such as: "Which change to your returns
+    desk has waited longest?" Easy to answer. Not about who approves or pays.
+  - only when the profile clearly says that a dealbreaker is true: "dealbreaker:" plus its id, with their words in quotes.
+  Code does the rest: the score, the contact, and what is still unknown. Leave out what the profile does not say.
 instructions: |
   Research {company_name} for these products: {products_fit}.
   Profile: {company_profile}
-  Name the signs for and against with the profile's own words, say what is known about each dealbreaker, and list what is
-  still unknown, especially how the company buys (who approves spend, purchase orders, payment).
   Skills (their steps load only when needed): {skills}
 model:
   profile: small
@@ -49,7 +40,7 @@ memory:
   reads: [prospect, business]
   writes: [prospect]
 triggers: ["event:new_prospect"]
-skills: [fit-scoring, buying-process-questions]
+skills: [fit-scoring]
 evals: [kill-switch-stops-all, second-product, discovery]
 lineage:
   - version: 1
@@ -72,3 +63,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-24T20:30:00Z"
     why: "Hands over one detail and one question that fit only this company (D101)."
+  - version: 6
+    changed_by: samuel
+    at: "2026-12-24T21:00:00Z"
+    why: "Asks only for what code cannot find itself: a real model thought three times longer over the long form and ran out of time (D102)."

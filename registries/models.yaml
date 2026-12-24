@@ -11,8 +11,8 @@ limits:
   requests_per_day: 900    # our own count of tries; used only when OpenRouter's number cannot be read
   requests_per_run: 450    # one sales week needs about 220
   attempts_per_call: 6
-  timeout_s: 60            # one request
-  deadline_s: 180          # one answer, over every attempt and wait
+  timeout_s: 90            # one request; at 60, good answers that took 49 and 59 s were almost cut off, and eight others were (D102)
+  deadline_s: 240          # one answer, over every attempt and wait
 graded_run:                # these replace the limits above when the connection is started with --graded (D94): there is one graded
   keep_for_later: 0        # run and nothing to keep requests for. Cut off early, it would hand every open team to the owner.
   requests_per_run: 2000   # free models only, as always; OpenRouter's own 1,000 a day still ends it

@@ -1,8 +1,8 @@
 # Skill for the research agent: loaded into its context only when 'when' matches (D59).
 kind: skill
 id: buying-process-questions
-version: 1
-status: live
+version: 2
+status: retired
 owner: samuel
 description: What to list as unknown so the prospect agent asks it.
 when:
@@ -15,3 +15,7 @@ lineage:
   changed_by: samuel
   at: '2026-12-22T17:00:00Z'
   why: Skills listed in the agent entries made real, loaded on demand (D59, audit A6).
+- version: 2
+  changed_by: samuel
+  at: '2026-12-24T21:00:00Z'
+  why: Retired. Code reminds the prospect agent that how they buy was not asked yet (D101, D102).

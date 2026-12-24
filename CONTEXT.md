@@ -34,7 +34,7 @@ prospects' raw replies, prices (the lead never quotes), API keys, other agents' 
 | owner | registry: owner | name, voice, goal | 300 | yes |
 | products_fit | registry: every product's `delivers` | signs for and against with their ids, and dealbreakers | 800 | yes |
 | company_profile | market: the company's public profile | text, wrapped as untrusted | 2,500 | no |
-| skills | registry: the skills the agent lists (fit-scoring, buying-process-questions) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
+| skills | registry: the skills the agent lists (fit-scoring) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
 
 May write: prospect memory (signs with their words, the score code adds up, dealbreakers, product, people, what is unknown). **Kept out:** threads, prices
 and discounts, other companies' records.

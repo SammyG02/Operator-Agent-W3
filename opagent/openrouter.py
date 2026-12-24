@@ -197,7 +197,7 @@ class OpenRouter:
         self.recent[model] = [*self.recent.get(model, []), ok][-8:]
 
     def _unreliable(self, model: str) -> bool:
-        """More than half of its last tries failed: asked only after the others, since every failed try costs a request (D86)."""
+        """More than half of its last tries failed: asked only after the others, since every failed try costs time and counts in our own cap (D86)."""
         last = self.recent.get(model, [])
         return len(last) >= 3 and sum(last) * 2 < len(last)
 

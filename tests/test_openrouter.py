@@ -268,7 +268,7 @@ def test_a_model_that_keeps_failing_rests_longer_each_time(tmp_path):
 
 
 def test_a_model_that_is_mostly_busy_goes_to_the_back_and_returns_when_it_recovers(tmp_path):
-    """24 Dec: the first model in line refused two tries out of three, and each refusal used a request (D86)."""
+    """24 Dec: the first model in line refused two tries out of three, and each refusal used a try (D86)."""
     f, m = client(tmp_path, OK)
     first, second = m.cfg["profiles"]["mid"][:2]
     busy = {"on": True}

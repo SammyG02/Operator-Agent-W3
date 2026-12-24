@@ -14,7 +14,7 @@ limits:
   deadline_s: 180          # one answer, over every attempt and wait
 thinking_tokens: 4000      # room to think on top of the agent's max_output_tokens; at 2000 many answers were cut off (D86)
 # The order comes from our own 1,494 tries of 23 and 24 Dec (D86): particle-1 was busy two times out of three, and as first in
-# line it wasted a request on most steps. Code also moves a model that keeps failing behind the others while it does.
+# line it wasted a try on most steps. Code also moves a model that keeps failing behind the others while it does.
 profiles:
   mid:                     # prospect and lead
     - nvidia/nemotron-3.5-super-vl:free

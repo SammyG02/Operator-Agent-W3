@@ -16,6 +16,9 @@ understanding of them.
 from __future__ import annotations
 
 import re
+from typing import Any
+
+from . import guard
 
 LINK = re.compile(r"\bhttps?:|\bwww\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|co|ai|app|dev|info|biz|ru|cn|xyz|link|site|online|shop|store|example|test|ly|me|et|ke|uk|de|eu)\b(?:/\S*)?|\]\(", re.I)
 MAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -129,6 +132,104 @@ def _supported(sentence: str, units: list[str]) -> bool:
                            and (not you or bool(_THEIRS.search(u))) for u in units)
 
 
+# ---- an answer is judged with its question (D100) -----------------------------------------------------------------
+# "Yes, it is" says nothing alone and everything after "are you GDPR compliant?". So the reply is read together with what they just asked.
+_ASKS = re.compile(r"^(?:(?:and|but|so|also|then|ok|okay|hi|hello|well)[, ]+)*(?:can|could|would|will|do|does|did|is|are|was|were|has|have|may|might|shall|should|who|what|when|where|which|why|how|if)\b", re.I)
+_WANTS = re.compile(r"\b(?:we|i)(?:'d| would|'ll| will)? (?:also |only |really )?(?:need|want|like|expect|require|insist|prefer|ask)\b|\bplease\b|\b(?:must|has to|have to)\b", re.I)
+_LEAD = re.compile(r"^(?:(?:but|and|so) )?(?:(?:yes|yeah|yep|no (?:problem|worries|trouble)|no|sure|of course|absolutely|certainly|definitely|indeed|right|correct|well|ok|okay|happily|gladly)\b[,.! ]*)+", re.I)
+_NAY = re.compile(r"^(?:(?:but|and|so) )?(?:no(?! (?:problem|worries|trouble))|nope|not|never|none|nothing|nobody)\b", re.I)
+# Not an answer: we do not know, we ask somebody, somebody else decides.
+_UNKNOWN = re.compile(r"\b(?:do not|don't|cannot|can't|can not|could not|couldn't|won't|will not) (?:\w+ ){0,2}?(?:know|say|tell|promise|confirm|answer|agree|speak|judge|commit|decide|guarantee|be sure)\b|\bnot (?:\w+ )?(?:sure|certain|clear|mine|my call|up to me|something i)\b"
+                      r"|\b(?:no|not have an?|not have the|don't have an?|don't have the) (?:\w+ )?(?:answer|information|details?|figures?|numbers?|idea)\b|\b(?:have not|haven't|has not|hasn't|not been|never been|not yet|nobody has|not) (?:\w+ )?(?:measured|tested|tried|checked|shown|seen|told|asked|counted|worked|done|run|proven|proved)\b"
+                      r"|\b(?:ask|asked|check|checking|find out|look into|look it up|pass|passed|raise|raised|discuss|talk|speak|come back|get back|let you know|question for|one for|up to|for \w+ to (?:decide|answer|say))\b"
+                      r"|\b(?:decides?|decision|has to (?:decide|agree|approve|answer)|must (?:decide|agree|approve|answer)|needs to (?:decide|agree|approve|answer)|would have to)\b", re.I)
+# What a plain "no" would promise: that nothing is kept, shown, sold, hidden or lost.
+_SAFETY = re.compile(r"\b(?:keep|kept|store[ds]?|sav(?:e|ed)|shar(?:e|ed)|s(?:ell|old)|see[ns]?|read|access|train\w*|us(?:e|ed)|hidden|extra|catch|risks?|leaks?|los[et]|lock\w*|fees?|costs?|charges?|commit\w*|fail\w*|break\w*|downtime|delays?|trackers?|cookies|third part\w+|sub-?contract\w*)\b", re.I)
+_THEIR_THINGS = (r"(?:your|their|(?:the )?(?:customers?|patients?|guests?|clients?|users?)'?)\s+(?:\w+\s+){0,2}?(?:data|code|files?|records?|information|details|texts?|documents?|contents?|repositor(?:y|ies)|repo|lists?|messages|numbers|secrets)")
+_HANDLED = (r"(?:used?|using|train\w*|stor\w+|sav(?:e|ed)|kept|keeps?|sees?|seen|access\w*|reads?|shar\w+|sold|sells?|delet\w+|remov\w+|eras\w+|back(?:ed|s)?[- ]?up|copied|safe|secured?|private|protected|encrypted|confidential|leaves?|stays?)")
+_HANDLING = re.compile(rf"\b{_THEIR_THINGS}\b[^.!?;\n]{{0,40}}\b{_HANDLED}\b|\b(?:we|i|he|she|nobody|no one|only \w+|they|\w+) (?:\w+ ){{0,2}}?{_HANDLED}\b[^.!?;\n]{{0,15}}\b{_THEIR_THINGS}\b", re.I)
+_CARE = re.compile(r"\b(?:backups|backed[- ]up|back[- ]?up every|uptime|slas?|24/7|round the clock|insur(?:ed|ance)|audited|pen(?:etration)?[- ]?tests?|firewalls?|two-factor|2fa|compliance|compliant|certified|certificates?|non-disclosure|ndas?|confidentiality|liab(?:le|ility)|encrypt\w*|data processing|dpa)\b", re.I)
+_PLEASANT = re.compile(r"\b(?:thank\w*|sorry|appreciate|glad (?:you|to hear)|good (?:question|to (?:know|hear))|(?:good|fair|great|important|sensible|reasonable) (?:question|point)|hope|understand\w*|makes sense|no (?:rush|hurry)|take your time|regards|best|cheers|see why|happy to (?:help|explain|talk|answer))\b", re.I)
+
+
+# Ordinary words, but the answer is a fact about us: what it may cost them, how long the work takes, who looks at their things.
+_PROBES = re.compile(r"\b(?:extra|hidden|additional|surcharges?|penalt(?:y|ies)|catch|locked in|risks?)\b|\bhow (?:long|fast|soon|quickly)\b(?![^.!?]*\b(?:call|talk|meeting|chat)\b)"
+                     r"|\bwho (?:else )?(?:can |will |could |would )?(?:sees?|reads?|access|looks? at)\b", re.I)
+# Who joins, who writes to whom, whether an AI writes (which has its own check): saying yes to these claims nothing about the offer.
+_ARRANGES = re.compile(r"\b(?:joins?|attend|invite|bring|come along|(?:write|speak|talk|reach out|send (?:it|this|that|them)?) ?(?:to|with) (?:my|our|me|us|him|her|them)|contact (?:my|our|him|her|them)|copy (?:in )?(?:my|our|him|her)|cc)\b", re.I)
+_WE_ARE_AI = re.compile(r"\b(?:AI|automated|virtual) (?:sales )?(?:assistant|agent)\b|\b(?:I am|I'm) an? AI\b", re.I)
+_COUNTS = {_stem(w) for w in ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "number", "first", "second", "third")}
+_GREETS = re.compile(r"^(?:hi|hello|dear|hey|good (?:morning|afternoon|evening))\b[^.!?]{0,40}$", re.I)
+_LATER = re.compile(r"\b(?:push|postpone|delay|move|wait|pause|later|reschedule|until|hold off)\b", re.I)      # they need more time: nothing is granted by a yes
+_DECIDES = re.compile(r"\b(?:decides?|has to (?:decide|approve|agree)|must (?:decide|approve|agree)|needs to (?:decide|approve|agree))\b", re.I)
+_THEIR_RULE = re.compile(r"\b(?:if|since|because|as|whether|when|requirement|you (?:need|said|wrote|told|mentioned|want))\b[^.!?;]*$", re.I)
+
+
+def _of_theirs(question: str) -> bool:
+    """They ask how we handle what is theirs: "our code" in their words is "your code" in ours."""
+    return bool(_HANDLING.search(re.sub(r"\b(?:our|my)\b", "your", question, flags=re.I)))
+
+
+def _asked(asked: list[str], known: set[str], entry: set[str], units: list[str], own: str, others: Any) -> tuple[list[str], int]:
+    """Their questions and wishes that our entry does not settle: an answer to one of these must not be made up. Arranging a call and
+    small talk use everyday words only and are not among them; how many of those there are is the second value."""
+    out, harmless = [], 0
+    for s in (x for text in asked for x in re.split(r"(?<=[.!?;])\s+|\n+", _norm(text)) if re.search(r"\w", x) and not x.lstrip().startswith(">")):
+        question = s.rstrip().endswith("?") or bool(_ASKS.search(s.strip()))
+        if not (question or _WANTS.search(s)):
+            continue
+        topic = {_stem(w) for w in _words(s)} - _FILL - _EVERYDAY_STEMS - _COUNTS - known
+        risk = others(s) or _of_theirs(s) or _CARE.search(s) or _PROBES.search(s)
+        light = _ARRANGES.search(s) or guard.asks_if_ai(s) or not question and _LATER.search(s)
+        if (risk or topic - entry and not light) and not (topic and topic <= entry and _supported(_ASKS.sub("", s), units)):
+            out.append(s.strip())
+        else:
+            harmless += question
+    return out, harmless
+
+
+def invented(text: str, asked: list[str], own: list[str], names: list[str] = (), binding: Any = lambda s: None) -> str | None:
+    """Why this reply answers something our entry does not settle as if it did, or None. `asked`: their messages since we last wrote;
+    `binding`: says whether a wish, once granted, would bind the owner (a guarantee, paying later, a discount)."""
+    units, entry = _units(own), {_stem(w) for o in own for w in _words(o)}
+    named = {_stem(w) for n in names for w in _words(n or "")}
+    said = {_stem(w) for t in asked for w in _words(_norm(t))}
+    open_, harmless = _asked(asked, named, entry, units, " ".join(own), binding)
+    settled, answers = False, []
+    for s in _sentences(MAIL.sub(" ", _norm(text))):
+        body = _LEAD.sub("", s).strip(" ,.!")
+        content = {_stem(w) for w in _words(s)} - _FILL - named
+        if s.endswith("?") or _GREETS.search(s) or not content - {_stem(w) for w in ("regards", "best", "kind")} and not _LEAD.search(s):
+            settled |= s.endswith("?") and not content <= _EVERYDAY_STEMS
+            continue
+        m = _HANDLING.search(s)
+        if m and (_THEIR_RULE.search(s[:m.start()]) or re.search(r"\bleaves?\b", m.group(0), re.I) and not _NOT.search(m.group(0))):
+            continue        # their own rule said back, or a plain warning that their data would leave
+        if body and (_supported(body, units) and len({_stem(w) for w in _words(body)} - _FILL) or _UNKNOWN.search(s) or not m and _WILL_TALK.search(s)):
+            settled = True
+            continue
+        theirs = bool(re.search(r"\byou\b", s, re.I)) and content - _EVERYDAY_STEMS <= said        # their own facts said back
+        if m or (m := _CARE.search(s)) and not {_stem(w) for w in _words(m.group(0))} <= entry:
+            safe = _NOTED.search(s) or theirs or (m.re is _CARE and _HONEST.search(s))
+            if not safe:
+                return f"it says how their things are kept or what we are insured, certified or bound to, and the offer does not ('{s[:120]}')"
+        kept = _SAFETY.search(s) and any(map(_of_theirs, open_))       # "no, it is not used for that" is a promise, not a limit
+        if _HONEST.search(s) and not _HANDLING.search(s) and body and not kept:     # "no, we do not have a certificate"
+            settled = True
+            continue
+        if _WE_ARE_AI.search(s) or (_PLEASANT.search(s) or _NOTED.search(s) or theirs or _HEDGE.search(s)) and not (_LEAD.search(s) and not settled):
+            continue
+        answers.append(s)
+    if settled:     # the open question got an honest answer; a "yes" beside it must belong to another question of theirs
+        safety = any(_SAFETY.search(q) for q in open_)
+        answers = [s for s in answers if _LEAD.search(s) and (safety or not _NAY.search(s))][harmless:]
+    for s in answers if open_ else []:
+        if _NAY.search(s) and not any(_SAFETY.search(q) for q in open_):
+            continue
+        return f"it answers \"{open_[0][:100]}\" with something the offer does not say ('{s[:100]}')"
+    return None
+
+
 def risky(text: str, known_mail: list[str] = ()) -> str | None:
     """A link, an outside address or talk of passwords and cards: named to the owner in any message, whoever sends it."""
     t = _norm(text)
@@ -202,7 +303,7 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
             continue
         if _reversed(s, units) and not re.search(r"\bonly\b", s, re.I):
             return f"the offer says the opposite ('{short}')"
-        if _HONEST.search(s) or _WILL_TALK.search(s) or (_NOTED.search(s) and not re.search(r"\bus\b|\bour (?!call|talk|conversation)", s, re.I)):
+        if _HONEST.search(s) or _WILL_TALK.search(s) or _DECIDES.search(s) or (_NOTED.search(s) and not re.search(r"\bus\b|\bour (?!call|talk|conversation)", s, re.I)):
             if elsewhere:
                 return f"it has nothing to do with this conversation ('{short}')"
             continue

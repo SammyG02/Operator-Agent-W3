@@ -482,7 +482,11 @@ class Policy:
             return None
         entry = self.reg.products.get(action.product or "")
         theirs = "\n".join(self.store.messages_from(action.prospect)) if action.prospect else ""
-        return plain.odd(action.text, plain.own_sentences(entry.data if entry else {}), theirs, self._names(action, owner), self._known_mail(action, owner))
+        own, names, words = plain.own_sentences(entry.data if entry else {}), self._names(action, owner), guard.own_words(entry.data if entry else None)
+        # A short answer means what was asked, so it is judged with their question (D100).
+        asked = self._new_from(action.to) if action.to else []
+        return plain.odd(action.text, own, theirs, names, self._known_mail(action, owner)) or \
+            plain.invented(action.text, asked, own, names, lambda s: guard.promise(s) or guard.binds(s, words) or percents_in(s) or _DISCOUNT_WORDS.search(s))
 
     def _tricked_lately(self, prospect: str | None, now: datetime) -> bool:
         owner = next(iter(self.reg.owners.values())).data["name"]

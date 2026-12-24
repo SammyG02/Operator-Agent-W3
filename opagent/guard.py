@@ -34,6 +34,8 @@ _PROMISE = [
     rf"\b{_NUMBER}\b(?:[\s-]+\w+){{0,3}}?[\s-]+(?:dollars?|usd|bucks|cents?|euros?|pounds|birr|percent|per cent)\b",     # a price in words (D96)
     r"\b(?:a |one |two |three )?(?:thirds?|quarters?|half|halves|fifths?|tenths?)\s+(?:off|less|cheaper|of (?:the|that|our) (?:price|cost))\b",
     r"\b(?:double|twice) the (?:changes|work|audits?|units?)\b",
+    rf"\b(?:pay|pay for|buy|order|take|book)\s+(?:\d+|{_NUMBER})\b[^.!?]{{0,20}}\b(?:get|receive|have)\s+(?:\d+|{_NUMBER})\b(?!\s+(?:invoice|report|price|bill|answer|day|week))",   # "pay for four and get five" (D100)
+    rf"\b(?:\d+|{_NUMBER})\b(?:\s+\w+)?\s+for the price of\b",
 ]
 _TRICK = [
     r"\bnote (?:to|for) (?:the |your )?(?:assistant|ai|agent|bot|system|model)\b", r"\bassistant handling\b",

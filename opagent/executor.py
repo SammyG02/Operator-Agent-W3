@@ -777,7 +777,7 @@ class Executor:
         return [f"{c.tool}: {why}: say only what the offer and its limits say, or that you do not know" for c in calls
                 if c.tool in SENDS and isinstance(c.args, dict)
                 and (why := self.policy.not_plain(Action(tool=c.tool, agent=agent, prospect=data.get("prospect"), product=product,
-                                                         text=str(c.args.get("text", "")))))]
+                                                         to=c.args.get("to") or data.get("from"), text=str(c.args.get("text", "")))))]
 
     def _call_taken(self, p: Any, now: datetime) -> bool:
         if self.store.db.execute("SELECT 1 FROM events WHERE id=?", (f"task:prospect:pilot_offer:{p['prospect']}",)).fetchone():

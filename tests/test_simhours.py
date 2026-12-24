@@ -57,6 +57,7 @@ class Run:
         assert self.sim.start()["accepted"] is True
         self.ev("tick", hour=9)
         self.decide(hour=10)
+        assert until(lambda: self.sim.send("status")["state"] == "idle")    # only then may a test write to the run's own database
         return self
 
     def stage(self, pid):

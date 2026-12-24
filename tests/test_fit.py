@@ -33,7 +33,8 @@ def research(facts, profile=PROFILE, product="delivery-harness", second=None):
 
 
 # ---- 1. the score ------------------------------------------------------------------------------------------------
-GOOD = {"fit_for": 'f0 "18 people"; f2 "returns desk"', "fit_against": "none"}
+GOOD = {"fit_for": 'f0 "18 people"; f2 "returns desk"', "fit_against": "none", "opening_detail": "its own returns desk",
+        "opening_question": "Which change to your returns desk has waited longest?"}
 
 
 def test_the_score_is_added_up_by_code_from_words_in_the_profile():

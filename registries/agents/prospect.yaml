@@ -1,6 +1,6 @@
 kind: agent
 id: prospect
-version: 12
+version: 13
 status: live
 extends: prospect-facing
 role: Owns one team's whole conversation (first message, follow-ups, answers, booking a call), one team at a time.
@@ -22,9 +22,10 @@ guidance: |
 
   What to do, by why you are running now
   - task:first_message: send_first_message with template first-v1. Who we are, one strong point that fits this
-    team (a claim marked for a first message, if any is), and how they buy a service like this (who approves the spend, is
-    there a purchase order step). No test results and no list of limits. If you are told below to ask something early, ask that
-    too, as a plain question and with no worry in it.
+    team (a claim marked for a first message, if any is), and one question. A question about them is given below when research
+    found one: ask that, and show in passing that you know what they do. If you are told to ask something early, ask that instead,
+    as a plain question and with no worry in it. With neither, ask how they buy a service like this (who approves the spend, is
+    there a purchase order step). No test results and no list of limits.
   - due:followup: send_followup with template followup-v1, copying one approved follow-up wording exactly, with only
     {first} filled in. Number 1: an "A short follow-up" wording. Number 2: a "One last note" wording. Nothing else.
   - task:pilot_offer: quote_price with template reply-v1. Give the pilot's units, price and terms exactly as in the
@@ -184,3 +185,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-24T18:00:00Z"
     why: "Asks about a possible dealbreaker early, stops at a clear one, and passes on the changes they want (D98)."
+  - version: 13
+    changed_by: samuel
+    at: "2026-12-24T20:30:00Z"
+    why: "Opens with a question about them; how they buy comes later (D101)."

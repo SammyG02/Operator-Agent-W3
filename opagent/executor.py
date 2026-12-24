@@ -233,7 +233,16 @@ class Executor:
         if data.get("why"):
             why.append(f"The lead says: {data['why']}")
         # The reasons quote their public profile: marked as outside text, like the profile itself.
-        return "\n\nWhy this team now, as data:\n" + wrap_untrusted(" ".join(why), "research") + ("\nAsk this early, as a plain question: " + " ".join(ask) if ask else "")
+        return "\n\nWhy this team now, as data:\n" + wrap_untrusted(" ".join(why), "research") + (
+            "\nAsk this early, as a plain question: " + " ".join(ask) if ask else self._opening_note(held))
+
+    @staticmethod
+    def _opening_note(held: dict[str, str]) -> str:
+        """The question that fits only them (D101). A possible dealbreaker is asked instead when there is one: one question is enough."""
+        if not all(held.get(k) for k in fit.OPENING):
+            return ""
+        return ("\nAsk them one question about what they do, this one or your own version of it. Leave how they buy for a later message:\n"
+                + wrap_untrusted(f"{held['opening_question']} (their profile says: {held['opening_detail']})", "research"))
 
     def _ask_owner(self, ap_id: str, action: Action, refs: list[str], reasons: list[str], now: datetime) -> bool:
         """Queue one exact action for the owner, with everything needed to decide (D75)."""
@@ -744,6 +753,10 @@ class Executor:
                         c.args.get("changes") or [] if not self._they_said(pr, x)]
             if fit.broken(self.store, pr) and c.tool in SELLS:
                 bad.append(f"{c.tool}: they have a dealbreaker: answer honestly with send_reply and offer nothing")
+        held = fit.record(self.store, pr) if data.get("task") == "first_message" else {}
+        if all(held.get(k) for k in fit.OPENING) and not fit.to_ask(self.store, pr):
+            bad += [f"{c.tool}: ask one question about what they do, such as: {held['opening_question']}" for c in calls if c.tool == "send_first_message"
+                    and isinstance(c.args, dict) and not fit.asks_it(str(c.args.get("text", "")), held["opening_detail"], held["opening_question"])]
         first = lambda address: re.split(r"[._+-]", (address or "").lower().split("@")[0])[0]
         team = {first(r["address"]) for r in self.store.db.execute(
             "SELECT DISTINCT address FROM messages WHERE prospect_id=?", (pr,))} | {first(p["contact"])}

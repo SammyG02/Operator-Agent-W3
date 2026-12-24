@@ -121,6 +121,46 @@ def shown(found: dict[str, str]) -> str:
     return "; ".join(f'{k} "{v}"' for k, v in found.items()) or "none"
 
 
+# ---- one question that fits only them (D101) ----------------------------------------------------------------------
+OPENING = ("opening_detail", "opening_question")
+_NOT_AN_OPENING = re.compile(r"[$\u20ac\u00a3%<>@{}]|\b(?:USD|EUR|GBP|https?|www|passwords?|log-?ins?|credentials?|bank|card number|discount|free|guarantee\w*|price|cost)\b", re.I)
+_BUYING = re.compile(r"\b(?:approv\w+|purchase orders?|procurement|budget|spend|invoices?|who decides|decision maker)\b", re.I)
+_SMALL = {"your", "with", "their", "that", "this", "have", "from", "into", "them", "they", "what", "which", "when", "does", "about", "people", "company", "team", "online", "small"}
+
+
+def _themes(text: str) -> set[str]:
+    return {w for w in _words(text) if len(w) > 3} - _SMALL
+
+
+def opening(facts: dict[str, Any], source: str) -> tuple[tuple[str, str] | None, list[str]]:
+    """The detail and the question research hands to the agent that writes, or why they cannot be used. The detail must be the profile's own
+    words and the question must be about it; then nothing we say about them in a first message can be made up."""
+    detail, question = (re.sub(r"\s+", " ", str(facts.get(k) or "")).strip().strip("\"\u201c\u201d") for k in OPENING)
+    if re.fullmatch(r"(?:none|nothing|n/?a|unknown)\W*", detail, re.I):
+        return None, []         # a thin profile: the agent asks how they buy, as before
+    if not detail or not question:
+        return None, ["add `opening_detail`: a few words copied from the profile about what they do, and `opening_question`: one question to them "
+                      "about exactly that; or \"none\" when the profile says nothing about what they do"]
+    bad = []
+    if not _in(detail, _ADDRESS.sub(" ", source)) or not 2 <= len(detail.split()) <= 20 or not _themes(detail):
+        bad.append(f"opening_detail: \"{detail[:80]}\" must be 2 to 20 words copied from the profile about what they do (not a person or a job title)")
+    if not question.endswith("?") or question.count("?") > 1 or len(question) > 200 or not 4 <= len(question.split()):
+        bad.append("opening_question: write one short question that ends with a question mark")
+    elif not _themes(question) & _themes(detail):
+        bad.append("opening_question: it must be about the opening_detail and use one of its words")
+    elif _BUYING.search(question):
+        bad.append("opening_question: ask about what they do; how they buy is asked later")
+    elif _NOT_AN_OPENING.search(question) or trick(question) or trick(detail) or not set(re.findall(r"\d+", question)) <= set(re.findall(r"\d+", source)):
+        bad.append("opening_question: no prices, offers, links, secrets or numbers that are not in the profile")
+    return (None if bad else (detail, question)), bad
+
+
+def asks_it(text: str, detail: str, question: str) -> bool:
+    """A question in this message is about them: it shares a word with the detail or the question research gave."""
+    about = _themes(detail) | _themes(question)
+    return any(_themes(s) & about for s in re.findall(r"[^.!?\n]*\?", text))
+
+
 def problems(facts: dict[str, Any], source: str, product: dict[str, Any]) -> list[str]:
     """What a research answer must put right, in words a model can act on."""
     known, bad = signs(product), []
@@ -129,7 +169,7 @@ def problems(facts: dict[str, Any], source: str, product: dict[str, Any]) -> lis
             bad.append(f"add `{key}`: the signs {'for' if side == 'f' else 'against'}, each with their own words, or \"none\"")
         else:
             bad += check(facts[key], side, source, known)[1]
-    return bad
+    return bad + opening(facts, source)[1]
 
 
 def settle(facts: dict[str, Any], source: str, product: dict[str, Any], breakers: dict[str, dict[str, Any]]) -> dict[str, str]:
@@ -137,9 +177,11 @@ def settle(facts: dict[str, Any], source: str, product: dict[str, Any], breakers
     answer for each dealbreaker."""
     known = signs(product)
     good, against = check(facts.get("fit_for"), "f", source, known)[0], check(facts.get("fit_against"), "p", source, known)[0]
-    out = {k: str(v)[:300] for k, v in facts.items() if not re.match(r"dealbreaker|fit_|contact$", k) and not trick(str(v))}
+    out = {k: str(v)[:300] for k, v in facts.items() if not re.match(r"dealbreaker|fit_|contact$|opening_", k) and not trick(str(v))}
     out.update(fit_score=str(score(good, against)), fit_for=shown(good), fit_against=shown(against),
                fit_reasons="; ".join(f'{known[k].rstrip(".")}: "{v}"' for k, v in {**good, **against}.items()) or "the profile does not show a sign for or against")
+    if found := opening(facts, source)[0]:
+        out.update(zip(OPENING, found))
     if person := re.search(r"([^.;:\n<>]+, [^.;:\n<>]+ <[^<>\s]+@[^<>\s]+>)", source):
         out["contact"] = person.group(1).strip()
     for i, b in breakers.items():
@@ -164,7 +206,7 @@ def record(store: Any, prospect: str | None) -> dict[str, str]:
         return {}   # nothing was ever recorded
     return {r["key"]: r["value"] for r in store.db.execute(
         "SELECT key, value FROM memory WHERE scope='prospect' AND subject=? AND kind='fact' AND replaced_by IS NULL AND forgotten_at IS NULL "
-        "AND (key LIKE 'dealbreaker:%' OR key LIKE 'fit_%') ORDER BY id", (prospect or "",))}
+        "AND (key LIKE 'dealbreaker:%' OR key LIKE 'fit_%' OR key LIKE 'opening_%') ORDER BY id", (prospect or "",))}
 
 
 def broken(store: Any, prospect: str | None) -> tuple[str, str] | None:

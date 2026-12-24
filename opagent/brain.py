@@ -73,6 +73,8 @@ class View:
         self.stop = "Read by code in what they wrote: this does not fit them" in prompt
         m = re.search(r"^Ask this early, as a plain question: (.+)$", prompt, re.M)
         self.ask_early = m.group(1).strip() if m else ""
+        pt = _PT.search(prompt, k) if (k := prompt.find("Ask them one question about what they do")) >= 0 else None
+        self.opening = pt.group(1).split(" (their profile says:")[0].strip() if pt else ""
 
     def _first_name(self) -> str:
         """Who we are writing to: the sender of the latest message, else the contact research found."""
@@ -198,6 +200,8 @@ class RuleBrain:
             good, against = [], []  # the training's own signs cannot be seen in a profile
         facts = {"fit_for": "; ".join(good) or "none", "fit_against": "; ".join(against) or "none",
                  "builds": builds, "size": size, "stack": stack, "contact": f"{name}, {role} <{addr}>",
+                 "opening_detail": builds, "opening_question": f"Which change to your {builds} has been waiting the longest?" if desk else
+                 f"What takes your engineers the most time when they change your {builds}?",
                  "unknown": "how they buy (who approves spend, purchase orders); when a pilot could start"}
         return _reply([{"tool": "write_prospect_record", "args": {"facts": facts, "product": product, "kind": "fact"}}],
                       f"Read {company} from the public profile only: for {facts['fit_for']}; against {facts['fit_against']}; "
@@ -306,7 +310,7 @@ class RuleBrain:
         if not v.pitch():
             return _reply([], "no introduction in the product entry: not writing")
         parts = [f"Hello {v.first},", v.pitch(), *(v.claims[c] for c in claim_ids)]
-        parts.append(("Would it help with the small changes waiting in your backlog?" if v.has_pilot() else
+        parts.append(v.opening or ("Would it help with the small changes waiting in your backlog?" if v.has_pilot() else
                       "Would it help your engineers get started with the harness?")
                      + " And how does your team usually buy a service like this: who approves the spend, and is there "
                        "a purchase order step?")
@@ -315,10 +319,10 @@ class RuleBrain:
         parts.append("Samuel")
         text = "\n\n".join(parts)
         return _reply([{"tool": "send_first_message", "args": {"text": text, "claims": claim_ids, "template": "first-v1"}},
-                       {"tool": "remember", "args": {"kind": "note", "facts": {"asked_buying": "yes (first message)"}}}],
+                       {"tool": "remember", "args": {"kind": "note", "facts": {"asked_buying": "no, later" if v.opening else "yes (first message)"}}}],
                       f"First message: strong points with evidence ({', '.join(claim_ids)}), "
                       + ("short form, following the owner's edit" if self._short(v) else "in full")
-                      + ", and a question about how they buy.")
+                      + (", and a question about what they do." if v.opening else ", and a question about how they buy."))
 
     def _followup(self, v: View) -> dict[str, Any]:
         second = bool(v.noted("followed_up"))

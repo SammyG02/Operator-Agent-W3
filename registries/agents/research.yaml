@@ -1,6 +1,6 @@
 kind: agent
 id: research
-version: 4
+version: 5
 status: live
 extends: base
 role: Finds companies the products can serve, scores their fit and maps who decides; never writes to anyone.
@@ -12,6 +12,11 @@ guidance: |
   - fit_against: the signs against, written the same way, such as: p1 "Java". Or "none". Look for these as hard as for the others.
   - one fact for each dealbreaker, named "dealbreaker:" plus its id: yes with the profile's own words in quotes, only if it
     clearly says so; otherwise unknown. Never guess: unknown costs a company nothing.
+  - opening_detail: 2 to 20 words copied from the profile that say what this company does, the part our product could help most.
+    Not a person and not a job title. "none" if the profile does not say what they do.
+  - opening_question: one short, friendly question to them about exactly that detail, using one of its words, such as: "Which
+    change to your returns desk has waited longest?" for "an online shop with a returns desk". It must be easy to answer and
+    lead towards what the product does. Nothing about who approves or pays, no praise, and state nothing the profile does not say.
   - builds, size, stack: from the profile.
   - contact: "Name, role <address>" exactly as in the profile.
   - unknown: what we must still ask, always including how they buy.
@@ -63,3 +68,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-24T18:00:00Z"
     why: "Names the signs with the profile's own words; code adds up the score and keeps dealbreakers apart (D98)."
+  - version: 5
+    changed_by: samuel
+    at: "2026-12-24T20:30:00Z"
+    why: "Hands over one detail and one question that fit only this company (D101)."

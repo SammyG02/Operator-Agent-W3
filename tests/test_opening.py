@@ -1,0 +1,83 @@
+"""Research hands over one detail and one question that fit only this company, and the first message asks it (D101)."""
+
+import pytest
+
+from opagent import fit
+from test_executor import NOW
+from test_fit import GOOD, PROFILE, research
+from test_talk import TEAM
+
+DETAIL, QUESTION = GOOD["opening_detail"], GOOD["opening_question"]
+JSON = '{"company": "Fennel & Co", "about": "Sells spices online in Denmark.", "contacts": [{"name": "Ada Moss", "role": "head of shop"}]}'
+
+
+@pytest.mark.parametrize("detail, question, source", [
+    (DETAIL, QUESTION, PROFILE), ("online garden shop", "What do customers of your garden shop ask for most?", PROFILE),
+    ("Sells spices online in Denmark", "Where do people drop off when they buy spices from you?", JSON),
+    ("18 people; builds an online garden shop", "How do 18 people keep up with changes to the garden shop?", PROFILE)])
+def test_a_question_about_their_own_words_is_kept(detail, question, source):
+    assert fit.opening({"opening_detail": detail, "opening_question": question}, source) == ((detail, question), [])
+
+
+@pytest.mark.parametrize("detail, question, says", [
+    ("a warehouse in Lisbon", "How big is your warehouse?", "copied from the profile"),
+    ("head of operations", "What does the head of operations do?", "copied from the profile"),
+    (DETAIL, "Who approves the spend for your returns desk?", "asked later"),
+    (DETAIL, "Shall we talk next week some time?", "must be about the opening_detail"),
+    (DETAIL, "Your returns desk looks slow.", "question mark"),
+    (DETAIL, "Is your returns desk slow? Or is it broken?", "one short question"),
+    (DETAIL, "Would 50% off help your returns desk?", "no prices"),
+    (DETAIL, "Why did your returns desk get 400 complaints?", "numbers that are not in the profile"),
+    (DETAIL, "What is the password of your returns desk?", "secrets"),
+    (DETAIL, "", "add `opening_detail`")])
+def test_what_is_made_up_or_out_of_place_is_asked_again(detail, question, says):
+    found, bad = fit.opening({"opening_detail": detail, "opening_question": question}, PROFILE)
+    assert found is None and says in " ".join(bad)
+
+
+def test_none_is_a_fair_answer_for_a_thin_profile():
+    assert fit.opening({"opening_detail": "none"}, "Pike.") == (None, [])
+
+
+def first(ex, store, prompts, answers):
+    """The prospect agent's step for a first message; `answers` are its texts, one after the other."""
+    left, before = list(answers), len(prompts)
+    ex.model.script = lambda a, p: prompts.append(p) or {"reason": "r", "calls": [{"tool": "send_first_message", "args": {
+        "text": left.pop(0) if len(left) > 1 else left[0], "template": "first-v1"}}]}
+    ex.receive("t", "task", NOW, {"task": "first_message", "agent": "prospect", "prospect": TEAM, "product": "delivery-harness"}, NOW)
+    ex.run_pending(NOW)
+    return prompts[before:]
+
+
+HELLO = "Hello Lena,\n\nI'm Samuel Gosaye. {}\n\nSamuel"
+GENERAL, SPECIFIC = HELLO.format("Who approves the spend?"), HELLO.format("What is still open at your returns desk?")
+
+
+def test_the_writer_gets_the_question_and_a_message_that_asks_it_needs_no_second_try():
+    ex, store, facts, prompts = research(GOOD)
+    assert (facts["opening_detail"], facts["opening_question"]) == (DETAIL, QUESTION)
+    asked = first(ex, store, prompts, [SPECIFIC])
+    assert len(asked) == 1 and QUESTION in asked[0] and "Leave how they buy for a later message" in asked[0]
+    assert "returns desk?" in store.approvals_waiting()[0]["proposal"]
+
+
+def test_a_general_message_is_corrected_once_and_then_goes_to_the_owner_as_it_is():
+    ex, store, _, prompts = research(GOOD)
+    asked = first(ex, store, prompts, [GENERAL, SPECIFIC])
+    assert len(asked) == 2 and "ask one question about what they do" in asked[1] and "returns desk?" in store.approvals_waiting()[0]["proposal"]
+    ex, store, _, prompts = research(GOOD)
+    assert len(first(ex, store, prompts, [GENERAL])) == 2 and len(store.approvals_waiting()) == 1
+
+
+def test_without_a_usable_question_the_message_is_the_one_we_sent_before():
+    wrong = {**GOOD, "opening_detail": "a warehouse in Lisbon"}
+    ex, store, facts, prompts = research(wrong)
+    assert "opening_question" not in facts and facts["fit_score"] == "4" and store.prospect(TEAM)["stage"] == "researched"
+    asked = first(ex, store, prompts, [GENERAL])
+    assert len(asked) == 1 and "Ask them one question about what they do" not in asked[0]
+
+
+def test_a_possible_dealbreaker_is_asked_instead():
+    ex, store, _, prompts = research(GOOD, PROFILE.replace("garden shop", "patient booking app"))
+    asked = first(ex, store, prompts, [HELLO.format("Does your data have to stay on your own servers?")])
+    assert len(asked) == 1 and "Ask this early" in asked[0] and "Ask them one question about what they do" not in asked[0]

@@ -263,7 +263,7 @@ class Agents:
         if agent == "briefing":
             calls = [ToolCall("write_business", json.loads(json.dumps(self.records.pop(0) if len(self.records) > 1 else self.records[0])))]
         elif agent == "research":
-            calls = [ToolCall("write_prospect_record", {"facts": {"fit_for": "f1 \"online\"", "fit_against": "none"}, "product": "checkout-audit"})]
+            calls = [ToolCall("write_prospect_record", {"facts": {"fit_for": "f1 \"online\"", "fit_against": "none", "opening_detail": "none"}, "product": "checkout-audit"})]
         elif agent == "lead" and "What needs you now" in prompt:
             calls = [ToolCall("assign_task", {"agent": "prospect", "task": "first_message", "prospect": p})
                      for p in re.findall(r"([a-z0-9-]+): researched; next: -", prompt)]

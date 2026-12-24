@@ -1070,3 +1070,17 @@ Evals v20 ran on it: 33 of 33 on three seeds with the stand-in, with the same en
 team hears the new price first and orders two days later. That run also showed two faults in the first version of these fixes, both corrected: the simulated owner took the price warning for a trick, and after a crash an order that had been placed could be reported as not placed.
 Cost: sometimes one more approval for the same order. Found in the same comparison and not corrected yet: short or invented answers where replies go out alone (gap 51) and a kind of customer a new owner excludes (gap 52).
 Lesson: an approval is for what was true when it was given; check again at the last step, and never drop anything silently. Connects to: R01, R02, R06, D15, D53, D69, D84, D98, CLAIMS gaps 9, 49, 50, 51, 52.
+
+
+**D100. A short answer means what was asked, and "never sell to supermarkets" is a rule for code.** (24 Dec, Samuel approved fixing gaps 51 and 52)
+(1) Where plain replies go out alone, "Yes, it is" went out to "Are you GDPR compliant?", because the reply was judged without the question. Now code reads what they asked since our last message together with our answer. When the
+offer does not settle the question, a yes, a "no problem" or a made-up fact is put back to the model once, and then waits for the owner. How their data is kept, insurance, certificates and backups always need the offer's own words. "I do not know, I will ask" goes out.
+Options: let every reply wait (safe, but the owner reads "Tuesday works" too), ask a second model to judge (costs requests and can be fooled), or read question and answer together in code (chosen).
+(2) An owner's "we never sell to supermarkets" names no company, so it was only shown to the agents. Now code reads the kinds from the brief, later changes and the colleagues' answers, and makes each one a dealbreaker (D98) on every product. A company that says it
+is one gets nothing, a message that was already waiting cannot go either, and the owner is asked and can overrule it. A company that only mentions the kind ("software for supermarkets") goes on as before, and the owner sees their words beside the first message.
+Options: block every mention (loses good customers), leave it to the model (nothing holds it), or stop only on a clear case and show the rest to the owner (chosen).
+Measured on examples written before the code and first run when it was finished: 25 of 25 invented answers held, 23 of 25 honest ones sent; for the kinds, 28 of 28 right (6 rules, 7 other sentences, 7 companies that are one, 8 that only mention it). We wrote them
+ourselves, so this is a sign, not a rate. Of 159 real-model replies we had kept, one more is held than before, and it is wrong: "your patient data never leaves your network".
+Evals v21 ran on it: 33 of 33 on three seeds with the stand-in, and the result table is the same as v20's line for line. No real model has met the two changes yet.
+Cost: some honest short answers wait for the owner, and a rule said in an unusual way is still missed (gaps 51 and 52). One slip while building: a new test file overwrote 53 older tests of the same name; the test count showed it, and they were put back unchanged.
+Lesson: judge an answer with its question, and count the tests, not only the passes. Connects to: R11, D84, D96, D98, D99, CLAIMS gaps 31, 45, 47, 51, 52.

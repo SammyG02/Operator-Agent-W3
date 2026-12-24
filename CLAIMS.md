@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v20.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v20.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v20.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v20.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v21.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v21.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v21.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v21.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -123,11 +123,12 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     does not list the pilot agent, which holds `book_training_session`, so the policy would refuse it. In the sales
     week that tool ran 0 times.
 31. **The learned rules are shown, not enforced.** An answer to `request_owner_decision` or from the owner's people
-    enters the agents' context as a rule (D74), but code enforces only the entries in `registries/rules/`.
+    enters the agents' context as a rule (D74), but code enforces only the entries in `registries/rules/`, the companies
+    the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v20 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v20.md` marks it.
+33. **One eval shows nothing on one seed.** In v21 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v21.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
@@ -165,8 +166,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     pilot offer, not in the first message or with a price it asked for. Whether a message "asks how it was tested" is judged by the model. The real-model months and rehearsals ran on the
     earlier wording, so no real model has been seen with this one.
 47. **A dealbreaker is read from word patterns, in English** (D98). A clear one in other words is missed by code and left to the agent, which is told to hand the team over. A sentence that
-    sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief there are none,
-    apart from the companies the brief says not to contact: other poor-fit signs only lower the score.
+    sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief the
+    only ones are the companies and the kinds of customers the brief excludes (gap 52): other poor-fit signs only lower the score.
 48. **The new rules for research, the lead and the pilot have not met a real model** (D98). The real-model months and rehearsals ran before them. Whether a free model writes the signs in the form we ask for is
     not known; when it does not, after one more try the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
@@ -174,11 +175,13 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     request ends the order in any wording that is read as a stop (gap 43).
 50. **The lead's sentences under the numbers of a report are checked by wording** (D99). The numbers are counted by code. A false sentence in an unusual form still gets through ("Our first
     customer has signed", "I got two teams to book a call"), and opinions ("everything is going well") are not checked. A missed call counts as no call, like a cancelled one.
-51. **Where plain replies go out alone, short or invented answers can get through** (D99, more examples of gap 45; found and not yet corrected). A reply is judged without the question it answers, so "Yes, it
-    is" to "Are you GDPR compliant?" and "Sure, no problem" to a 90-day guarantee went out, as did "Your code is never used to train any model" and "Backups run every night": 8 of 16
-    invented answers in our own test. One of 12 discounts in unusual words did too ("Pay for four and get five"). In our own sales month every reply waits for the owner.
-52. **A kind of customer that a new owner excludes is not blocked by code** (D99, not yet corrected). Companies the brief names are left alone by code, but "we never sell to supermarkets" is
-    only shown to the agents as a rule (gap 31).
+51. **Where plain replies go out alone, some short or invented answers still get through** (D99, corrected in D100, more of gap 45). A reply is now judged together with the question it answers, by words, in English.
+    Known to get through: a yes to a question made of everyday words only ("Is it fast?" "Yes.", "Will it work for us?" "Yes, I am sure.") and a yes when the entry has the question's words but not the answer ("Does it also
+    write tests?" "Naturally."). Known to wait although honest: "Sure, that would be good." to "Shall we talk next week?", and "I can't agree to that myself. Liya decides, so I have asked her." On 50 answers for another
+    trade, written before the rule, it held 25 of 25 invented ones and let 23 of 25 honest ones go; we wrote them ourselves, so this is a sign, not a rate. In our own sales month every reply waits for the owner.
+52. **Kinds of customers an owner excludes are read from their words, in English** (D100). "We never sell to supermarkets" now stops every company that says it is one. Other ways to say the rule are missed by code
+    ("Selling to schools is forbidden", "Only sell to cafes") and then depend on the model naming the kind with the owner's sentence. Other words for the same kind ("betting" for gambling) reach the owner only when
+    the research agent notices them. A company whose profile does not say what it is, is not caught. A company that is a customer already is left as it is. No real model has filled in the new field yet.
 
 ## Note to the owner
 

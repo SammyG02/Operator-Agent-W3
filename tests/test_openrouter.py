@@ -129,6 +129,21 @@ def test_the_providers_number_decides_the_day_and_a_reserve_is_kept(tmp_path):
     assert len(f.seen) == 4
 
 
+def test_one_failed_read_of_the_providers_number_does_not_end_a_run(tmp_path):
+    """D95: a month stopped half way because one read failed and our own count, which also holds failed tries, was past its cap."""
+    said = [300, None, None, 280]
+    f, m = client(tmp_path, OK, quota=lambda: said.pop(0) if said else None)
+    m.counter.per_day = 0
+    m.complete(**ASK)
+    for _ in range(3):
+        f.t += 61
+        m.complete(**ASK)       # 299 less our tries, twice, then the provider's own 280
+    assert m.left == 279
+    f.t += 700                  # ten minutes without a word: now it is unknown, and our own cap decides
+    with pytest.raises(ModelLimit, match="today's cap"):
+        m.complete(**ASK)
+
+
 def test_our_own_cap_counts_when_the_provider_does_not_say(tmp_path):
     f, m = client(tmp_path, OK)
     m.counter.per_day = 1

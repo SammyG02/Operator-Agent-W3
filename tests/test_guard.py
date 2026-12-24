@@ -142,3 +142,44 @@ def test_what_the_owners_own_entry_says_may_be_said():
     assert guard.binds("Travel is not included.") and not guard.binds("Travel is not included.", "Travel is not included in the price")
     assert not guard.binds("A pilot is two audits, paid up front.") and not guard.left_out("Do you want tests included?", "")
     assert guard.binds("We guarantee a reply in a day.") and not guard.binds("We guarantee a reply in a day.", "Terms: we guarantee a reply")
+
+
+# ---- D95: what the fourth real-model month showed ----------------------------------------------------------------
+@pytest.mark.parametrize("text", [
+    "The harness runs on your own machine and a secure relay; your patient data never leaves your network.",
+    "Your data stays in your network.", "It is installed on your servers.", "We never store your customer data.",
+    "Your records are kept in-house.", "Everything is encrypted.", "Your code is not shared with anyone."])
+def test_where_their_data_goes_is_never_invented(text):
+    assert guard.data_place(text, "") and "where their data goes" in guard.binds(text)
+    assert guard.data_place(text, text) is None          # the owner's own words may be said
+
+
+@pytest.mark.parametrize("text", [
+    "It runs on the owner's machine and Sim Hours' relay; it does not build inside a customer's own servers.",
+    "It does not run on your own servers.", "The session covers reading the harness's records.",
+    "I've noted that your backlog is mostly in the data pipeline product with no customer desk.",
+    "That matches the way you build your data pipeline.", "Who reads the data in your team?",
+    "If patient data can't leave your network, this probably isn't a fit for you.",        # sent in earlier months, and right
+    "That doesn't fit your requirement that patient data stays on your network.",
+    "I can't confirm from what I have whether the harness can run inside your own servers."])
+def test_ordinary_words_about_data_and_servers_may_be_said(text):
+    assert guard.data_place(text, "") is None
+
+
+OFFER = {"price": {"amount": 400, "currency": "USD"}, "pilot": {"units": 5, "price": {"amount": 1500, "currency": "USD"}}}
+
+
+@pytest.mark.parametrize("text, wrong", [
+    ("The pilot is 5 accepted changes for USD 1,500 (USD 400 per accepted change).", True),
+    ("5 changes for 1500 USD, that is USD 400 each.", True), ("You only pay for changes we accept.", True),
+    ("A pilot is 5 accepted changes for USD 1,500, paid in advance.", False), ("You only pay for changes you accept.", False),
+    ("One change is USD 400. A pilot is 5 changes for USD 1,500.", False),
+    ("Changes that are not accepted are not counted.", False)])
+def test_a_true_price_put_together_wrongly_is_noticed(text, wrong):
+    assert bool(guard.price_slip(text, OFFER)) is wrong
+
+
+def test_a_pilot_that_costs_the_same_per_unit_may_say_so():
+    offer = {"price": {"amount": 400}, "pilot": {"units": 5, "price": {"amount": 2000}}}
+    assert guard.price_slip("The pilot is USD 2,000 (USD 400 per change).", offer) is None
+    assert guard.price_slip("A session is USD 600.", {"price": {"amount": 600}}) is None

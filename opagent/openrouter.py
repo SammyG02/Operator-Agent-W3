@@ -150,6 +150,7 @@ class OpenRouter:
         self.quota = quota or (lambda: read_quota(self.cfg["base_url"], self.key))
         self.left: int | None = None        # what the provider said was left today, less our tries since then
         self.asked_at: float | None = None
+        self.said_at: float | None = None   # when the provider last told us its number
         self.resting: dict[str, float] = {}
         self.misses: dict[str, int] = {}  # failures in a row, per model
         self.recent: dict[str, list[bool]] = {}   # the last tries of each model, newest last
@@ -217,7 +218,14 @@ class OpenRouter:
         taken off, busy or not, so the number we act on is never higher than the real one for this process."""
         now = self.clock()
         if self.asked_at is None or now - self.asked_at >= 60:
-            self.left, self.asked_at = self.quota(), now
+            said = self.quota()
+            # One failed read is no news: the last number, less our tries since, stands for ten minutes (D95). Before, a
+            # single failed read made our own lower cap count, and that ended a month half way.
+            if said is not None:
+                self.left, self.said_at = said, now
+            elif self.said_at is None or now - self.said_at > 600:
+                self.left = None
+            self.asked_at = now
         if self.left is None:
             return False
         if self.left <= self.limits["keep_for_later"]:

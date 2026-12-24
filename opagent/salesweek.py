@@ -169,7 +169,7 @@ class SalesWeek:
     def _free_slots(self, r) -> str:
         """Free slots at least five days out (the message may wait a day for the owner and two for a slow reply),
         leaving out slots already offered to another team and not yet booked or released: a tentative hold."""
-        held = set()
+        held = self.store.offered_slots(r.prospect, (self.world.clock - timedelta(days=4)).isoformat())   # D95
         for e in self.store.db.execute("SELECT subject, value FROM memory WHERE scope='prospect' AND key='call_proposed' "
                                        "AND replaced_by IS NULL AND forgotten_at IS NULL"):
             if e["subject"] != r.prospect:  # a model may write the time with a space or a T

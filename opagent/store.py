@@ -7,6 +7,7 @@ Times are passed in (virtual time in the sales week), never read from the clock 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -213,6 +214,26 @@ class Store:
              json.dumps(refs), json.dumps(reasons), at, json.dumps(brief) if brief else None),
         )
         return cur.rowcount == 1
+
+    def offered_slots(self, but_not: str | None, since: str) -> set[str]:
+        """Call times other open teams were offered lately, read from our own drafts and messages: the latest offer of each
+        team holds its slot (D95). A real model often leaves out the note this used to rest on, and four teams were
+        offered the same hour. `since` lets an offer nobody answered go."""
+        latest: dict[str, tuple[str, set[str]]] = {}
+        rows = [(r["prospect_id"], r["at"], r["body"]) for r in self.db.execute(
+            "SELECT prospect_id, at, body FROM messages WHERE direction='out' AND at>=? AND prospect_id IS NOT NULL", (since,))]
+        rows += [(r["pr"], r["created_at"], r["text"]) for r in self.db.execute(
+            "SELECT json_extract(proposal,'$.prospect') pr, created_at, json_extract(proposal,'$.text') text FROM approvals "
+            "WHERE state IN ('waiting','approved') AND created_at>=?", (since,))]
+        rows += [(r["pr"], r["received_at"], r["text"]) for r in self.db.execute(
+            "SELECT json_extract(data,'$.action.prospect') pr, received_at, json_extract(data,'$.action.text') text FROM events "
+            "WHERE type='action_retry' AND state='new' AND received_at>=?", (since,))]
+        for pr, at, text in rows:
+            slots = set(re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", re.sub(r"(\d)T(\d)", r"\1 \2", text or "")))
+            if pr and pr != but_not and slots and at >= latest.get(pr, ("", set()))[0]:
+                latest[pr] = (at, slots)
+        gone = {r["prospect"] for r in self.pipeline() if r["stage"] in ("declined", "opted_out")}
+        return {s for pr, (_, slots) in latest.items() if pr not in gone for s in slots}
 
     def approvals_waiting(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM approvals WHERE state='waiting' ORDER BY created_at").fetchall()

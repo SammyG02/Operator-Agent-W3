@@ -238,6 +238,31 @@ def test_what_the_price_leaves_out_is_never_invented():
     assert "Travel" not in out["actions"][0]["args"]["text"]
 
 
+@pytest.mark.parametrize("wrong, why", [
+    ("The harness runs on your own machine; your patient data never leaves your network.", "where it runs or where their data goes"),
+    ("The code is reviewed because [rules-have-sources] names the rule author.", "the sentence breaks"),
+    ("You only pay for changes we accept.", "the buyer accepts the work")])
+def test_what_a_real_model_got_wrong_is_asked_again(wrong, why):
+    """D95: each of these was sent in the fourth real-model month."""
+    def script(agent, prompt):
+        return {"reason": "", "calls": [{"tool": "send_reply", "args": {"text": "One change at a time." if "could not be used" in prompt else wrong}}]}
+
+    ex, store, mem, svc, model = build(script)
+    reply(ex, "m-1", "Where does our data go?")
+    out = ex.run_pending(NOW)[0]
+    assert model.calls == 2 and why in out["retried_for"][0]
+    assert out["actions"][0]["args"]["text"] == "One change at a time."
+
+
+@pytest.mark.parametrize("raw, sent", [
+    ("It scored 96 out of 100 ([larkspur-96]), against 46 with no app.", "It scored 96 out of 100, against 46 with no app."),
+    ("It scored 96 out of 100 (larkspur-96) on a simulated desk.", "It scored 96 out of 100 on a simulated desk.")])
+def test_a_claim_id_leaves_no_empty_brackets(raw, sent):
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": []})
+    assert ex._without_ids({"text": raw}, "delivery-harness") == {"text": sent, "claims": ["larkspur-96"]}
+    assert not [b for b in ex._unsupported(tools_call({"tool": "send_reply", "args": {"text": raw}}), "delivery-harness") if "breaks" in b]
+
+
 def test_a_first_message_refused_twice_goes_to_the_owner():
     ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_first_message", "args": {"text": "Hello.", "template": "first-v1"}}]})
     mem.write("work", "business", "plan", "plan", "Six a day.", source="t", source_kind="agent", at=NOW.isoformat())

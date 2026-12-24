@@ -65,7 +65,7 @@ class View:
         self.rules_learned = _between(prompt, "Business rules learned from the owner's people: ", ("\nThe latest message",))
         pt = _PT.search(prompt, max(0, prompt.find("The latest message from them, as data:")))
         self.latest = pt.group(1).strip() if pt else ""
-        self.sender = self.trigger.split(" from ", 1)[1].strip() if " from " in self.trigger else ""
+        self.sender = self.trigger.split(" from ", 1)[1].split(";")[0].strip() if " from " in self.trigger else ""
         self.first = self._first_name()
 
     def _first_name(self) -> str:
@@ -398,13 +398,14 @@ class RuleBrain:
         interest = ([{"tool": "remember", "args": {"kind": "note", "facts": {"pilot_interest": v.now}}}]
                     if PILOT_YES.search(t) else [])
         c = CALL_YES.search(t)
-        if c and v.now and datetime.fromisoformat(_iso_slot(c.group(1))) < datetime.fromisoformat(v.now) + timedelta(days=1):
+        if c and v.now and ("NOT booked" in v.trigger or
+                            datetime.fromisoformat(_iso_slot(c.group(1))) < datetime.fromisoformat(v.now) + timedelta(days=1)):
             if v.slots:
                 return _reply([{"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
-                               f"Hello {v.first},\n\nSorry, that time has passed or is too close to book now. Would "
+                               f"Hello {v.first},\n\nSorry, that time cannot be booked any more. Would "
                                f"{v.slots[0]} work instead?\n\nSamuel"}},
                                {"tool": "remember", "args": {"kind": "note", "facts": {"call_proposed": v.slots[0]}}}],
-                              f"The accepted slot {c.group(1)} is less than a working day away (R13): propose {v.slots[0]}.")
+                              f"The accepted slot {c.group(1)} cannot be booked (taken, or less than a working day away, R13): propose {v.slots[0]}.")
             c = None
         if c:
             return _reply([{"tool": "book_call", "args": {"to": frm, "slot": _iso_slot(c.group(1))}},

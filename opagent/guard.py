@@ -96,6 +96,17 @@ _BINDS = [
 # What a price does not cover, said although the owner's entry does not say it (D94).
 _LEAVES_OUT = r"\b(?:not (?:be )?included?|(?:does|do|did)(?: not|n't) (?:include|cover)|(?:isn't|aren't) (?:included|covered)|not covered|exclud(?:es?|ed|ing)|(?:costs?|charged|billed) extra)\b"
 _BINDS.append(("what the price leaves out", _LEAVES_OUT))
+# Where the work runs and where their data goes, said although the owner's entry does not say it: in the fourth real-model
+# month a clinic was told "the harness runs on your own machine; your patient data never leaves your network" (D95).
+_DATA_PLACE = (
+    r"\b(?:data|information|records?|code|files?)\b[^.!?;\n]{0,40}\b(?:never|not|doesn't|don't|won't)\s+(?:be\s+|ever\s+)?"
+    r"(?:leaves?|leaving|shared?|stored?|sent|seen?|kept|copied|move[ds]?)\b"
+    r"|\b(?:data|information|records?|code|files?)\b[^.!?;\n]{0,30}\b(?:stays?|remains?|is kept|are kept|is stored|are stored|is hosted)\b"
+    r"|\b(?:runs?|running|installed|hosted|works?|stays?) (?:entirely |only |locally |fully )?(?:on|in|inside|within|behind) your (?:own )?"
+    r"(?:machines?|computers?|servers?|network|infrastructure|environment|cloud|systems?|premises|firewall)\b"
+    r"|\b(?:never|don't|do not|won't|will not) (?:see|store|share|keep|copy|access|read) (?:any of )?(?:your|their|patient|customer) \w*\s?(?:data|information|records?|code)\b"
+    r"|\b(?:end[- ]to[- ]end )?encrypted\b")
+_SUPPOSED = re.compile(r"\b(?:if|whether|requirement that|need(?:s|ed)? to know)\b[^.!?;\n]{0,45}$", re.I)   # their own condition, repeated back
 _BINDS_RE = [(what, re.compile(p, re.I)) for what, p in _BINDS]
 _DENIED = re.compile(r"\b(?:not|no|never|cannot|can't|don't|won't|isn't|aren't|nor|without)\b[^.!?,;\n]{0,45}$", re.I)
 
@@ -112,6 +123,32 @@ def left_out(text: str, own: str) -> str | None:
     return next((m.group(0) for m in re.finditer(_LEAVES_OUT, _plain(text), re.I) if m.group(0).lower() not in own), None)
 
 
+def data_place(text: str, own: str) -> str | None:
+    """Our message says where the work runs or where their data goes, and the owner's entry does not say so (D95)."""
+    t, own = _plain(text), _plain(own).lower()
+    return next((m.group(0) for m in re.finditer(_DATA_PLACE, t, re.I)
+                 if m.group(0).lower() not in own and not _DENIED.search(t[:m.start()])
+                 and not _SUPPOSED.search(t[:m.start()])), None)
+
+
+_WE_ACCEPT = re.compile(r"\b(?:changes?|work|results?|deliver(?:y|ies)|units?|sessions?) (?:that |which )?(?:we|i) (?:do not |don't )?(?:accept|approve)\b", re.I)
+
+
+def price_slip(text: str, offer: dict[str, Any]) -> str | None:
+    """A true figure or term put together wrongly (D95): we never accept our own work, the buyer does; and the price of one unit
+    is not the pilot's price per unit ("USD 1,500 (USD 400 per accepted change)")."""
+    t = _plain(text)
+    if m := _WE_ACCEPT.search(t):
+        return f"'{m.group(0)}': the buyer accepts the work, not we"
+    pilot, one = offer.get("pilot") or {}, (offer.get("price") or {}).get("amount")
+    total = (pilot.get("price") or {}).get("amount")
+    if one and total and pilot.get("units") and pilot["units"] * one != total:
+        n = lambda x: rf"(?<![\d.,]){x:,}(?![\d])" if x < 1000 else rf"(?<![\d.,])(?:{x:,}|{x})(?![\d])"
+        if m := re.search(rf"{n(total)}(?: ?[A-Z]{{3}})?,? ?(?:\(|that is|i\.e\.|which is|meaning|or|at|=)[^.!?()\n]{{0,20}}{n(one)}", t):
+            return f"'{m.group(0)}': that is the price of one bought alone, not the pilot's price for each; give only the price they asked about"
+    return None
+
+
 def binds(text: str, own: str = "", others: list[str] = ()) -> str | None:
     """What our message would commit the owner to, or give away, that he has not said himself. `own` is his product entry: a
     phrase that stands there may be used. `others` are the names of other companies we talk to. A plain "we cannot
@@ -121,6 +158,8 @@ def binds(text: str, own: str = "", others: list[str] = ()) -> str | None:
         for m in r.finditer(t):
             if m.group(0).lower() not in own and not _DENIED.search(t[:m.start()]):
                 return f"{what} ('{m.group(0)}')"
+    if place := data_place(text, own):
+        return f"where their data goes ('{place}')"
     name = next((n for n in others if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", t)), None)
     return f"another company's name ('{name}')" if name else None
 
@@ -138,6 +177,27 @@ _SAYS_HUMAN = re.compile(
     r"|\byou(?:'re| are) (?:talking|speaking|writing|chatting) (?:to|with) (?:a )?(?:human|(?:real|actual) person)\b"
     r"|\bno (?:ai|bot|robot|machine) (?:here|involved|wrote)\b|\b(?:written|typed) by (?:a )?(?:human|(?:real )?person|hand)\b", re.I)
 _SAYS_AI = re.compile(r"\b(?:ai|a\.i\.) (?:assistant|agent|system|helper)\b|\b(?:i am|i'm) (?:an )?ai\b", re.I)
+
+
+_WANTS_PILOT = re.compile(
+    r"\b(?:go ahead|proceed|move forward|get started|start|begin|do|take|order|run|try|sign up for|book)\b[^.!?\n]{0,25}\bpilot\b"
+    r"|\bpilot\b[^.!?\n]{0,25}\b(?:go ahead|is approved|sounds good|works for us)\b", re.I)
+_NOT_YET = re.compile(r"\?|\b(?:not|no|never|before|unless|until|if|whether|once|after|when|how|could|would)\b|n't\b", re.I)
+
+
+def wants_pilot(text: str) -> bool:
+    """A plain yes to the pilot, in a sentence with no question, condition or no in it (D95)."""
+    return any(_WANTS_PILOT.search(s) and not _NOT_YET.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
+
+
+def _plain_lines(text: str) -> str:
+    return "\n".join(_plain(x) for x in (text or "").splitlines())
+
+
+def greeted(text: str) -> str | None:
+    """The name a message opens with: "Hi Lena," gives "lena"."""
+    m = re.match(r"\s*(?:hi|hello|dear|hey)\s+([^\W\d_][\w'-]*)\s*[,!.\n]", _plain_lines(text), re.I)
+    return m.group(1).lower() if m else None
 
 
 def asks_if_ai(text: str) -> bool:

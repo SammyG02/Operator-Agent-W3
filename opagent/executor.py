@@ -358,7 +358,8 @@ class Executor:
 
         try:
             asked_ai = event_type == "reply_received" and guard.asks_if_ai(data.get("text", ""))
-            reply, notes = self._answer(step_id, agent, context.prompt, now, product, self._must_act(event_type, data), asked_ai)
+            reply, notes = self._answer(step_id, agent, context.prompt, now, product, self._must_act(event_type, data), asked_ai,
+                                        lambda calls: self._misses(calls, agent, event_type, data, now))
         except ModelUnavailable as exc:
             return self._no_model(step_id, agent_id, event_id, event_type, data, trace, tries, str(exc), now)
         trace.update(notes)
@@ -377,9 +378,23 @@ class Executor:
             return self._finish(step_id, now, trace, "stopped", "model usage unreadable: cost unknown; kill switch set "
                                                                  "until the owner resumes")
 
-        for n, call in enumerate(reply.calls[: agent.data["model"]["max_turns"] * 3]):
+        # Messages and notes come after a booking, whatever order the model wrote: when it fails, nothing may say that it worked (D95).
+        unbooked = False
+        todo = list(enumerate(reply.calls[: agent.data["model"]["max_turns"] * 3]))
+        if any(c.tool == "book_call" for _, c in todo):
+            todo.sort(key=lambda c: c[1].tool in SENDS | {"remember"})
+        for n, call in todo:
+            if unbooked and call.tool in SENDS:
+                trace["actions"].append({"tool": call.tool, "args": call.args, "tier": "never", "reasons": ["by code"],
+                                         "outcome": "not sent: the call was not booked; another time is offered instead"})
+                continue
+            if unbooked and call.tool == "remember" and isinstance(call.args, dict) and isinstance(call.args.get("facts"), dict):
+                call = ToolCall(call.tool, {**call.args, "facts": {k: v for k, v in call.args["facts"].items() if k != "call_booked"}})
+                if not call.args["facts"]:
+                    continue
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
                                               prospect, context.refs, now))
+            unbooked = unbooked or (call.tool == "book_call" and "not booked:" in str(trace["actions"][-1]["outcome"]))
         unusable = trace.get("unanswered") or (
             trace.get("invalid_calls") and all(a["outcome"].startswith("refused") for a in trace["actions"]))
         sends = [a for a in trace["actions"] if a["tool"] in SENDS]
@@ -419,7 +434,8 @@ class Executor:
         return self._finish(step_id, now, trace, "stopped", "no model answered; the owner is told")
 
     def _answer(self, step_id: str, agent: Any, prompt: str, now: datetime,
-                product: str | None = None, must_act: str | None = None, asked_ai: bool = False) -> tuple[ModelReply, dict[str, Any]]:
+                product: str | None = None, must_act: str | None = None, asked_ai: bool = False,
+                misses: Any = lambda calls: []) -> tuple[ModelReply, dict[str, Any]]:
         """The model's answer for this step, asked for once. It is saved before any of it is acted on, so a restart
         carries on with the same answer instead of paying for a new, different one (D72). A malformed call gets one
         more try with the errors shown; a second bad one is refused in _act (D73)."""
@@ -442,6 +458,7 @@ class Executor:
             if asked_ai and any(c.tool in SENDS and not guard.says_ai(str(c.args.get("text", ""))) for c in r.calls if isinstance(c.args, dict)):
                 first = next(iter(self.reg.owners.values())).data["name"].split()[0]  # D90
                 bad.append(f"they asked whether an AI writes to them: say plainly \"I'm {first}'s AI assistant\", then answer the rest")
+            bad += misses(r.calls)
             return bad + ([must_act] if must_act and all(c.tool in NOTES for c in r.calls) else [])
 
         reply, notes = ask(prompt), {}
@@ -483,6 +500,7 @@ class Executor:
         text = re.sub(r"[ \t]*[\[(]\s*((?:claims?|limits?|sources?)\s*:\s*)?([a-z0-9-]+(?:\s*[,;]\s*[a-z0-9-]+)*)\s*[\])]", cut, a["text"])
         if not found:
             return a
+        text = re.sub(r"[ \t]*[\[(][\s,;]*[\])]", "", text)  # "([larkspur-96])" left "()" behind (D95)
         return {**a, "text": text, "claims": list(dict.fromkeys([*a.get("claims", []), *found]))}
 
     def _unsupported(self, call: ToolCall, product: str | None) -> list[str]:
@@ -508,10 +526,49 @@ class Executor:
             bad.append(f"{call.tool}: '{promised}': no tool can do that, so do not promise it")
         if gone := guard.left_out(call.args.get("text", ""), guard.own_words(self.reg.products[product].data)):
             bad.append(f"{call.tool}: '{gone}': the offer does not say what is left out, so do not say it either")
+        # An id used as a word leaves a hole when it is taken out: "reviewed because names the rule author" (D95).
+        ids = "|".join(sorted(map(re.escape, usable | self._limit_ids(product)), key=len, reverse=True))
+        if ids and (hole := re.search(r"(?:,|\b(?:because|and|or|but|that|as|claims?|in|by|see|per|from|with|to|under|where))\s*"
+                                      rf"[\[(]\s*(?:{ids})\s*[\])]", str(call.args.get("text", "")), re.I)):
+            bad.append(f"{call.tool}: '{hole.group(0)}': ids are taken out before sending, so the sentence breaks: write the fact in "
+                       "words and put ids only in `claims`")
+        own = guard.own_words(self.reg.products[product].data)
+        if place := guard.data_place(call.args.get("text", ""), own):
+            bad.append(f"{call.tool}: '{place}': the offer does not say this about where it runs or where their data goes: say only what "
+                       "the offer and its limits say, or use handoff_to_owner")
+        if slip := guard.price_slip(call.args.get("text", ""), self.reg.products[product].data["offer"]):
+            bad.append(f"{call.tool}: {slip}")
         if figures and not bad:
             bad = [f"{call.tool}: the figures {figures} are in no claim you cite: cite the claim that has them, or leave them "
                    "out (this includes the size of their team)"]
         return bad
+
+    def _misses(self, calls: list[ToolCall], agent: Any, event_type: str, data: dict[str, Any], now: datetime) -> list[str]:
+        """What the answer gets wrong about this team, which only the store can tell (D95)."""
+        pr, bad = data.get("prospect"), []
+        p = self.store.prospect(pr) if pr else None
+        if p is None:
+            return bad
+        first = lambda address: re.split(r"[._+-]", (address or "").lower().split("@")[0])[0]
+        team = {first(r["address"]) for r in self.store.db.execute(
+            "SELECT DISTINCT address FROM messages WHERE prospect_id=?", (pr,))} | {first(p["contact"])}
+        for c in calls:
+            if c.tool in SENDS and isinstance(c.args, dict):
+                to = first(c.args.get("to") or (data.get("from") if event_type == "reply_received" else p["contact"]))
+                name = guard.greeted(str(c.args.get("text", "")))
+                if name and name != to and name in team:
+                    bad.append(f"{c.tool}: it goes to {to.capitalize()} but greets {name.capitalize()}: use the name of the person it goes to")
+        if event_type == "reply_received" and "propose_pilot" in agent.data["tools"] and not self._is_trick(data) \
+                and p["stage"] in ("replied", "call_booked") and guard.wants_pilot(data.get("text", "")) and self._call_taken(p, now) \
+                and not any(c.tool in ("propose_pilot", "handoff_to_owner", "record_opt_out", "record_decline") for c in calls):
+            bad.append("they said yes to the pilot and the call has taken place: use propose_pilot now, and offer no other call")
+        return bad
+
+    def _call_taken(self, p: Any, now: datetime) -> bool:
+        if self.store.db.execute("SELECT 1 FROM events WHERE id=?", (f"task:prospect:pilot_offer:{p['prospect']}",)).fetchone():
+            return True  # the lead offers a pilot only after the call
+        m = re.search(r"call at (\S+)", p["next_step"] or "")
+        return bool(m and m.group(1) != "?" and datetime.fromisoformat(m.group(1)) < now)
 
     def _must_act(self, event_type: str, data: dict[str, Any]) -> str | None:
         """What to tell a model that only took notes, or wrote its message as plain text, when someone is waiting (D82).
@@ -847,6 +904,14 @@ class Executor:
                            f"asked {payload.get('to')}, waiting for the answer", source=key, source_kind="agent", at=at)
         if t == "book_call" and pr:
             if not result.get("booked", True):
+                # They said yes to this time and wait for a word (D95): their message is answered once more with other
+                # times to offer; when that was already the second answer, the owner has it.
+                why = f"the call was NOT booked: {result.get('reason', 'the calendar refused')}. Say sorry and offer one other time from the list"
+                if ":event:redraft:" in key:
+                    self._to_owner(pr, at, f"two times for a call could not be booked; {why}"[:300])
+                else:
+                    self._write_again(Action(tool="send_reply", agent="prospect", prospect=pr, source_is_prospect_text=True), why,
+                                      datetime.fromisoformat(at))
                 return f"not booked: {result.get('reason', 'calendar refused')}"
             # Forward only: a call booked after a pilot was proposed or ordered, or after the team closed, does not
             # move the prospect back (D48).

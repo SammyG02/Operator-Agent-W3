@@ -323,7 +323,7 @@ class Session:
     def _free_slots(self, r: Any) -> str:
         if not self.world.has("calendar_slots"):
             return "No calendar connected: propose no time."
-        held = set()
+        held = self.store.offered_slots(r.prospect, (self.clock - timedelta(days=4)).isoformat())   # D95
         for e in self.store.db.execute("SELECT subject, value FROM memory WHERE scope='prospect' AND key='call_proposed' "
                                        "AND replaced_by IS NULL AND forgotten_at IS NULL"):
             if e["subject"] != r.prospect:

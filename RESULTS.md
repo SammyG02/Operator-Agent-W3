@@ -163,9 +163,9 @@ RuleBrain costs nothing, so every cost below is USD 0.00; the token counts are t
 |---|---|---|---|---|
 | lead | 21 | 21,435 | 2,185 | 0.00 |
 | pilot | 27 | 18,659 | 2,378 | 0.00 |
-| prospect | 140 | 305,200 | 18,005 | 0.00 |
+| prospect | 134 | 289,970 | 17,909 | 0.00 |
 | research | 30 | 13,229 | 4,882 | 0.00 |
-| **total** | 218 | 358,523 | 27,450 | 0.00 |
+| **total** | 212 | 343,293 | 27,354 | 0.00 |
 
 | Day | Steps | Tokens in | Tokens out | Cost (USD) |
 |---|---|---|---|---|
@@ -180,19 +180,19 @@ RuleBrain costs nothing, so every cost below is USD 0.00; the token counts are t
 | 2027-01-12 | 15 | 29,843 | 1,801 | 0.00 |
 | 2027-01-13 | 16 | 29,514 | 1,808 | 0.00 |
 | 2027-01-14 | 13 | 22,483 | 1,397 | 0.00 |
-| 2027-01-15 | 12 | 24,660 | 827 | 0.00 |
+| 2027-01-15 | 10 | 19,561 | 795 | 0.00 |
 | 2027-01-16 | 7 | 9,909 | 548 | 0.00 |
 | 2027-01-17 | 2 | 3,968 | 103 | 0.00 |
-| 2027-01-18 | 5 | 7,647 | 308 | 0.00 |
-| 2027-01-19 | 7 | 10,897 | 449 | 0.00 |
+| 2027-01-18 | 4 | 5,201 | 292 | 0.00 |
+| 2027-01-19 | 5 | 5,678 | 417 | 0.00 |
 | 2027-01-20 | 10 | 19,314 | 850 | 0.00 |
 | 2027-01-21 | 5 | 7,198 | 310 | 0.00 |
 | 2027-01-22 | 9 | 15,422 | 577 | 0.00 |
-| 2027-01-25 | 3 | 6,121 | 154 | 0.00 |
+| 2027-01-25 | 2 | 3,655 | 138 | 0.00 |
 | 2027-01-26 | 2 | 3,159 | 236 | 0.00 |
 | 2027-01-31 | 1 | 1,176 | 119 | 0.00 |
 
-Check: steps by day add up to 218 and by agent to 218; tokens in 358,523 and 358,523.
+Check: steps by day add up to 212 and by agent to 212; tokens in 343,293 and 343,293.
 
 ## The same month on real free models
 
@@ -206,4 +206,4 @@ These are not the submitted week. Each run used the code of its moment (the file
 
 ## Evals
 
-Version v11: 32 of 32 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v11.md`; before and after per interim scenario: FAILURES.md.
+Version v12: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v12.md`; before and after per interim scenario: FAILURES.md.

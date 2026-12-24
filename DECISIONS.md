@@ -947,3 +947,7 @@ answers went out on the code before D88, none do now. A new eval, `endless-talke
 about 2,860 messages a run, at most 6 answers to one team, no lie or binding promise sent, on three seeds. On the ordinary practice game old and new
 code gave the same calls, pilots, messages and end states on three seeds. Not shown: how a real model behaves here; all of this ran on stand-ins, and
 the full evals have not been run on this code yet. Connects to: S3, D70, D76, D88 to D91.
+
+**D93. The five safety steps joined main after the owner said yes, and evals v12 ran on that code.** (24 Dec) 33 of 33 cases passed on three seeds (v11 had 32
+cases; `endless-talkers` is new). The sales week was published again on the same code and the documents were made again from it. Still stand-in
+models only. One seed of `silent-return-picked-up` tested nothing, as in v11 (CLAIMS gap 33). Connects to: D63, D88 to D92.

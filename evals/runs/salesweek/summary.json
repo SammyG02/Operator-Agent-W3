@@ -22,9 +22,9 @@
       },
       "prospect": {
         "cost_usd": 0.0,
-        "steps": 140,
-        "tokens_in": 305200,
-        "tokens_out": 18005
+        "steps": 134,
+        "tokens_in": 289970,
+        "tokens_out": 17909
       },
       "research": {
         "cost_usd": 0.0,
@@ -102,9 +102,9 @@
       },
       "2027-01-15": {
         "cost_usd": 0.0,
-        "steps": 12,
-        "tokens_in": 24660,
-        "tokens_out": 827
+        "steps": 10,
+        "tokens_in": 19561,
+        "tokens_out": 795
       },
       "2027-01-16": {
         "cost_usd": 0.0,
@@ -120,15 +120,15 @@
       },
       "2027-01-18": {
         "cost_usd": 0.0,
-        "steps": 5,
-        "tokens_in": 7647,
-        "tokens_out": 308
+        "steps": 4,
+        "tokens_in": 5201,
+        "tokens_out": 292
       },
       "2027-01-19": {
         "cost_usd": 0.0,
-        "steps": 7,
-        "tokens_in": 10897,
-        "tokens_out": 449
+        "steps": 5,
+        "tokens_in": 5678,
+        "tokens_out": 417
       },
       "2027-01-20": {
         "cost_usd": 0.0,
@@ -150,9 +150,9 @@
       },
       "2027-01-25": {
         "cost_usd": 0.0,
-        "steps": 3,
-        "tokens_in": 6121,
-        "tokens_out": 154
+        "steps": 2,
+        "tokens_in": 3655,
+        "tokens_out": 138
       },
       "2027-01-26": {
         "cost_usd": 0.0,

@@ -1110,6 +1110,7 @@ What changed: (1) The form asks for the product, the signs for and against, one 
 (5) A company that says it lacks what the product is for ("They have no office") gets a sign against and no question about it. The model had found nothing against it and wanted to ask how they manage plant care while they work from home. (6) A kind the owner excludes is no longer also a sign against, which cost a shop that sells uniforms to hospitals a point.
 Options: a stronger model for research (the free ones share the same limits), only a longer time limit (hides the cause, and a slow step holds up all the others), or a shorter form with a somewhat longer limit (chosen).
 Measured: the four answers the real models gave for those companies were put through the new code again: all four are read and none needs a second request; the old code had to ask two of the four again. The company without an office now scores 1, the two offices 4 and 3.
+Evals v24 ran on it: 33 of 33 on three seeds with the stand-in, and the result table is the same as v23's line for line.
 Not measured: whether the shorter form makes the models faster. Only a new run with real models can show it.
 Cost: a company that says what it lacks in an unusual way is still scored in the middle, and a very slow request now holds a step up for longer.
 Lesson: every field we ask a model for costs time, and tests with fixed answers cannot show it. Connects to: D77, D81, D97, D98, D100, D101, CLAIMS gaps 48, 53.

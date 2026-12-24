@@ -168,8 +168,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 47. **A dealbreaker is read from word patterns, in English** (D98). A clear one in other words is missed by code and left to the agent, which is told to hand the team over. A sentence that
     sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief the
     only ones are the companies and the kinds of customers the brief excludes (gap 52): other poor-fit signs only lower the score.
-48. **The new rules for research, the lead and the pilot have not met a real model** (D98). The real-model months and rehearsals ran before them. Whether a free model writes the signs in the form we ask for is
-    not known; when it does not, after one more try the company gets the middle score and is still written to.
+48. **The new rules for the lead and the pilot have not met a real model, and those for research only once** (D98, D102). A rehearsal on a real free model on 24 Dec stopped while research was still working: 10 of 15 requests
+    failed, 8 of them because no full answer came in time, and no message was written. Of four companies, one answer was lost because of its shape. We made the form shorter and the code more forgiving; the same four answers
+    are now read, but no real model has seen the shorter form yet. When research still fails, the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
     that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. A stop
     request ends the order in any wording that is read as a stop (gap 43).
@@ -181,9 +182,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     trade, written before the rule, it held 25 of 25 invented ones and let 23 of 25 honest ones go; we wrote them ourselves, so this is a sign, not a rate. In our own sales month every reply waits for the owner.
 52. **Kinds of customers an owner excludes are read from their words, in English** (D100). "We never sell to supermarkets" now stops every company that says it is one. Other ways to say the rule are missed by code
     ("Selling to schools is forbidden", "Only sell to cafes") and then depend on the model naming the kind with the owner's sentence. Other words for the same kind ("betting" for gambling) reach the owner only when
-    the research agent notices them. A company whose profile does not say what it is, is not caught. A company that is a customer already is left as it is. No real model has filled in the new field yet.
+    the research agent notices them. A company whose profile does not say what it is, is not caught. A company that is a customer already is left as it is. One real model has filled in the new field, correctly, once (D102).
 53. **Whether a question about their own work gets more answers is not known** (D101). Research now hands the writer one detail and one question about it, and code checks both by words: a detail that is in the profile but
-    dull, or a question that is about it but clumsy, passes. No real model has written one yet, and the stand-in's customers do not answer better or worse because of the wording.
+    dull, or a question that is about it but clumsy, passes. A real model wrote four (D102): two were usable, one was clumsy, and one made no sense for its company and is now left out. No customer has seen one, and the stand-in's customers do not answer better or worse because of the wording.
 
 ## Note to the owner
 

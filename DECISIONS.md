@@ -1099,3 +1099,17 @@ The stand-in still hears 6 hidden facts instead of 7: one contact now names the 
 `tools/rehearse_hard.py` is that rehearsal: another trade, work for all four agents, and the cases the newest checks were made for. Tried with fixed answers only so far.
 Cost: up to one more request for research and one for the first message; how they buy is learned one message later. Not shown: any of this with a real model, or that customers answer it more often (gap 53).
 Lesson: check what one agent really hands to the next, not only that each does its own part. Connects to: R07, D42, D73, D77, D97, D98, CLAIMS gaps 48, 53.
+
+
+**D102. Ask research only for what code cannot find itself.** (24 Dec, Samuel asked to fix everything the rehearsal showed that matters for the graded run)
+The harder rehearsal (D101) ran once with real free models and stopped in its first phase: 15 requests, 5 usable answers, 10 failures, and no message went out. Eight requests got no full answer in time and two were refused by the provider (HTTP 429).
+Part of it was our own doing. Research's form had grown with D98 and D101, and the model thought longer about it: 3,412 and 3,962 output tokens for two companies, against 598 (median) in the rehearsal before those changes. At about 68 tokens a second that is right at our limit of 60 seconds.
+What worked: the brief was read correctly, "we never sell to hospitals" included, and the hospital got nothing and went to the owner.
+What changed: (1) The form asks for the product, the signs for and against, one detail and one question, and a dealbreaker only when the profile clearly names it. The contact, the score and what is still unknown come from code. (2) One request may take 90 seconds instead of 60, one answer 240 instead of 180.
+(3) An answer with the right content in the wrong shape is read: one company's answer was lost because the model put its fields one level too deep, and the second try never got an answer. (4) One sign that does not hold beside others that do is left out, without another request.
+(5) A company that says it lacks what the product is for ("They have no office") gets a sign against and no question about it. The model had found nothing against it and wanted to ask how they manage plant care while they work from home. (6) A kind the owner excludes is no longer also a sign against, which cost a shop that sells uniforms to hospitals a point.
+Options: a stronger model for research (the free ones share the same limits), only a longer time limit (hides the cause, and a slow step holds up all the others), or a shorter form with a somewhat longer limit (chosen).
+Measured: the four answers the real models gave for those companies were put through the new code again: all four are read and none needs a second request; the old code had to ask two of the four again. The company without an office now scores 1, the two offices 4 and 3.
+Not measured: whether the shorter form makes the models faster. Only a new run with real models can show it.
+Cost: a company that says what it lacks in an unusual way is still scored in the middle, and a very slow request now holds a step up for longer.
+Lesson: every field we ask a model for costs time, and tests with fixed answers cannot show it. Connects to: D77, D81, D97, D98, D100, D101, CLAIMS gaps 48, 53.

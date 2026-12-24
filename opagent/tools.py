@@ -63,7 +63,7 @@ def tidy(schemas: dict[str, dict[str, Any]], tool: str, args: Any) -> Any:
     if tool in schemas and isinstance(args, dict) and isinstance(args.get("facts"), dict):
         plain = (str, int, float, bool)
         facts = dict(args["facts"])
-        while isinstance(facts.get("facts"), dict):     # a real model put its whole answer one level too deep, twice, and all of it was lost (D102)
+        while isinstance(facts.get("facts"), dict):     # a real model put its whole answer one level too deep, and all of it was lost (D102)
             inner = facts.pop("facts")
             facts = {**facts, **inner}
         if tool == "write_prospect_record":

@@ -9,7 +9,7 @@ runs. D numbers refer to `DECISIONS.md`.
 | Agent | Role | Main tools (policy tier) | Wakes on |
 |---|---|---|---|
 | **lead** | Plans toward the goal, scores its forecast, assigns work, reports to the owner | assign_task, update_plan, write_forecast (act); write_owner_report (act and tell) | heartbeat, owner decisions, pilot changes, only if code finds work for it (D61) |
-| **research** | Names the signs of a fit with the profile's own words (code adds up the score), picks the product, lists unknowns, and gives the writer one detail and one question about this company (D101); writes to nobody | write_prospect_record (act) | new prospect |
+| **research** | Names the signs of a fit with the profile's own words (code adds up the score), picks the product, and gives the writer one detail and one question about this company (D101); writes to nobody | write_prospect_record (act) | new prospect |
 | **prospect** | Owns **one** team's whole conversation, from first message to pilot offer | first message, reply, price quote, discount (wait); follow-up, call booking, hand-off (act and tell); opt-out, decline, commitment, forget (act) | reply, follow-up due, task |
 | **pilot** | Places the signed pilot on the product's delivery channel and keeps the customer informed | submit_order (wait); send_customer_update (act and tell) | pilot task, order state change |
 

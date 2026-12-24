@@ -1032,3 +1032,24 @@ offer is the owner's (`tell_first`), and code adds it above the closing question
 warning. The names of simulated clients are no longer in anything the agent may send; they stay in the evidence.
 Cost: a team that asks only for the price hears the limit later, in the offer. In the stand-in's sales week the calls, pilots and end states stayed the same, which says nothing about how
 real customers react. Evals v18 ran on it: 33 of 33 on three seeds with the stand-in. The months with real models ran on the old wording. Connects to: R07, D9, D55, D56, CLAIMS gap 46.
+
+**D98. Who is worth writing to: points need the company's own words, two dealbreakers stop a sale, code counts.** (24 Dec, Samuel approved the seven changes and chose the two dealbreakers)
+We checked the three agents that do not write to customers. In four real-model months (120 companies scored), 47 of 48 good fits got 4 or 5, but so did 14 of 36 poor fits; about 74 of 120
+gave a reason the profile cannot show ("CTO can decide spend"). The lead never saw the score, so almost everybody was written to, mostly in alphabetical order. A weekly report said 0 calls when code
+had counted 7. A failed order would have been told to the customer without the owner.
+What changed: (1) Research names the signs it sees, each with the profile's own words. Code checks the words and adds up the score: 2 when nothing is known, one more for each sign for, one less for each
+against. (2) The lead sees the score and what to ask; best fits go first; a low score goes last, not out. (3) A clear dealbreaker sends nothing, and the owner is asked and can overrule. (4) A hint, such as
+"patient app", is asked about in the first message. (5) What customers write updates it: a clear dealbreaker gets one honest answer, then nothing is offered. (6) Code writes the numbers of a
+report and whether the goal is at risk; a sentence of the lead that counts differently is taken out. (7) A failed order comes to the owner first, and an order carries the changes the customer named.
+The two dealbreakers: their data cannot leave their own servers; they only want one large project. Both count only when the company clearly says so.
+Options for the score: trust the model's number (it gave 4 or 5 to nearly everybody), let code score alone (it cannot read a profile it has not seen), or the model points and code counts (chosen).
+Options for a poor fit: drop low scores (loses good teams with a thin profile), or drop only on a clear dealbreaker (chosen). What we read before deciding: sales practice keeps "does it fit" apart from "is it
+interested", treats a missing fact as unknown, and keeps disqualifiers apart from the score. No source shows that asking for quotes stops invented reasons; that part is our own idea.
+Measured with the stand-in, old and new code on the same three seeds (`evidence/fit-before-after.json`): the first message to a good fit came at place 11.0, 16.0 and 16.2 on average, now 8.9, 13.5 and 12.9 of 30. Calls 12 before, 13 now;
+pilots 4 and 4; all 30 companies still written to. For another trade, 10 companies and 8 sentences were written before the rules and run once after they were frozen: all 10 companies right (3 stopped, 7
+kept), 7 of 8 sentences right. The miss lets a "we only need a one-off party" through, which drops nobody. We wrote them ourselves, so this is a sign, not a rate.
+Found on the way: an answer the owner approved while the team was already with the owner was dropped when quiet hours delayed it. Corrected.
+Evals v19 failed one case at first: a first message that waited for quiet hours came back in the long form the owner had sent back meanwhile. The gap was older; the new order of teams only made
+it show. Such a message is now written again with the owner's note in view; the case was not changed.
+Cost: up to one more request when a reason is not in the profile or the order of teams is wrong; the owner gets one more kind of question. Not shown: any of this with a real model. Evals v19 ran on
+it: 33 of 33 on three seeds with the stand-in. Lesson: let the model point at the evidence and let code do the counting. Connects to: R06, R11, D4, D42, D61, D82, CLAIMS gaps 13, 47, 48.

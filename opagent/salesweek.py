@@ -27,7 +27,7 @@ from typing import Any
 
 import yaml
 
-from . import registry as registry_mod
+from . import fit, registry as registry_mod
 from .brain import RuleBrain
 from .context import Assembler
 from .executor import Executor
@@ -461,16 +461,14 @@ class SalesWeek:
         zero_price_after_change = [r for r in mail for c in change_at
                                    if _t(r["sent_at"]) >= c and re.search(r"USD 0(?![\d,.]*\d)", r["body"])]
         # The goal's measures, counted from the services' own records and read against the owner entry (audit A3,
-        # D57): a qualified call is a call in the owner's calendar with a team research scored as a fit (score >= 2,
-        # the same line the prospect agent uses to propose a call); a paid pilot is an order the delivery service holds.
+        # D57): a qualified call is a call in the owner's calendar with a team scored 2 or more and with
+        # no dealbreaker (the lead's reports count the same way, D98); a paid pilot is an order the delivery service holds.
         targets = {ms["id"]: ms["target"] for o in self.reg.owners.values() for ms in o.data["goal"]["measures"]}
         who = {r["address"].lower(): r["prospect_id"] for r in db.execute(
             "SELECT DISTINCT address, prospect_id FROM messages WHERE prospect_id IS NOT NULL")}
         called = {who.get(r["with_addr"].lower()) for r in db.execute("SELECT with_addr FROM sb_bookings WHERE kind='call'")}
         called.discard(None)
-        fit = {r["subject"]: int(r["value"]) for r in db.execute(
-            "SELECT subject, value FROM memory WHERE key='fit_score' AND replaced_by IS NULL") if r["value"].isdigit()}
-        qualified = sorted(p for p in called if fit.get(p, 0) >= 2)
+        qualified = fit.qualified(self.store, called)
         return {
             "label": self.label, "model": getattr(self.model, "name", "?"), "days": self.days,
             "start": _iso(self.start),

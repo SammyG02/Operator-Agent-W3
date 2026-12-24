@@ -1,7 +1,7 @@
 # Skill for the pilot agent: loaded into its context only when 'when' matches (D59).
 kind: skill
 id: status-update
-version: 1
+version: 2
 status: live
 owner: samuel
 description: How to keep the customer informed about their order.
@@ -10,6 +10,7 @@ when:
 steps:
 - Tell the customer the order's current state in one or two sentences, from order_state only.
 - Do not send an update the state no longer supports; a stale update is dropped.
+- A failed or cancelled order goes to the owner first; the customer hears it in words the owner has read.
 rules:
 - R09
 - R10
@@ -18,3 +19,7 @@ lineage:
   changed_by: samuel
   at: '2026-12-22T17:00:00Z'
   why: Skills listed in the agent entries made real, loaded on demand (D59, audit A6).
+- version: 2
+  changed_by: samuel
+  at: "2026-12-24T18:00:00Z"
+  why: "A failed order goes to the owner first (D98)."

@@ -25,7 +25,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": "live",
-  "updated_at": "2027-01-14T22:00:00+00:00"
+  "updated_at": "2027-01-16T14:00:00+00:00"
  },
  {
   "prospect": "birch-events",
@@ -51,7 +51,7 @@
   "next_step": null,
   "due_at": null,
   "last_contact": null,
-  "reason": "asked to be left alone (mkt-32)",
+  "reason": "asked to be left alone (mkt-40)",
   "order_state": null,
   "updated_at": "2027-01-08T10:00:00+00:00"
  },
@@ -123,7 +123,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-12T15:00:00+00:00"
+  "updated_at": "2027-01-22T22:00:00+00:00"
  },
  {
   "prospect": "fjord-fitness",
@@ -151,7 +151,7 @@
   "last_contact": null,
   "reason": "they said: Thanks, but we've decided to hire a contractor instead.",
   "order_state": null,
-  "updated_at": "2027-01-15T08:00:00+00:00"
+  "updated_at": "2027-01-14T08:00:00+00:00"
  },
  {
   "prospect": "harbor-hostels",
@@ -159,13 +159,13 @@
   "product": "delivery-harness",
   "contact": "zeynep@harborhostels.sandbox.test",
   "timezone": "Europe/Berlin",
-  "stage": "contacted",
+  "stage": "quiet",
   "next_step": null,
   "due_at": null,
   "last_contact": null,
-  "reason": null,
+  "reason": "no reply after two follow-ups (R08)",
   "order_state": null,
-  "updated_at": "2027-01-12T15:00:00+00:00"
+  "updated_at": "2027-01-24T14:00:00+00:00"
  },
  {
   "prospect": "juniper-cart",
@@ -179,7 +179,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": "live",
-  "updated_at": "2027-01-16T14:00:00+00:00"
+  "updated_at": "2027-01-14T22:00:00+00:00"
  },
  {
   "prospect": "kestrel-pay",
@@ -207,7 +207,7 @@
   "last_contact": null,
   "reason": "they said: Thanks, but we've decided to hire a contractor instead.",
   "order_state": null,
-  "updated_at": "2027-01-10T13:00:00+00:00"
+  "updated_at": "2027-01-09T14:00:00+00:00"
  },
  {
   "prospect": "meadowlark-meals",
@@ -235,7 +235,7 @@
   "last_contact": null,
   "reason": "no reply after two follow-ups (R08)",
   "order_state": null,
-  "updated_at": "2027-01-20T08:00:00+00:00"
+  "updated_at": "2027-01-17T15:00:00+00:00"
  },
  {
   "prospect": "orchid-health-desk",
@@ -247,9 +247,9 @@
   "next_step": null,
   "due_at": null,
   "last_contact": null,
-  "reason": "asked to be left alone (mkt-12)",
+  "reason": "asked to be left alone (mkt-2)",
   "order_state": null,
-  "updated_at": "2027-01-06T02:00:00+00:00"
+  "updated_at": "2027-01-05T02:00:00+00:00"
  },
  {
   "prospect": "pallet-and-pine",
@@ -277,7 +277,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-20T14:00:00+00:00"
+  "updated_at": "2027-01-23T07:00:00+00:00"
  },
  {
   "prospect": "quarry-logistics",
@@ -291,7 +291,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-22T22:00:00+00:00"
+  "updated_at": "2027-01-24T07:00:00+00:00"
  },
  {
   "prospect": "riverstone-gym",
@@ -319,7 +319,7 @@
   "last_contact": null,
   "reason": "they said: Thanks, but from what you describe it doesn't fit our stack.",
   "order_state": null,
-  "updated_at": "2027-01-08T14:00:00+00:00"
+  "updated_at": "2027-01-08T08:00:00+00:00"
  },
  {
   "prospect": "tamarind-ledger",
@@ -347,7 +347,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-13T06:00:00+00:00"
+  "updated_at": "2027-01-12T15:00:00+00:00"
  },
  {
   "prospect": "umber-furniture",
@@ -361,7 +361,7 @@
   "last_contact": null,
   "reason": "they said: Thanks, but we've decided to hire a contractor instead.",
   "order_state": null,
-  "updated_at": "2027-01-09T02:00:00+00:00"
+  "updated_at": "2027-01-08T02:00:00+00:00"
  },
  {
   "prospect": "vela-insurance-desk",
@@ -375,7 +375,7 @@
   "last_contact": null,
   "reason": "they said: Thanks, but we've decided to hire a contractor instead.",
   "order_state": null,
-  "updated_at": "2027-01-08T22:00:00+00:00"
+  "updated_at": "2027-01-07T22:00:00+00:00"
  },
  {
   "prospect": "willow-pets",
@@ -389,7 +389,7 @@
   "last_contact": null,
   "reason": "no reply after two follow-ups (R08)",
   "order_state": null,
-  "updated_at": "2027-01-20T14:00:00+00:00"
+  "updated_at": "2027-01-20T06:00:00+00:00"
  },
  {
   "prospect": "yarrow-tools",
@@ -403,7 +403,7 @@
   "last_contact": null,
   "reason": "no reply after two follow-ups (R08)",
   "order_state": null,
-  "updated_at": "2027-01-20T14:00:00+00:00"
+  "updated_at": "2027-01-20T13:00:00+00:00"
  },
  {
   "prospect": "zephyr-bikes",
@@ -415,8 +415,8 @@
   "next_step": null,
   "due_at": null,
   "last_contact": null,
-  "reason": "asked to be left alone (mkt-34)",
+  "reason": "asked to be left alone (mkt-31)",
   "order_state": null,
-  "updated_at": "2027-01-08T08:00:00+00:00"
+  "updated_at": "2027-01-07T14:00:00+00:00"
  }
 ]

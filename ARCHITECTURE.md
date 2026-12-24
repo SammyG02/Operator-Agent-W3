@@ -9,7 +9,7 @@ runs. D numbers refer to `DECISIONS.md`.
 | Agent | Role | Main tools (policy tier) | Wakes on |
 |---|---|---|---|
 | **lead** | Plans toward the goal, scores its forecast, assigns work, reports to the owner | assign_task, update_plan, write_forecast (act); write_owner_report (act and tell) | heartbeat, owner decisions, pilot changes, only if code finds work for it (D61) |
-| **research** | Scores a company's fit from its public profile, picks the product, lists unknowns; writes to nobody | write_prospect_record (act) | new prospect |
+| **research** | Names the signs of a fit with the profile's own words (code adds up the score), picks the product, lists unknowns; writes to nobody | write_prospect_record (act) | new prospect |
 | **prospect** | Owns **one** team's whole conversation, from first message to pilot offer | first message, reply, price quote, discount (wait); follow-up, call booking, hand-off (act and tell); opt-out, decline, commitment, forget (act) | reply, follow-up due, task |
 | **pilot** | Places the signed pilot on the product's delivery channel and keeps the customer informed | submit_order (wait); send_customer_update (act and tell) | pilot task, order state change |
 
@@ -37,7 +37,7 @@ wakes the pilot agent when the state moves. A second signed team is told once th
 - **One prospect agent per team, not separate outreach and conversation agents (D2).** One thread lives in one
   context, so two agents cannot give one team two answers. Measured on three seeds against a merged agent that also
   sees the whole pipeline: no split step saw another team, every merged step did, and the merged prompts were larger,
-  with the same number of supported end states (`evals/results/v18.md`, last table).
+  with the same number of supported end states (`evals/results/v19.md`, last table).
 - **Research is separate** because it reads untrusted profiles: it has no tool that contacts anyone, and no prices.
 - **The lead is separate** because it needs every team in one line each, and must not quote prices or see threads.
 - **Pilot is where one agent might do better.** Its work is small enough to fold into the prospect agent. It stays apart

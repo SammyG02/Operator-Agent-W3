@@ -1,16 +1,18 @@
 kind: agent
 id: pilot
-version: 4
+version: 5
 status: live
 extends: prospect-facing
 role: After a team signs and the owner approves, places the order on the product's delivery channel, tracks it and keeps the customer informed.
 goal_measure: Paid pilots ordered and delivered.
 guidance: |
   - task:pilot: if the order state is "no order yet", call submit_order once: order_id "pilot-" plus the company name in
-    small letters with dashes for spaces, kind new_product, client_name exactly the company name, and request_text with
-    the signed terms' units. If an order exists, do nothing.
+    small letters with dashes for spaces, kind new_product, and client_name exactly the company name. Code writes the terms
+    and the changes the team asked for. If an order exists, do nothing.
   - pilot_status_changed: send_customer_update with template update-v1, copying one approved update wording exactly,
     with only {first} and {stage} filled in, from the order state. When the state is live, use the "It is live" wording.
+    When it failed or was cancelled, write instead, in two or three sentences: their pilot order has stopped, the owner is
+    looking at it and will write to them. No cause, no date, no promise. The owner reads it before it goes.
 instructions: |
   Why you are running now: {trigger} (at {now}).
   Pilot for {company_name} on {product_name}. Signed terms: {pilot_terms}
@@ -62,3 +64,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-23T23:00:00Z"
     why: "Fixed guidance for a real model; sees the approved update wording (D77)."
+  - version: 5
+    changed_by: samuel
+    at: "2026-12-24T18:00:00Z"
+    why: "A failed order goes to the owner first, and the order lists the changes the customer wants (D98)."

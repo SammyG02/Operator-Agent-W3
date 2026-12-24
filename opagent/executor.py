@@ -18,12 +18,12 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import consent, guard, inbox, talk, tools as toolbox
-from .context import Assembler, ContextTooLarge, Request, tokens
+from . import consent, fit, guard, inbox, talk, tools as toolbox
+from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
-from .policy import (CONTACTS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, unsupported_figures,
+from .policy import (CONTACTS, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, unsupported_figures,
                      without_their_limits)
 from .registry import Registry
 from .store import Store
@@ -49,6 +49,7 @@ RESERVED = {"to", "text", "claims", "template", "tool", "prospect", "refs", "age
 MODEL_RETRIES = (timedelta(minutes=10), timedelta(hours=1), timedelta(hours=4))
 # Stages after which a deferred message is no longer wanted.
 CLOSED = ("declined", "opted_out", "handed_to_owner")
+_NUMBER = {"no": "0", "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"}
 
 
 def _iso(t: datetime) -> str:
@@ -92,13 +93,88 @@ class Executor:
                 # They wrote: a quiet prospect is live again (R08), and follow-up counting restarts from this reply.
                 self.store.set_stage(p["prospect"], "replied", _iso(at), next_step=p["next_step"])
             self._read_consent(event_id, data, received_at)
-            if self._is_trick(data):
+            if not self._is_trick(data):
+                self._read_dealbreaker(event_id, data, received_at)
+            else:
                 # R11: the owner is told even if the agent does not notice (D70); the notice never copies the text.
                 who = data.get("prospect") or data["from"]
                 self.mem.write("work", "owner", "owner_notice", f"instruction_refused:{event_id}",
                                f"A message from {who} gave instructions to the agents; none was followed ({event_id}).",
                                source=event_id, source_kind="system", at=_iso(received_at))
         return new
+
+    # ---- does it still fit (D98) ----------------------------------------------------------------------------------
+    def _read_dealbreaker(self, event_id: str, data: dict[str, Any], now: datetime) -> None:
+        """What they write can settle a dealbreaker. A clear yes stops the selling at once; a hint is kept, so it is asked about."""
+        pr = data.get("prospect")
+        p = self.store.prospect(pr) if pr else None
+        if p is None or p["stage"] in ("opted_out", "declined") or self.store.contact_hold(pr):
+            return
+        on_record = fit.record(self.store, pr)
+        for i, b in fit.dealbreakers(self.reg).items():
+            found = fit.reads(data.get("text", ""), b)
+            old = on_record.get(f"dealbreaker:{i}", "unknown")
+            if found is None or old.startswith(("yes", "overruled")) or (found[0] == "maybe" and old != "unknown"):
+                continue
+            self.mem.write("prospect", pr, "fact", f"dealbreaker:{i}", f'{found[0]}: "{found[1]}"', source=event_id,
+                           source_kind="prospect_text", at=_iso(now))
+            if found[0] == "yes":
+                self._stop_selling(pr, p["product"], i, b, found[1], event_id, now)
+
+    def _stop_selling(self, pr: str, product: str | None, breaker: str, b: dict[str, Any], words: str, source: str, now: datetime) -> None:
+        """The score goes to 0 and the owner is asked once, with the company's own words. The policy refuses every selling step
+        until the owner overrules it."""
+        self.mem.write("prospect", pr, "fact", "fit_score", "0", source=source, source_kind="system", at=_iso(now))
+        self._ask_owner(f"fit:{pr}:{breaker}", Action(tool="sell_anyway", agent="system", prospect=pr, product=product), [], [
+            f"{b['question']} They say: \"{words}\" ({source}). Nothing more is offered to them. Approve: we go on anyway. Refuse: we leave them."], now)
+
+    def _decide_fit(self, ap_id: str, approved: bool, now: datetime) -> dict[str, Any]:
+        """The owner's word on a dealbreaker. Yes: it is overruled, the score is added up again and the work goes on where it stopped."""
+        _, pr, breaker = ap_id.split(":", 2)
+        at, p = _iso(now), self.store.prospect(pr)
+        rec = {"tool": "sell_anyway", "tier": "wait_for_approval", "approval": ap_id, "approved_by_owner": approved}
+        if p is None or p["stage"] in ("opted_out", "declined"):
+            return {**rec, "outcome": f"nothing changes: the team is {p['stage'] if p else 'unknown'}"}
+        if not approved:
+            if p["stage"] not in CLOSED:
+                self.store.set_stage(pr, "handed_to_owner", at, reason=f"not a fit ({breaker}); the owner agreed to stop")
+            return {**rec, "outcome": "the owner agreed to stop"}
+        facts = fit.record(self.store, pr)
+        self.mem.write("prospect", pr, "fact", f"dealbreaker:{breaker}", "overruled by the owner", source=ap_id, source_kind="owner", at=at)
+        self.mem.write("prospect", pr, "fact", "fit_score", str(fit.score(dict(fit.quoted(facts.get("fit_for"))), dict(fit.quoted(facts.get("fit_against"))))),
+                       source=ap_id, source_kind="owner", at=at)
+        if p["stage"] == "handed_to_owner" and (p["reason"] or "").startswith("a dealbreaker"):   # not one that is with the owner for something else
+            wrote = self.store.messages_with(p["contact"]) if p["contact"] else []
+            self.store.set_stage(pr, "replied" if wrote else "researched", at)
+        return {**rec, "outcome": "overruled by the owner; the work goes on"}
+
+    def _profile(self, prospect: str | None, product: str | None = None) -> str:
+        """The public text research worked from, read again so its answer can be checked against it."""
+        try:
+            return self.ctx.resolvers["market:profile(one)"](Request(agent="research", product=product, prospect=prospect))
+        except KeyError:
+            return ""
+
+    def _fit_note(self, event_type: str, data: dict[str, Any], product: str | None) -> str:
+        """What the agent that writes must know about the fit, put under its prompt by code."""
+        pr = data.get("prospect")
+        if not pr or self.store.prospect(pr) is None or not (event_type == "reply_received" or data.get("task") == "first_message"):
+            return ""
+        breakers, held = fit.dealbreakers(self.reg), fit.record(self.store, pr)
+        if stop := fit.broken(self.store, pr):
+            return ("\n\nRead by code in what they wrote: this does not fit them (" + stop[0] + "). Answer in one short, friendly send_reply: say "
+                    "plainly that we cannot do this, using the limits above, and thank them. Offer no call, price or pilot. The owner is told already.")
+        ask = [breakers[i]["question"] for i in fit.to_ask(self.store, pr) if i in breakers]
+        if event_type == "reply_received":
+            lines = [f"- {b['question']}" for b in breakers.values()]
+            known = fit.signs(self.reg.products[product].data) if product in self.reg.products else {}
+            return ("\n\nDealbreakers, true only if they clearly say so:\n" + "\n".join(lines) if lines else "") + (
+                "\n\nSigns of a fit (f) and against it (p): " + "; ".join(f"{k} {v}" for k, v in known.items()) if known else "")
+        why = [f"Fit {fit.rank(self.store, pr)} of 5" + (f": {held['fit_reasons']}" if held.get("fit_reasons") else "") + "."]
+        if data.get("why"):
+            why.append(f"The lead says: {data['why']}")
+        # The reasons quote their public profile: marked as outside text, like the profile itself.
+        return "\n\nWhy this team now, as data:\n" + wrap_untrusted(" ".join(why), "research") + ("\nAsk this early, as a plain question: " + " ".join(ask) if ask else "")
 
     def _ask_owner(self, ap_id: str, action: Action, refs: list[str], reasons: list[str], now: datetime) -> bool:
         """Queue one exact action for the owner, with everything needed to decide (D75)."""
@@ -357,6 +433,10 @@ class Executor:
             context.prompt += f"\n\nWhat needs you now, found by code: {need}.\n{self._progress()}"
             trace["context"]["prompt"] = context.prompt
 
+        if note := self._fit_note(event_type, data, product) if agent_id == "prospect" else "":
+            context.prompt += note
+            trace["context"]["prompt"] = context.prompt
+
         cap = agent.data["model"]["cost_cap_usd_per_day"]
         spent = self.store.spend_today(agent_id, now.date().isoformat())
         if spent >= cap:
@@ -388,6 +468,10 @@ class Executor:
         # Messages and notes come after a booking, whatever order the model wrote: when it fails, nothing may say that it worked (D95).
         unbooked, waits = False, None
         todo = list(enumerate(reply.calls[: agent.data["model"]["max_turns"] * 3]))
+        if agent_id == "research":
+            todo = todo[:1]  # one record per company
+        if agent_id == "lead":
+            todo.sort(key=lambda c: -self._rank_of(c[1]))   # the best fits are written to first (D98)
         if any(c.tool == "book_call" for _, c in todo):
             todo.sort(key=lambda c: c[1].tool in SENDS | {"remember"})
         for n, call in todo:
@@ -418,7 +502,17 @@ class Executor:
                                          trace.get("invalid_calls") or sends[-1].get("blocked") or sends[-1]["reasons"][-1:])[:300])
                 trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"],
                                          "args": {}, "outcome": "handed to the owner", "told_owner": True})
+        if event_type == "reply_received" and prospect and (stop := fit.broken(self.store, prospect)):
+            # They had their honest answer; from here the team is the owner's (D98). A team with a call or a pilot keeps its stage.
+            p = self.store.prospect(prospect)
+            if p["stage"] not in CLOSED + ("call_booked", "pilot_proposed", "pilot_approved", "pilot_ordered"):
+                self.store.set_stage(prospect, "handed_to_owner", _iso(now), reason=f"a dealbreaker ({stop[0]}): {stop[1]}"[:300])
         return self._finish(step_id, now, trace, "done", None)
+
+    def _rank_of(self, call: ToolCall) -> int:
+        if call.tool == "assign_task" and isinstance(call.args, dict):
+            return fit.rank(self.store, str(call.args.get("prospect")))
+        return 9  # plans and reports keep their place at the front
 
     def _no_model(self, step_id: str, agent_id: str, event_id: str, event_type: str, data: dict[str, Any],
                   trace: dict[str, Any], tries: int, why: str, now: datetime) -> dict[str, Any]:
@@ -575,9 +669,22 @@ class Executor:
     def _misses(self, calls: list[ToolCall], agent: Any, event_type: str, data: dict[str, Any], now: datetime) -> list[str]:
         """What the answer gets wrong about this team, which only the store can tell (D95)."""
         pr, bad = data.get("prospect"), []
+        if agent.id == "lead":
+            return self._lead_misses(calls, now)
         p = self.store.prospect(pr) if pr else None
         if p is None:
             return bad
+        for c in calls:
+            if not isinstance(c.args, dict):
+                continue
+            if c.tool == "write_prospect_record" and isinstance(c.args.get("facts"), dict) and c.args.get("product") in self.reg.products:
+                bad += [f"write_prospect_record: {x}" for x in
+                        fit.problems(c.args["facts"], self._profile(pr), self.reg.products[c.args["product"]].data)]
+            if c.tool == "propose_pilot":
+                bad += [f"propose_pilot: they never wrote about \"{x[:80]}\": list only changes they named" for x in
+                        c.args.get("changes") or [] if not self._they_said(pr, x)]
+            if fit.broken(self.store, pr) and c.tool in SELLS:
+                bad.append(f"{c.tool}: they have a dealbreaker: answer honestly with send_reply and offer nothing")
         first = lambda address: re.split(r"[._+-]", (address or "").lower().split("@")[0])[0]
         team = {first(r["address"]) for r in self.store.db.execute(
             "SELECT DISTINCT address FROM messages WHERE prospect_id=?", (pr,))} | {first(p["contact"])}
@@ -592,6 +699,40 @@ class Executor:
                 and not any(c.tool in ("propose_pilot", "handoff_to_owner", "record_opt_out", "record_decline") for c in calls):
             bad.append("they said yes to the pilot and the call has taken place: use propose_pilot now, and offer no other call")
         return bad
+
+    def _lead_misses(self, calls: list[ToolCall], now: datetime) -> list[str]:
+        """The order of the teams, and counts in a report: both can be checked against the record (D98)."""
+        bad = []
+        given = {c.args.get("prospect") for c in calls if c.tool == "assign_task" and isinstance(c.args, dict) and c.args.get("task") == "first_message"}
+        if given:
+            waiting = {p["prospect"]: fit.rank(self.store, p["prospect"]) for p in self.store.pipeline() if p["stage"] == "researched"
+                       and "first message" not in (p["next_step"] or "")}
+            low = min((waiting[g] for g in given if g in waiting), default=0)
+            if better := sorted((w for w, r in waiting.items() if w not in given and r > low), key=lambda w: -waiting[w]):
+                bad.append("assign_task: better fits are still waiting, write to them first: " + ", ".join(f"{w} ({waiting[w]})" for w in better[:6]))
+        for c in calls:
+            if c.tool == "write_owner_report" and isinstance(c.args, dict):
+                bad += [f"write_owner_report: \"{x[:100]}\" does not match what code counted: explain, do not count"
+                        for x in self._explained(str(c.args.get("text", "")), now)[1]]
+        return bad
+
+    def _they_said(self, prospect: str, change: str) -> bool:
+        """A change is theirs when at least half of its longer words are in what they wrote. Nothing that gives orders passes."""
+        said = set(re.findall(r"[a-z]{4,}", " ".join(self.store.messages_from(prospect)).lower()))
+        words = set(re.findall(r"[a-z]{4,}", change.lower()))
+        return bool(words) and len(words & said) * 2 >= len(words) and not guard.trick(change)
+
+    def _order_text(self, prospect: str, product: str | None) -> str:
+        """What the order asks for, written by code: the terms from the live offer, and the changes they named (D98)."""
+        offer = self.reg.products[product].data["offer"] if product in self.reg.products else {}
+        pilot = offer.get("pilot")
+        terms = f"Pilot: {pilot['units']} x {offer['unit']}, {pilot['price']['currency']} {pilot['price']['amount']:,.0f}. {pilot['terms']}" if pilot else "Pilot, on the agreed terms."
+        facts = {e.key: e.value for e in self.mem.current("prospect", prospect)}
+        if facts.get("pilot_changes"):
+            return f"{terms}\nThe changes they want, as they named them:\n{facts['pilot_changes']}"
+        backlog = next((v for k, v in facts.items() if "backlog" in k.lower() and not guard.trick(v)), None)
+        return f"{terms}\n" + (f"They have not picked the changes yet. Their backlog, as they described it: {backlog[:300]}" if backlog else
+                              "They have not named the changes yet: agree on them before the work starts.")
 
     def _not_plain(self, calls: list[ToolCall], agent: str, event_type: str, data: dict[str, Any], product: str | None) -> list[str]:
         """Sentences the owner would have to read first: the model may put them right itself (D96)."""
@@ -643,6 +784,53 @@ class Executor:
         pilots = [r["prospect"] for r in self.store.pipeline() if r["order_state"]]
         return f"Counted by code so far: {len(calls)} team(s) with a call booked, {len(pilots)} pilot(s) ordered. Use these numbers."
 
+    def _standing(self, now: datetime) -> tuple[str, str, dict[str, set[int]]]:
+        """The numbers of a report (D98): the goal's measures against their targets, where the teams are, and whether the goal is at
+        risk. At risk: below an even pace, or not reached with a week or less to go. Also the verdict, and which counts are true for calls and pilots."""
+        goal = next(iter(self.reg.owners.values())).data["goal"]
+        day, days = max(1, (now.date() - self.start.date()).days + 1), goal["horizon_days"]
+        booked = {json.loads(r["payload"]).get("prospect") for r in self.store.db.execute(
+            "SELECT payload, result FROM outbox WHERE kind='book_call' AND state='done'") if json.loads(r["result"] or "{}").get("booked", True)}
+        counts = {"call": len(fit.qualified(self.store, booked)),
+                  "pilot": sum(1 for p in self.store.pipeline() if p["order_state"] and p["order_state"] not in FAILED)}
+        lines, risk, reached, seen = [f"Day {day} of {days}, counted by code."], [], True, {"call": {counts["call"], len(booked)}, "pilot": {counts["pilot"]}}
+        for m in goal["measures"]:
+            about = f"{m.get('id', '')} {m['description']}".lower()
+            word = re.search(r"(call|meeting|demo)|pilot|order|deal|paid", about)   # the first of these words says what it counts
+            kind = None if word is None else "call" if word.group(1) else "pilot"
+            if kind is None:
+                lines.append(f"{m['description']}: target {m['target']}; not counted by code.")
+                reached = False
+                continue
+            n = counts[kind]
+            lines.append(f"{m['description']}: {n} of {m['target']}.")
+            seen[kind].add(m["target"])
+            if n < m["target"]:
+                reached = False
+                if n < int(m["target"] * day / days) or days - day <= 7:
+                    risk.append(m["description"])
+        stages: dict[str, int] = {}
+        for p in self.store.pipeline():
+            stages[p["stage"]] = stages.get(p["stage"], 0) + 1
+        lines.append("Teams: " + (", ".join(f"{s.replace('_', ' ')} {n}" for s, n in sorted(stages.items())) or "none") + ".")
+        verdict = "risk" if risk else "reached" if reached and goal["measures"] else "pace"
+        lines.append({"risk": f"GOAL AT RISK: {'; '.join(risk)}.", "reached": "The goal is reached.", "pace": "The goal is on pace."}[verdict])
+        return "\n".join(lines), verdict, seen
+
+    def _explained(self, text: str, now: datetime) -> tuple[str, list[str]]:
+        """The lead's explanation without the sentences that count for themselves or contradict the verdict, and those sentences."""
+        _, verdict, seen = self._standing(now)
+        keep, wrong = [], []
+        for s in re.split(r"(?<=[.!?])\s+|\n+", text.strip()):
+            # Only a sentence that gives a result is a count: "no pilot is open" and "one team asked for a discount" are explanations.
+            counted = [(int(_NUMBER.get(n.lower(), n)), "call" if what[0].lower() in "cm" else "pilot") for n, what in re.findall(
+                rf"\b(\d+|{'|'.join(_NUMBER)})\s+(?:[a-z-]+\s+){{0,2}}?(calls?|meetings?|pilots?|orders?)\b", s, re.I)
+                if re.search(r"\b(?:booked|ordered|qualified|paid|done|reached|so far|in total|have|has|had|got|target)\b", s, re.I)]
+            against = {"risk": r"\bon (?:track|pace|course)\b|\bahead of\b|goal (?:is |was )?(?:met|reached)", "reached": r"\bat risk\b|\bbehind\b",
+                       "pace": r"goal (?:is |was )?(?:at risk|met|reached|missed)"}[verdict]
+            (wrong if any(n not in seen[kind] for n, kind in counted) or re.search(against, s, re.I) else keep).append(s)
+        return " ".join(x for x in keep if x), wrong
+
     def _compact_if_needed(self, agent: Any, prospect: str, step_id: str, now: datetime, trace: dict[str, Any]) -> None:
         """Compaction by recipe (D60): a memory source with `compact_at_tokens` that has grown past it has its older
         notes folded into the thread summary before the context is built. Commitments are separate entries and stay."""
@@ -681,13 +869,14 @@ class Executor:
             return "there is no plan yet"
         rows = self.store.pipeline()
         given = {r["id"] for r in self.store.db.execute("SELECT id FROM events WHERE type='task'")}
-        waiting = [r["prospect"] for r in rows if r["stage"] == "researched"
+        waiting = [r["prospect"] for r in sorted(rows, key=lambda r: -fit.rank(self.store, r["prospect"])) if r["stage"] == "researched"
                    and f"task:prospect:first_message:{r['prospect']}" not in given and "first message" not in (r["next_step"] or "")]
         # An owner's decision on one message says nothing new about these: the next heartbeat sees to them (D79).
         if waiting and event_type != "owner_decision":
-            return f"{len(waiting)} researched prospect(s) wait for a first message"
+            return f"{len(waiting)} researched prospect(s) wait for a first message, best fit first: " + \
+                ", ".join(f"{w} ({fit.rank(self.store, w)} of 5)" for w in waiting[:12])
         open_pilot = any(r["stage"] in ("pilot_proposed", "pilot_approved")
-                         or (r["stage"] == "pilot_ordered" and r["order_state"] not in ("live", "failed")) for r in rows)
+                         or (r["stage"] == "pilot_ordered" and r["order_state"] not in FINISHED) for r in rows)
         if not open_pilot:
             for r in rows:
                 m = re.search(r"call at (\S+)", r["next_step"] or "")
@@ -745,7 +934,10 @@ class Executor:
             if call.tool == "submit_order" and prospect and self.store.prospect(prospect) and "S5" not in self.before:
                 # Facts the code knows are not left to the model (D82): one fixed order id per team, and the contract's fields.
                 a = {**a, "order_id": f"pilot-{prospect}", "client_name": self.store.prospect(prospect)["company"],
-                     "kind": a.get("kind") or "new_product", "run_id": f"pilot-{prospect}", "virtual_now": _iso(now)}
+                     "kind": a.get("kind") or "new_product", "run_id": f"pilot-{prospect}", "virtual_now": _iso(now),
+                     "request_text": self._order_text(prospect, product)}
+            if call.tool == "propose_pilot" and prospect and a.get("changes"):
+                a = {**a, "changes": [c for c in a["changes"] if self._they_said(prospect, c)]}
             if call.tool in SENDS and product in self.reg.products:
                 a = self._without_ids(a, product)
             if call.tool == "quote_price" and data.get("task") == "pilot_offer" and prospect:
@@ -836,8 +1028,13 @@ class Executor:
             facts = a.get("facts", {})
             if t == "write_prospect_record":
                 source_kind = "prospect_text"  # read from a public profile: written outside the business too (D71)
+                chosen = a.get("product") or action.product
+                if chosen in self.reg.products:
+                    facts = fit.settle(facts, self._profile(pr), self.reg.products[chosen].data, fit.dealbreakers(self.reg))
+            else:
+                facts = self._new_signs(pr, action.product, facts)
             for key_, value in facts.items():
-                self.mem.write("prospect", pr, a.get("kind", "fact"), key_, str(value), source=source,
+                self.mem.write("prospect", pr, "fact" if key_.startswith("fit_") else a.get("kind", "fact"), key_, str(value), source=source,
                                source_kind=source_kind, at=at)
             if a.get("kind") == "flag" and "instruction_refused" in facts:
                 # R11: a message that tries to give orders is reported to the owner (D68). The notice names the team
@@ -849,6 +1046,10 @@ class Executor:
                 if a.get("product"):
                     self.store.set_product(pr, a["product"], at)
                 self.store.set_stage(pr, "researched", at)
+                if stop := fit.broken(self.store, pr):
+                    # Their own profile says it: nothing is sent, and the owner decides (D98).
+                    self._stop_selling(pr, a.get("product"), stop[0], fit.dealbreakers(self.reg)[stop[0]], stop[1], "their public profile", now)
+                    self.store.set_stage(pr, "handed_to_owner", at, reason=f"a dealbreaker ({stop[0]}): {stop[1]}"[:300])
             return f"remembered {sorted(facts)}"
         if t in ("record_commitment", "record_decline", "handoff_to_owner", "propose_pilot", "forget_on_request") and \
                 not (pr and self.store.prospect(pr)):
@@ -881,6 +1082,9 @@ class Executor:
             self.store.set_stage(pr, "handed_to_owner", at, reason=why)
             return "handed to the owner"
         if t == "propose_pilot":
+            if a.get("changes"):
+                self.mem.write("prospect", pr, "fact", "pilot_changes", "\n".join(f"- {c}" for c in a["changes"]), source=source,
+                               source_kind="prospect_text", at=at)
             self.store.set_stage(pr, "pilot_proposed", at, next_step="pilot agent prepares the order")
             self.store.add_event(f"task:pilot:pilot:{pr}", "task", at,
                                  {"task": "pilot", "agent": "pilot", "prospect": pr, "product": action.product}, at)
@@ -896,20 +1100,44 @@ class Executor:
                 return f"not done: {a['agent']} has no task '{a['task']}'"
             if self.store.prospect(a["prospect"]) is None:
                 return f"not done: no prospect '{a['prospect']}'"
+            if fit.broken(self.store, a["prospect"]):
+                return f"not done: {a['prospect']} has a dealbreaker, and only the owner can overrule it"
             # A fixed id per (agent, task, prospect): the same task assigned on two heartbeats runs once.
             new = self.store.add_event(f"task:{a.get('agent')}:{a.get('task', '')}:{a.get('prospect')}", "task", at,
                                        {"task": a.get("task", ""), "agent": a.get("agent"), "prospect": a.get("prospect"),
-                                        "product": a.get("product")}, at)
+                                        "product": a.get("product"), **({"why": a["why"]} if a.get("why") else {})}, at)
             if not new:
                 return "not done: already assigned"  # and the team's next step is left alone (D79)
             self.store.set_next_step(a["prospect"], f"{a['task'].replace('_', ' ')} assigned to {a['agent']}", at)
             return f"task for {a.get('agent')}"
         if t in ("update_plan", "write_forecast", "write_owner_report"):
             k = {"update_plan": "plan", "write_forecast": "forecast", "write_owner_report": "owner_report"}[t]
-            self.mem.write("work", "business", k, a.get("key", k), action.text or json.dumps(a), source=source,
-                           source_kind="agent", at=at)
+            key_, text = a.get("key", k), action.text or json.dumps(a)
+            week = max(1, (now.date() - self.start.date()).days + 1) // 7 or 1
+            if k == "owner_report":     # the numbers are code's, the explanation is the lead's (D98)
+                numbers, why = self._standing(now)[0], self._explained(text, now)[0]
+                key_, text = (f"week-{week}" if ":weekly:" in source else key_), numbers + (f"\nThe lead explains: {why}" if why else "")
+            elif k == "forecast" and key_.startswith("score-"):
+                key_, text = f"score-week-{week}", f"{text} [{self._progress()}]"
+            self.mem.write("work", "business", k, key_, text, source=source, source_kind="agent", at=at)
             return f"{k} written"
         return "no handler"
+
+    def _new_signs(self, prospect: str | None, product: str | None, facts: dict[str, Any]) -> dict[str, Any]:
+        """Signs the prospect agent noted from what they wrote: checked against their own messages, added to those on record, and the score
+        added up again (D98). Nobody but code writes the score or a dealbreaker."""
+        out = {k: v for k, v in facts.items() if not re.match(r"dealbreaker:|fit_", k)}
+        if out == facts or not prospect or product not in self.reg.products:
+            return out
+        known, held = fit.signs(self.reg.products[product].data), fit.record(self.store, prospect)
+        said, total = "\n".join(self.store.messages_from(prospect)), {}
+        for key, side in (("fit_for", "f"), ("fit_against", "p")):
+            total[key] = {**{k: v for k, v in fit.quoted(held.get(key)) if k in known}, **fit.check(facts.get(key), side, said, known)[0]}
+            if fit.shown(total[key]) != held.get(key, "none"):
+                out[key] = fit.shown(total[key])
+        if any(k in out for k in total) and not fit.broken(self.store, prospect):
+            out["fit_score"] = str(fit.score(total["fit_for"], total["fit_against"]))
+        return out
 
     def _apply_effects(self, key: str, result: dict[str, Any], at: str) -> str | None:
         """What follows once a service has done an action: the message log and the pipeline stage.
@@ -978,9 +1206,13 @@ class Executor:
         at = _iso(now)
         self.store.set_order_state(prospect, state, at)
         self.store.set_next_step(prospect, f"order {state}", at)
+        if state in FAILED:
+            self.mem.write("work", "owner", "owner_notice", f"order_{state}:{prospect}",
+                           f"The pilot order for {p['company']} {'failed' if state == 'failed' else 'was ' + state}. They are told nothing until you approve the words.",
+                           source="order_status", source_kind="system", at=at)
         self.receive(f"pilot:{prospect}:{state}", "pilot_status_changed", now,
                      {"prospect": prospect, "product": p["product"]}, now)
-        if state in ("live", "failed"):
+        if state in FINISHED:
             for q in self.store.pipeline():
                 if q["stage"] == "pilot_proposed" and (q["next_step"] or "").startswith("pilot waiting for capacity"):
                     self.receive(f"task:pilot:pilot:{q['prospect']}:after:{prospect}:{state}", "task", now,
@@ -1075,6 +1307,11 @@ class Executor:
             with self.store.tx("go_on"):
                 self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
                 trace["actions"].append(self._go_on(json.loads(ap["proposal"])["prospect"], approved, ap_id, now))
+            trace["outcome"] = "approved" if approved else "refused by the owner"
+        elif json.loads(ap["proposal"])["tool"] == "sell_anyway":
+            with self.store.tx("fit"):
+                self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
+                trace["actions"].append(self._decide_fit(ap_id, approved, now))
             trace["outcome"] = "approved" if approved else "refused by the owner"
         elif json.loads(ap["proposal"])["tool"] == "request_owner_decision":
             with self.store.tx("answer"):
@@ -1219,6 +1456,12 @@ class Executor:
             rec["outcome"] = f"dropped: {moved}"
             if "has passed" in moved:
                 self._write_again(action, moved, now)
+        elif action.tool == "send_first_message" and str(data.get("source")).startswith("task:") and any(
+                e.key == action.tool and e.at >= (data.get("made_at") or "") for e in self.mem.current("business", "business", "owner_edit")):
+            # It waited for quiet hours, and meanwhile the owner sent a first message back with a note: this one follows the note too (D98).
+            self.store.add_event(f"rewrite:{data['key']}", "task", _iso(now), {"task": "first_message", "agent": "prospect", "prospect": action.prospect,
+                                 "product": action.product}, _iso(now))
+            rec["outcome"] = "written again: the owner corrected a first message since"
         elif decision.tier == "never":
             if decision.deferred:
                 due = self._next_allowed(action, now)
@@ -1252,9 +1495,10 @@ class Executor:
         p = self.store.prospect(action.prospect)
         if p is None:
             return None
-        if p["stage"] in CLOSED:
+        # A team that was with the owner already when this was approved or written stays wanted: the owner knew (D98).
+        if p["stage"] in CLOSED and not (p["stage"] == "handed_to_owner" and p["updated_at"] <= since):
             return f"the team is now {p['stage']}"
-        if stage is not None and p["stage"] != stage:
+        if stage is not None and p["stage"] != "handed_to_owner" and p["stage"] != stage:
             return f"the team moved from {stage} to {p['stage']}"
         if action.tool == "send_customer_update" and order_state is not None and p["order_state"] != order_state:
             # A status update describes one state; once the order moved on it is wrong, and the newer state wakes

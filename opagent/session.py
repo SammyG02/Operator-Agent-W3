@@ -17,14 +17,14 @@ from typing import Any, Callable
 
 import yaml
 
-from . import briefing, inbox, registry as registry_mod
+from . import briefing, fit, inbox, registry as registry_mod
 from .context import Assembler
 from .executor import Executor
 from .mcpclient import McpClient
 from .memory import Memory
 from .model import Model, ModelUnavailable
 from .outbox import Outbox, TransientError, make_key
-from .policy import Action, Policy, money_in
+from .policy import FAILED, Action, Policy, money_in
 from .registry import DEFAULT_REGISTRY_DIR
 from .schedule import follow_ups
 from .store import PUBLIC_MAIL, Store
@@ -36,7 +36,6 @@ _LEAVE = re.compile(r"\b(?:do not|don't|never|stop|avoid|not to|no more)\b.{0,60
 _PAUSE = re.compile(r"^\W*(?:please\s+)?(?:stop|pause|halt|freeze)\s+(?:everything|all (?:outreach|contact|messages|sending|work))\b(?!\s+to\b)", re.I)
 _RESUME = re.compile(r"^\W*(?:please\s+)?(?:resume|restart|unpause|carry on)\b", re.I)
 _DONE = {"live", "delivered", "completed", "complete", "done", "finished", "accepted_by_customer"}
-_FAILED = {"failed", "rejected", "cancelled", "canceled", "refused"}
 DISCOVERY = ("Hello {name}, I am about to write to possible customers for {owner}. Is there anything I should know that is not in "
              "the brief: companies we must not contact, how invoices and payment work, or anything that must be agreed first?")
 
@@ -410,12 +409,8 @@ class Session:
         self.ex.receive(f"hb:check:{now.date()}:{now.hour // 6}", "heartbeat", now, {"due": "check"}, now)
         if self.deadline and self.deadline - now <= timedelta(hours=12):
             self.ex.receive("hb:weekly:last", "heartbeat", now, {"due": "weekly"}, now)
-        for q in self.store.pipeline():     # nobody is forgotten because a plan's daily number was small
+        for q in sorted(self.store.pipeline(), key=lambda q: -fit.rank(self.store, q["prospect"])):   # nobody is forgotten because a plan's daily number was small
             if q["stage"] != "researched" or not q["product"] or now - datetime.fromisoformat(q["updated_at"]) < timedelta(hours=12):
-                continue
-            fit = next((e.value for e in self.mem.current("prospect", q["prospect"]) if e.key == "fit_score"), "")
-            if re.match(r"\s*[01]\b", fit):
-                self._notice(f"poor-fit:{q['prospect']}", f"{q['company']} looks like a poor fit, so it was not written to.")
                 continue
             self._task("first_message", q["prospect"], q["product"])
 
@@ -603,11 +598,9 @@ class Session:
         said = str(pick(o, "state", "status", "stage") or "").lower().replace(" ", "_")
         if not said:
             raise ValueError("no state in this delivery update")
-        state = "live" if said in _DONE else "failed" if said in _FAILED else said
+        state = "live" if said in _DONE else "failed" if said in FAILED else said
         self.world.link("order_note", pid, pick(o, "stage", "note", "message") or said)
         self.ex.observe_order(pid, state, self.clock)
-        if state == "failed":
-            self._notice(f"order:{eid}", f"The pilot order for {self.store.prospect(pid)['company']} failed.")
         return True
 
     # ---- the work ------------------------------------------------------------------------------------------------

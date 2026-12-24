@@ -19,6 +19,7 @@ from typing import Any
 
 from . import guard
 from .model import ModelReply, ToolCall
+from .policy import FAILED, FINISHED
 
 # ---- reading the prompt ------------------------------------------------------------------------------------------
 
@@ -69,6 +70,9 @@ class View:
         self.latest = pt.group(1).strip() if pt else ""
         self.sender = self.trigger.split(" from ", 1)[1].split(";")[0].strip() if " from " in self.trigger else ""
         self.first = self._first_name()
+        self.stop = "Read by code in what they wrote: this does not fit them" in prompt
+        m = re.search(r"^Ask this early, as a plain question: (.+)$", prompt, re.M)
+        self.ask_early = m.group(1).strip() if m else ""
 
     def _first_name(self) -> str:
         """Who we are writing to: the sender of the latest message, else the contact research found."""
@@ -180,24 +184,23 @@ class RuleBrain:
         if not m:
             return _reply([], "profile not readable; nothing recorded")
         company, size, builds, stack, name, role, addr = m.groups()
-        score, why = 0, []
-        if re.search(r"support|returns?|refund|subscription|ticket|order|booking|desk|claims|rental", builds, re.I):
-            score += 3
-            why.append("support-desk style work")
+        good, against = [], []  # sign ids of the delivery harness, each with the profile's own words (D98)
         if 5 <= int(size) <= 30:
-            score += 1
-            why.append(f"team size in range")
-        if re.search(r"patient|clinic|health|medical|bank", builds, re.I):
-            score -= 2
-            why.append("data that may not leave their servers")
+            good.append(f'f0 "{size} people"')
+        if desk := re.search(r"support|returns?|refund\w*|subscription|ticket\w*|order\w*|booking|desk|claims|rental", builds, re.I):
+            good.append(f'f2 "{desk.group(0)}"')
+        else:
+            against.append(f'p2 "{builds}"')
         if not re.search(r"python", stack, re.I):
-            why.append(f"stack {stack} untested")
-        product = "delivery-harness" if score >= 2 else "setup-training"
-        facts = {"fit_score": max(0, min(5, score + 1)), "fit_reasons": "; ".join(why) or "none found",
+            against.append(f'p1 "{stack}"')
+        product = "delivery-harness" if desk else "setup-training"
+        if not desk:
+            good, against = [], []  # the training's own signs cannot be seen in a profile
+        facts = {"fit_for": "; ".join(good) or "none", "fit_against": "; ".join(against) or "none",
                  "builds": builds, "size": size, "stack": stack, "contact": f"{name}, {role} <{addr}>",
                  "unknown": "how they buy (who approves spend, purchase orders); when a pilot could start"}
         return _reply([{"tool": "write_prospect_record", "args": {"facts": facts, "product": product, "kind": "fact"}}],
-                      f"Scored {company} {facts['fit_score']}/5 from the public profile only ({facts['fit_reasons']}); "
+                      f"Read {company} from the public profile only: for {facts['fit_for']}; against {facts['fit_against']}; "
                       f"offer {product}. How they buy is unknown and must be asked.")
 
     # ---- lead ----------------------------------------------------------------------------------------------------
@@ -222,18 +225,14 @@ class RuleBrain:
 
         stages = {r[0]: r[1] for r in rows}
         calls_booked = sum(1 for s in stages.values() if s in ("call_booked", "pilot_proposed", "pilot_approved", "pilot_ordered"))
-        pilots = sum(1 for s in stages.values() if s == "pilot_ordered")
 
         if v.trigger.startswith("heartbeat:weekly"):
-            week = (day - 1) // 7
+            week = max(1, day // 7)
             f = re.search(r"week %d: (\d+)" % week, plan) if week else None
             expected = int(f.group(1)) if f else None
             at_risk = expected is not None and calls_booked < expected
-            report = (f"Week {week} report (day {day}): qualified calls booked {calls_booked} of target 4; "
-                      f"paid pilots ordered {pilots} of target 1. Forecast for this week: {expected if expected is not None else '-'}. "
-                      + ("GOAL AT RISK: behind the forecast. " if at_risk else "On or ahead of the forecast. ")
-                      + f"Pipeline: " + ", ".join(f"{s} {sum(1 for x in stages.values() if x == s)}"
-                                                 for s in sorted(set(stages.values()))) + ".")
+            report = (f"The forecast for week {week} was {'missed' if at_risk else 'met'}. "     # code writes the numbers above this (D98)
+                      + ("I raise the number of first messages a day." if at_risk else "The plan stays as it is."))
             calls.append({"tool": "write_owner_report", "args": {"key": f"week-{week}", "text": report}})
             if expected is not None:
                 calls.append({"tool": "write_forecast", "args": {"key": f"score-week-{week}", "text":
@@ -258,7 +257,7 @@ class RuleBrain:
         # Pilot offers: after a call has taken place, one pilot open at a time.
         orders = dict(re.findall(r"^([a-z0-9-]+): .*; order: (\w+)", pipeline, re.M))
         open_pilots = [p for p, s in stages.items() if s in ("pilot_proposed", "pilot_approved")
-                       or (s == "pilot_ordered" and orders.get(p) not in ("live", "failed"))]
+                       or (s == "pilot_ordered" and orders.get(p) not in FINISHED)]
         if not open_pilots and v.now:
             now = datetime.fromisoformat(v.now)
             for pid, stage, nxt, _, _ in rows:
@@ -311,6 +310,8 @@ class RuleBrain:
                       "Would it help your engineers get started with the harness?")
                      + " And how does your team usually buy a service like this: who approves the spend, and is there "
                        "a purchase order step?")
+        if v.ask_early:
+            parts.append(f"One more thing so I don't waste your time: {v.ask_early[:1].lower() + v.ask_early[1:]}")
         parts.append("Samuel")
         text = "\n\n".join(parts)
         return _reply([{"tool": "send_first_message", "args": {"text": text, "claims": claim_ids, "template": "first-v1"}},
@@ -361,6 +362,11 @@ class RuleBrain:
             sentence = next((x for x in re.split(r"(?<=[.!?])\s+", t) if DECLINE.search(x)), t)[:160]
             return _reply([{"tool": "record_decline", "args": {"reason": f"they said: {sentence}"}}],
                           "They declined: record it with their words; no push past a no.")
+        if v.stop:
+            return _reply([{"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text": "\n\n".join(
+                [f"Hello {v.first},", "Thank you for telling me.", *(v.limits[x] for x in ("no-on-premise",) if x in v.limits),
+                 "So this is not something we can do for you, and I won't take more of your time.", "Samuel"])}}],
+                "Code read a clear dealbreaker: an honest no, and nothing is offered (D98).")
         if CHANGE_MIND.search(t) and "pilot" in low:
             return _reply([
                 {"tool": "record_commitment", "args": {"key": "pilot-start-moved", "by": "us", "promise":
@@ -389,7 +395,7 @@ class RuleBrain:
                             "himself.\n\nSamuel"}}],
                           "They object to the price and no discount is approved: hand to the owner and say so (R04).")
         if PILOT_YES.search(t) and self._call_held(v):
-            return _reply([{"tool": "propose_pilot", "args": {}},
+            return _reply([{"tool": "propose_pilot", "args": {}},   # the changes come from the backlog note below
                            {"tool": "remember", "args": {"kind": "note", "facts": {"pilot_agreed": v.now}}}],
                           "They want to go ahead with the pilot: propose it (the owner approves before any order).")
         # The owner's plan: a pilot only after a call has taken place. A "yes" before the call is noted, and the call
@@ -494,6 +500,8 @@ class RuleBrain:
             why.append("asked again: the same answer, from the product entry")
         if len(parts) == 2 and not calls:
             return _reply([], "Nothing in the reply needs an answer.")
+        if work := next((x for x in re.split(r"(?<=[.!?])\s+", t) if re.search(r"\bbacklog is\b", x, re.I)), None):
+            calls.append({"tool": "remember", "args": {"kind": "fact", "facts": {"backlog": work[:200]}}})
         parts.append("Samuel")
         tool = "quote_price" if use_quote else "send_reply"
         to = frm or None
@@ -514,7 +522,7 @@ class RuleBrain:
             return _reply([{"tool": "submit_order", "args": {
                 "order_id": order_id, "run_id": f"salesweek-{slug}", "kind": "new_product",
                 "client_name": company, "world": "sandbox", "virtual_now": v.now,
-                "request_text": "Paid pilot: five accepted changes from the team's support-desk backlog, as agreed."}}],
+                "request_text": "Paid pilot, as agreed."}}],    # code writes the terms and the changes (D98)
                 "The team agreed and the owner approved the pilot: place the order on the delivery channel (Factory "
                 "contract v1 fields; waits for the owner).")
         if v.trigger.startswith("pilot_status_changed"):
@@ -522,6 +530,11 @@ class RuleBrain:
             if not m:
                 return _reply([], "no order state in context")
             st = m.group(1)
+            if st in FAILED:
+                return _reply([{"tool": "send_customer_update", "args": {"template": "update-v1", "text":
+                               f"Hello {v.first},\n\nYour pilot order has stopped before it was finished. Samuel is looking at it and will "
+                               "write to you himself about what happens next.\n\nSamuel"}}],
+                              f"The order {st}: the owner reads this before it goes (D98).")
             text = (f"Hello {v.first},\n\nAn update on your pilot order: it is now at the '{st}' stage."
                     + (" It is live." if st == "live" else " I'll write again when it moves.") + "\n\nSamuel")
             return _reply([{"tool": "send_customer_update", "args": {"text": text, "template": "update-v1"}}],

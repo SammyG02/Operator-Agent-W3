@@ -4,11 +4,11 @@
 
 Every product the owner sells, drawn from its entry in `registries/products/`. Every capability claim links to the file that shows it; the agents may send only claims marked usable, and only with their id. Prices are placeholders the owner kept (DECISIONS D9). Test mode: every prospect is simulated.
 
-## Delivery harness (spec to verified release) (`product:delivery-harness@v4#e773ab`)
+## Delivery harness (spec to verified release) (`product:delivery-harness@v5#38d21a`)
 
 **What it delivers.** A change described in plain words becomes a released, checked change: the harness interviews your people, writes the rules into a spec, builds, checks and releases only what passes.
 
-**For whom.** Small software teams (about 5 to 30 people) with a backlog of small, well-bounded changes. Signs of a fit: A backlog of small changes waiting for engineering time; Support-desk style work (returns, refunds, subscriptions, order questions); Someone who can decide a spend of the pilot's size. Signs of a poor fit: Work on data that cannot leave the team's own servers; Stacks and domains far from support-desk apps (nothing else has been tested); Large changes that need many teams at once.
+**For whom.** Small software teams (about 5 to 30 people) with a backlog of small, well-bounded changes. Signs of a fit: A backlog of small changes waiting for engineering time; Support-desk style work (returns, refunds, subscriptions, order questions); Someone who can decide a spend of the pilot's size. Signs of a poor fit: Built in something other than Python (nothing else has been tested); Work far from a support desk, orders or bookings (nothing else has been tested); Large changes that need many teams at once. What stops a sale, only when they clearly say so (the owner may overrule, D98): Does your data have to stay on your own servers? Are you looking for one large project rather than small changes?
 
 **Price.** USD 400 per accepted change; pilot: 5 accepted changes for USD 1,500. Five accepted changes, paid in advance; changes that are not accepted are not counted. Said once in every pilot offer, before anybody pays (D97): "One thing to know: this is new. So far it has only run in simulated tests, and those ran on its backup app, not on one its builder wrote. That is why we start small.". Approved discounts: none. Any other price or discount waits for the owner (R02 to R04).
 

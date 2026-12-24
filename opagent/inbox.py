@@ -17,9 +17,11 @@ _YES = {"submit_order": "The order is placed on the delivery channel.", "book_tr
         "propose_pilot": "The pilot agent prepares the order, which waits for you again.",
         "resume_contact": "Contact goes on and their message is answered.",
         "keep_talking": "Their messages are answered, and the count starts again.",
+        "sell_anyway": "The dealbreaker is set aside and the work with them goes on.",
         "request_owner_decision": "Recorded as a rule, with your note."}
 _NO = {"submit_order": "No order is placed.", "resume_contact": "Recorded as an opt-out: nobody there is written to again.",
        "keep_talking": "The team stays with you. Nobody answers them.",
+       "sell_anyway": "Nothing more is offered to them.",
        "request_owner_decision": "Recorded as a no, with your note.",
        "send_first_message": "Not sent. It is written once more with your note."}
 

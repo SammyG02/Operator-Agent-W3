@@ -12,6 +12,8 @@ review_weekends: false
 decisions:
   - refuse_first: send_first_message      # the very first first-message draft is sent back with an edit
     note: "Too long. One evidence claim and one question are enough; keep it shorter."
+  - refuse_tool: sell_anyway            # a clear dealbreaker: the simulated owner agrees to stop (D98)
+    note: "Right, it does not fit them. Leave them be."
   - refuse_tool: offer_discount
     note: "No discounts are approved."
   - refuse_reason_contains: "a discount the owner has not approved"

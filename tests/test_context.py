@@ -45,7 +45,7 @@ def test_prospect_agent_sees_its_own_prospect_and_the_live_offer(parts):
     assert "USD 1,500" in ctx.prompt and "[larkspur-96]" in ctx.prompt
     assert '<PROSPECT_TEXT source="msg-4">' in ctx.prompt
     assert ctx.total_tokens <= ctx.budget
-    assert any(r.startswith("product:delivery-harness@v4") for r in ctx.refs)
+    assert any(r.startswith("product:delivery-harness@v5") for r in ctx.refs)
 
 
 def test_lead_sees_the_pipeline_and_all_open_commitments_but_no_thread(parts):

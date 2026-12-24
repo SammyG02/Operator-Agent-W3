@@ -21,7 +21,22 @@
         "pitch": {"type": "string", "description": "The one sentence that introduces the product in a first message, in the owner's voice (D56)."},
         "for_whom": {"type": "string"},
         "fit_signs": {"type": "array", "minItems": 1, "items": {"type": "string"}},
-        "poor_fit_signs": {"type": "array", "items": {"type": "string"}}
+        "poor_fit_signs": {"type": "array", "items": {"type": "string"}},
+        "dealbreakers": {
+          "description": "What stops a sale when the company clearly says it (D98). A hint only means: ask early.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "question", "words"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "common.schema.json#/$defs/id"},
+              "question": {"type": "string", "description": "How we ask a company about it."},
+              "words": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 6}, "description": "What a company writes when it is so. A slash gives a choice of words; up to two other words may stand between."},
+              "ask_if": {"type": "array", "items": {"type": "string", "minLength": 3}, "description": "Words in a profile that make it worth asking early."}
+            }
+          }
+        }
       }
     },
     "offer": {

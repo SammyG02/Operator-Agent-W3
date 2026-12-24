@@ -24,10 +24,12 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | 6 | A fourth sales month on real free models, read, and its failures fixed (D95). One rehearsal on the fixed code passed 12 of 12, but did not call on the new fixes | **Done** Thu 24 | |
 | 7 | Nine gaps against malicious messages closed, and measured on honest replies too (D96) | **Done** Thu 24 | |
 | 8 | Strong points first, the main limit once before a pilot (D97) | **Done** Thu 24 | |
-| 9 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |
-| 10 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |
-| 11 | Confirm the training session plan's wording (the prices were confirmed Thu 24, D9) | Before Sat 26 | **His call** |
-| 12 | Push, then submit the repository link and commit | Sat 26, by 20:00 UTC (23:00 Addis) | **OK to push** |
+| 9 | Fit, dealbreakers, order of teams, reports and failed orders: seven changes to research, lead and pilot (D98) | **Done** Thu 24 | |
+| 10 | Rehearsal with all four agents on a free model, at most 60 requests | Before the graded run | **OK for the run** |
+| 11 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |
+| 12 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |
+| 13 | Confirm the training session plan's wording (the prices were confirmed Thu 24, D9) | Before Sat 26 | **His call** |
+| 14 | Push, then submit the repository link and commit | Sat 26, by 20:00 UTC (23:00 Addis) | **OK to push** |
 
 ## 3. Rules that do not change
 

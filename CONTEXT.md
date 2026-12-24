@@ -18,7 +18,7 @@ which names the agent's version instead (D77). Measured sizes per agent are in `
 |---|---|---|---|---|
 | owner | registry: owner entry | name, voice, goal | 300 | yes |
 | goal | registry: owner goal | goal and measures | 200 | yes |
-| pipeline | pipeline table, all prospects | one line each: stage, next step, due, last contact, order state; never the reason, which can quote a prospect (D68) | 3,000 | no |
+| pipeline | pipeline table, all prospects | one line each: stage, next step, due, last contact, order state, fit score, what to ask early; best fits waiting for a first message on top (D98); never the reason, which can quote a prospect (D68) | 3,000 | no |
 | commitments | memory: work, open commitments | one line per open promise | 1,000 | yes |
 | plan | memory: work, plan and forecast | current entries with time | 600 | yes |
 | owner_decisions | approvals decided since its last step | decision, by whom, when | 800 | yes |
@@ -32,11 +32,11 @@ prospects' raw replies, prices (the lead never quotes), API keys, other agents' 
 | Slot | From | Form | Budget | Protected |
 |---|---|---|---|---|
 | owner | registry: owner | name, voice, goal | 300 | yes |
-| products_fit | registry: every product's `delivers` | fit and poor-fit signs | 800 | yes |
+| products_fit | registry: every product's `delivers` | signs for and against with their ids, and dealbreakers | 800 | yes |
 | company_profile | market: the company's public profile | text, wrapped as untrusted | 2,500 | no |
 | skills | registry: the skills the agent lists (fit-scoring, buying-process-questions) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
 
-May write: prospect memory (fit score and reasons, product, people, what is unknown). **Kept out:** threads, prices
+May write: prospect memory (signs with their words, the score code adds up, dealbreakers, product, people, what is unknown). **Kept out:** threads, prices
 and discounts, other companies' records.
 
 ### prospect (8,500)

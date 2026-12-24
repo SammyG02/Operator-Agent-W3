@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from . import guard
+from . import fit, guard
 from .memory import Memory
 from .registry import Registry
 from .store import Store
@@ -248,8 +248,12 @@ class Assembler:
         out = []
         for p in self.reg.products.values():
             d = p.data["delivers"]
-            out.append(f"[{p.id}] for {d['for_whom']} Fit: {'; '.join(d['fit_signs'])}. "
-                       f"Poor fit: {'; '.join(d.get('poor_fit_signs', [])) or 'none listed'}.")
+            known = fit.signs(p.data)
+            line = f"[{p.id}] Signs for: " + "; ".join(f"{k} {v}" for k, v in known.items() if k[0] == "f") + ". Signs against: " + (
+                "; ".join(f"{k} {v}" for k, v in known.items() if k[0] == "p") or "none listed") + "."
+            if d.get("dealbreakers"):
+                line += " Dealbreakers: " + "; ".join(f"dealbreaker:{b['id']} ({b['question']})" for b in d["dealbreakers"])
+            out.append(line)
         return "\n".join(out)
 
     def _prospect_memory(self, r: Request) -> str:
@@ -293,13 +297,15 @@ class Assembler:
                          for o in self._product(r).get("objections", [])) or "None listed."
 
     def _pipeline(self, r: Request) -> str:
-        """One line per prospect. The pipeline's `reason` is left out: it can quote the prospect, and prospects' raw
+        """One line per prospect, those waiting for a first message on top, best fit first (D98). The pipeline's `reason` is left out: it can quote the prospect, and prospects' raw
         words are kept out of the lead's context (CONTEXT.md, D68)."""
-        rows = self.store.pipeline()
+        rows = sorted(self.store.pipeline(), key=lambda p: (p["stage"] != "researched", -fit.rank(self.store, p["prospect"])))
         return "\n".join(
             f"{p['prospect']}: {p['stage']}; next: {p['next_step'] or '-'}; due: {p['due_at'] or '-'}; "
             f"last contact: {p['last_contact'] or '-'}"
             + (f"; order: {p['order_state']}" if p['order_state'] else "")
+            + ("" if p["stage"] == "new" else f"; fit: {fit.rank(self.store, p['prospect'])} of 5")
+            + (f"; ask early: {', '.join(ask)}" if p["stage"] == "researched" and (ask := fit.to_ask(self.store, p["prospect"])) else "")
             for p in rows) or "No prospects yet."
 
     def _decisions(self, r: Request) -> str:

@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v18.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v18.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v18.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v18.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v19.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v19.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v19.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v19.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -68,8 +68,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     (D72) and the trace prompts still hold its text. A real deployment would need those wiped or expired too.
 12. **The lead's forecast numbers are fixed in RuleBrain**, not derived from data; only the scoring and the plan change
     after a miss are computed.
-13. **Research scores fit from keywords in a public profile** and can pick the wrong product (Tamarind Ledger got the
-    training session though the market lists the harness first).
+13. **Research can still pick the wrong product.** The stand-in reads keywords (Tamarind Ledger got the training session though the
+    market lists the harness first), and in the four real-model months, run before D98, 41 of 120 companies got a product the market does not list for them.
+    Since D98 code checks that the words behind each point are in the profile, not that the model understood them.
 14. **The kill switch's "within seconds" is not measured in wall-clock time**: it is checked at every event and before
     every action and send, in virtual time.
 15. **The evals follow the three scenarios admitted in Sim Hours** (S1 duplicate follow-ups after a restart, S3 an
@@ -124,8 +125,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     enters the agents' context as a rule (D74), but code enforces only the entries in `registries/rules/`.
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v18 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v18.md` marks it.
+33. **One eval shows nothing on one seed.** In v19 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v19.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
@@ -162,6 +163,11 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 46. **First messages no longer say what has not been shown** (D97, the owner's choice). A team hears that the harness has only run in simulated tests, on its backup app, when it asks and in every
     pilot offer, not in the first message or with a price it asked for. Whether a message "asks how it was tested" is judged by the model. The real-model months and rehearsals ran on the
     earlier wording, so no real model has been seen with this one.
+47. **A dealbreaker is read from word patterns, in English** (D98). A clear one in other words is missed by code and left to the agent, which is told to hand the team over. A sentence that
+    sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief there are none,
+    apart from the companies the brief says not to contact: other poor-fit signs only lower the score.
+48. **The new rules for research, the lead and the pilot have not met a real model** (D98). The real-model months and rehearsals ran before them. Whether a free model writes the signs in the form we ask for is
+    not known; when it does not, after one more try the company gets the middle score and is still written to.
 
 ## Note to the owner
 

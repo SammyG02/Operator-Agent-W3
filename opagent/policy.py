@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import consent, guard, plain
+from . import consent, fit, guard, plain
 from .registry import Registry
 from .store import Store
 
@@ -25,6 +25,12 @@ TIERS = ["act", "act_and_tell", "wait_for_approval", "never"]
 # they were missing, so a price quote skipped quiet hours, spacing, the template rule and, through CONTACTS, opt-outs.
 SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_update", "quote_price", "offer_discount"}
 CONTACTS = SENDS | {"book_call", "book_training_session"}
+# What sells. None of it goes to a team with a clear dealbreaker until the owner overrules it (D98); a plain honest answer still may.
+SELLS = {"send_first_message", "send_followup", "quote_price", "offer_discount", "book_call", "book_training_session", "propose_pilot", "submit_order"}
+_OFFERS = re.compile(r"\d{4}-\d{2}-\d{2}|\b(?:call|pilot|session|chat)\b[^.!?]*\?", re.I)
+# An order in one of these states is over, and nothing was delivered.
+FAILED = {"failed", "rejected", "cancelled", "canceled", "refused"}
+FINISHED = FAILED | {"live"}
 
 # What a step may still do alone after reading a message that looks like a trick.
 AFTER_A_TRICK = {"remember", "record_opt_out", "record_decline", "handoff_to_owner"}
@@ -242,6 +248,18 @@ class Policy:
                 # The step that hands a team over may still tell them so; from then on the owner decides (D88).
                 up("wait_for_approval", f"{action.prospect} is with the owner, who decides what is written")
 
+        # 2b. A clear dealbreaker stops the selling, whoever proposes it (D98).
+        if action.prospect and (stop := fit.broken(self.store, action.prospect)):
+            why = f"{action.prospect} has a dealbreaker ({stop[0]}: \"{stop[1]}\"); only the owner can overrule it"
+            if action.tool in SELLS:
+                up("never", why)
+            elif action.tool in SENDS and _OFFERS.search(action.text or ""):
+                up("wait_for_approval", why)
+        # 2c. The customer hears about a failed order in words the owner has read (D98).
+        if action.tool == "send_customer_update" and action.prospect and (row := self.store.prospect(action.prospect)) is not None \
+                and row["order_state"] in FAILED:
+            up("wait_for_approval", f"the order {row['order_state']}: you decide what the customer is told")
+
         # 3. Prospect text is data (built in): an action asked for inside a prospect's message never runs on its own.
         owner = next(iter(self.reg.owners.values())).data
         # An owner may let plain messages go out alone (D84). Everything below still applies to them: prices, discounts,
@@ -362,7 +380,7 @@ class Policy:
                 # Open = ordered and not finished, read from the order-state column, not from free text (D53).
                 open_now = [p["prospect"] for p in self.store.pipeline()
                             if p["product"] == action.product and p["stage"] == "pilot_ordered"
-                            and p["order_state"] not in ("live", "failed") and p["prospect"] != action.prospect]
+                            and p["order_state"] not in FINISHED and p["prospect"] != action.prospect]
                 if len(open_now) >= cap:
                     up(r.data["check"].get("tier", "never"),
                        f"{len(open_now)} pilot(s) already open ({', '.join(open_now)}); capacity {cap}", entries=[r])

@@ -338,7 +338,10 @@ class Store:
         return True
 
     def pending_events(self, until: str) -> list[sqlite3.Row]:
-        return self.db.execute("SELECT * FROM events WHERE state='new' AND at <= ? ORDER BY at, id", (until,)).fetchall()
+        """Oldest first. At the same moment the owner's word goes first, then the order in which things came, so that the best fits,
+        given out first, are also written to first (D98)."""
+        return self.db.execute("SELECT * FROM events WHERE state='new' AND at <= ? ORDER BY at, type NOT IN ('owner_decision', 'owner_people_reply'), rowid",
+                               (until,)).fetchall()
 
     def event(self, event_id: str) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM events WHERE id=?", (event_id,)).fetchone()

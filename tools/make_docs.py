@@ -29,6 +29,9 @@ def offer(reg: registry.Registry) -> str:
         out.append(f"**For whom.** {d['delivers']['for_whom']} Signs of a fit: {'; '.join(d['delivers']['fit_signs'])}.")
         if d["delivers"].get("poor_fit_signs"):
             out.append(f" Signs of a poor fit: {'; '.join(d['delivers']['poor_fit_signs'])}.")
+        if d["delivers"].get("dealbreakers"):
+            out.append(" What stops a sale, only when they clearly say so (the owner may overrule, D98): "
+                       + " ".join(b["question"] for b in d["delivers"]["dealbreakers"]))
         out.append("\n\n")
         price = f"{o['price']['currency']} {o['price']['amount']:,} per {o['unit']}"
         if o.get("pilot"):

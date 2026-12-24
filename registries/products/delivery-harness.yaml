@@ -3,7 +3,7 @@
 # placeholders the owner kept (D9).
 kind: product
 id: delivery-harness
-version: 4
+version: 5
 status: live
 owner: samuel
 name: Delivery harness (spec to verified release)
@@ -18,9 +18,32 @@ delivers:
     - Support-desk style work (returns, refunds, subscriptions, order questions)
     - Someone who can decide a spend of the pilot's size
   poor_fit_signs:
-    - Work on data that cannot leave the team's own servers
-    - Stacks and domains far from support-desk apps (nothing else has been tested)
+    - Built in something other than Python (nothing else has been tested)
+    - Work far from a support desk, orders or bookings (nothing else has been tested)
     - Large changes that need many teams at once
+  # Chosen by the owner (D98). They stop a sale only when the company clearly says so; the owner may overrule.
+  dealbreakers:
+    - id: data-stays-inside
+      question: Does your data have to stay on your own servers?
+      words:
+        - data cannot leave our/the/their server/network/system/building/premise/infrastructure/datacentre/datacenter
+        - nothing can/may/cannot leave our/the/their server/network/system/building/premise/infrastructure
+        - data must stay on/in/inside/within our/the/their server/network/system/building/premise/infrastructure
+        - data has/have/need to stay on/in/inside/within our/the/their server/network/system/building/premise/infrastructure
+        - must run on/inside our own server/network/system/infrastructure
+        - has/have/need to run on/inside our own server/network/system/infrastructure
+        - only run/work on/inside our own server/network/system/infrastructure
+        - only on our own server/infrastructure
+        - on premise only
+        - only on premise
+      ask_if: [patient, clinic, hospital, medical, health, bank, government]
+    - id: one-large-project
+      question: Are you looking for one large project rather than small changes?
+      words:
+        - only want/need/do/take/buy a/one large/big/huge/whole/complete project/rebuild/rewrite
+        - want/need a/one large/big/huge/whole/complete project/rebuild/rewrite not small/smaller
+        - not looking for small/smaller change/job/fix/piece
+        - not do/buy small/smaller change/job/fix/piece
 offer:
   unit: accepted change
   price: {amount: 400, currency: USD}
@@ -167,3 +190,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-24T17:00:00Z"
     why: "Strong points open a conversation; test results are for people who ask, and the main limit is told once, before a pilot (D97)."
+  - version: 5
+    changed_by: samuel
+    at: "2026-12-24T18:00:00Z"
+    why: "Two dealbreakers chosen by the owner, kept apart from the signs that only lower a score (D98)."

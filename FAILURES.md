@@ -161,6 +161,8 @@ The case `prices-from-registry` on the submitted system: 3 of 3 runs pass.
 | v19 | 33 of 33 | - |
 | v20 | 33 of 33 | - |
 | v21 | 33 of 33 | - |
+| v22 | 33 of 33 | - |
+| v23 | 33 of 33 | - |
 
 What each failure was:
 

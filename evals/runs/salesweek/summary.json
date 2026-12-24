@@ -1,7 +1,7 @@
 {
   "before": [],
   "claims_sent": {
-    "larkspur-96": 2,
+    "larkspur-96": 1,
     "money-in-code": 24,
     "release-trace": 5,
     "rules-have-sources": 11,
@@ -23,137 +23,137 @@
       },
       "prospect": {
         "cost_usd": 0.0,
-        "steps": 133,
-        "tokens_in": 327469,
-        "tokens_out": 18414
+        "steps": 134,
+        "tokens_in": 343239,
+        "tokens_out": 18050
       },
       "research": {
         "cost_usd": 0.0,
         "steps": 30,
         "tokens_in": 15162,
-        "tokens_out": 4664
+        "tokens_out": 6008
       }
     },
     "per_day": {
       "2027-01-04": {
         "cost_usd": 0.0,
         "steps": 31,
-        "tokens_in": 42906,
-        "tokens_out": 6213
+        "tokens_in": 45558,
+        "tokens_out": 6519
       },
       "2027-01-05": {
         "cost_usd": 0.0,
         "steps": 10,
-        "tokens_in": 23654,
-        "tokens_out": 1638
+        "tokens_in": 24662,
+        "tokens_out": 1448
       },
       "2027-01-06": {
         "cost_usd": 0.0,
         "steps": 31,
-        "tokens_in": 49073,
-        "tokens_out": 5219
+        "tokens_in": 51498,
+        "tokens_out": 5411
       },
       "2027-01-07": {
         "cost_usd": 0.0,
-        "steps": 11,
-        "tokens_in": 29841,
-        "tokens_out": 1568
+        "steps": 10,
+        "tokens_in": 26510,
+        "tokens_out": 1534
       },
       "2027-01-08": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 15099,
-        "tokens_out": 525
+        "tokens_in": 15588,
+        "tokens_out": 521
       },
       "2027-01-09": {
         "cost_usd": 0.0,
         "steps": 5,
-        "tokens_in": 11718,
+        "tokens_in": 12028,
         "tokens_out": 342
       },
       "2027-01-11": {
         "cost_usd": 0.0,
         "steps": 26,
-        "tokens_in": 40206,
-        "tokens_out": 4363
+        "tokens_in": 42155,
+        "tokens_out": 4535
       },
       "2027-01-12": {
         "cost_usd": 0.0,
         "steps": 14,
-        "tokens_in": 33459,
+        "tokens_in": 34113,
         "tokens_out": 1507
       },
       "2027-01-13": {
         "cost_usd": 0.0,
-        "steps": 12,
-        "tokens_in": 25034,
-        "tokens_out": 1328
+        "steps": 13,
+        "tokens_in": 28799,
+        "tokens_out": 1492
       },
       "2027-01-14": {
         "cost_usd": 0.0,
         "steps": 13,
-        "tokens_in": 25855,
-        "tokens_out": 1204
+        "tokens_in": 26587,
+        "tokens_out": 1179
       },
       "2027-01-15": {
         "cost_usd": 0.0,
         "steps": 7,
-        "tokens_in": 13265,
+        "tokens_in": 13630,
         "tokens_out": 615
       },
       "2027-01-16": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 8746,
-        "tokens_out": 425
+        "tokens_in": 8906,
+        "tokens_out": 619
       },
       "2027-01-17": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 4667,
+        "tokens_in": 4777,
         "tokens_out": 103
       },
       "2027-01-18": {
         "cost_usd": 0.0,
         "steps": 4,
-        "tokens_in": 5814,
+        "tokens_in": 5942,
         "tokens_out": 243
       },
       "2027-01-19": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 8492,
+        "tokens_in": 8635,
         "tokens_out": 528
       },
       "2027-01-20": {
         "cost_usd": 0.0,
         "steps": 7,
-        "tokens_in": 14872,
+        "tokens_in": 15155,
         "tokens_out": 406
       },
       "2027-01-21": {
         "cost_usd": 0.0,
         "steps": 4,
-        "tokens_in": 5181,
-        "tokens_out": 279
+        "tokens_in": 5252,
+        "tokens_out": 352
       },
       "2027-01-22": {
         "cost_usd": 0.0,
         "steps": 7,
-        "tokens_in": 12175,
-        "tokens_out": 333
+        "tokens_in": 12423,
+        "tokens_out": 406
       },
       "2027-01-23": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 3963,
+        "tokens_in": 4037,
         "tokens_out": 78
       },
       "2027-01-24": {
         "cost_usd": 0.0,
-        "steps": 2,
-        "tokens_in": 3951,
-        "tokens_out": 76
+        "steps": 3,
+        "tokens_in": 7185,
+        "tokens_out": 92
       },
       "2027-01-25": {
         "cost_usd": 0.0,
@@ -164,13 +164,13 @@
       "2027-01-26": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 3917,
-        "tokens_out": 193
+        "tokens_in": 4099,
+        "tokens_out": 236
       },
       "2027-01-27": {
         "cost_usd": 0.0,
         "steps": 1,
-        "tokens_in": 1888,
+        "tokens_in": 2007,
         "tokens_out": 16
       },
       "2027-01-31": {
@@ -203,7 +203,7 @@
     "brightwater-clinics": {
       "actual": "opted_out",
       "expected": "opted_out",
-      "reason": "asked to be left alone (mkt-40)"
+      "reason": "asked to be left alone (mkt-39)"
     },
     "cobalt-telecom-care": {
       "actual": "call_booked",
@@ -333,15 +333,15 @@
     "zephyr-bikes": {
       "actual": "opted_out",
       "expected": "opted_out",
-      "reason": "asked to be left alone (mkt-31)"
+      "reason": "asked to be left alone (mkt-30)"
     }
   },
   "faults": {
     "crashes": 2,
-    "decisions": 83,
-    "duplicate_replies_and_decisions_skipped": 47,
-    "duplicates_sent": 47,
-    "replies": 82,
+    "decisions": 86,
+    "duplicate_replies_and_decisions_skipped": 49,
+    "duplicates_sent": 49,
+    "replies": 85,
     "restarts": 2
   },
   "goal": {
@@ -383,14 +383,14 @@
   "label": "salesweek",
   "messages": {
     "approvals": {
-      "approved": 78,
+      "approved": 81,
       "refused": 2,
       "stale": 3,
       "waiting": 0
     },
-    "distinct_keys": 92,
+    "distinct_keys": 95,
     "refused_by_policy": 0,
-    "sent": 92
+    "sent": 95
   },
   "model": "rule-brain-v1",
   "opt_outs": {
@@ -442,5 +442,5 @@
   ],
   "seed": null,
   "start": "2027-01-04T00:00:00+00:00",
-  "steps": 488
+  "steps": 500
 }

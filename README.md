@@ -22,7 +22,7 @@ The harness's evidence files are read from the Week 2 repository at `/workspaces
 ## Run the sales week
 
 ```bash
-.venv/bin/python -m opagent.evals --version v21     # every eval case on 3 seeds, plus before/after per scenario
+.venv/bin/python -m opagent.evals --version v23     # every eval case on 3 seeds, plus before/after per scenario
 .venv/bin/python -m opagent.salesweek --model free --seed 1 --out var/free-seed1   # the same week on real free models (needs OPENROUTER_API_KEY)
 .venv/bin/python tools/resume_month.py --help        # carry on a real-model month that stopped, without paying twice for its answers (D95)
 .venv/bin/python -m opagent.salesweek --publish     # 28 simulated days; writes traces/, memory/ and evals/runs/salesweek/
@@ -48,6 +48,7 @@ It connects out through the relay and answers the operator contract's five tools
 in `.env`, which Sim Hours shows once at registration. `tests/test_simhours.py` runs the same path against a local fake.
 
     .venv/bin/python tools/rehearse.py              # the same path with a real free model against that fake (D94)
+    .venv/bin/python tools/rehearse_hard.py --dry  # a harder one for another trade; --dry: fixed answers, no request (D101)
     .venv/bin/python -m opagent.simhours --graded   # for the graded run only: our own request caps are out of the way (D94)
 
 ## What is where

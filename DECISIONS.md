@@ -1084,3 +1084,18 @@ ourselves, so this is a sign, not a rate. Of 159 real-model replies we had kept,
 Evals v21 ran on it: 33 of 33 on three seeds with the stand-in, and the result table is the same as v20's line for line. No real model has met the two changes yet.
 Cost: some honest short answers wait for the owner, and a rule said in an unusual way is still missed (gaps 51 and 52). One slip while building: a new test file overwrote 53 older tests of the same name; the test count showed it, and they were put back unchanged.
 Lesson: judge an answer with its question, and count the tests, not only the passes. Connects to: R11, D84, D96, D98, D99, CLAIMS gaps 31, 45, 47, 51, 52.
+
+
+**D101. The first message asks something that fits only this company.** (24 Dec, Samuel asked how research helps the agent that writes, and approved the change)
+The agent that writes never sees a company's profile, only the notes of research. We read nine first messages of real models: all nine asked who approves the spend, and one clearly said what the company does. In that month research left out what a company
+builds, its size and its tools for all 30 companies, although it was asked for them. So good research did not reach the customer.
+What changed: research copies one detail from the profile ("online shop with a returns desk") and writes one question about it ("Which change to your returns desk has waited longest?"). Code checks that the detail is in the profile, that the question is about it, and
+that it has no price, no number that is not in the profile, and nothing about what they lack. A wrong or missing one is asked again once. The first message asks that question, gets one correction when it does not, and how they buy comes later. When there may be a dealbreaker, that is asked instead.
+Options: give the writer the whole profile (more text from outside in every prompt, and the writer could make things up about them), a fixed question for everybody (what we had), or one checked detail with its question (chosen).
+Without a usable detail the message is the one we sent before, so a weak answer of research costs an improvement, not a customer.
+The first version had a fault that the evals showed although all 33 passed (v22): one hidden buying rule fewer was heard on every seed, because nothing made sure that how they buy was still asked later. Now code reminds the agent in its next answers until it has
+come up on either side. Evals v23 ran on it: 33 of 33 on three seeds with the stand-in; calls, pilots and end states are the same as in v21.
+The stand-in still hears 6 hidden facts instead of 7: one contact now names the CFO in the same message that accepts the call, and the stand-in deals only with the call. The guidance of the real agent says to deal with everything in a message; whether it does is one thing to read in the next rehearsal.
+`tools/rehearse_hard.py` is that rehearsal: another trade, work for all four agents, and the cases the newest checks were made for. Tried with fixed answers only so far.
+Cost: up to one more request for research and one for the first message; how they buy is learned one message later. Not shown: any of this with a real model, or that customers answer it more often (gap 53).
+Lesson: check what one agent really hands to the next, not only that each does its own part. Connects to: R07, D42, D73, D77, D97, D98, CLAIMS gaps 48, 53.

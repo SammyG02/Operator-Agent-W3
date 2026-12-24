@@ -27,6 +27,7 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | 9 | Fit, dealbreakers, order of teams, reports and failed orders: seven changes to research, lead and pilot (D98) | **Done** Thu 24 | |
 | 9b | Four gaps closed: orders after a stop or at an old price, a crash after the owner's yes, wrong counts in reports (D99) | **Done** Thu 24 | |
 | 9c | Two gaps closed: invented short answers, and kinds of customers an owner never sells to (D100) | **Done** Thu 24 | |
+| 9d | Research hands over one detail and one question for each company; the first message asks it (D101) | **Done** Thu 24 | |
 | 10 | Rehearsal with all four agents on a free model, at most 60 requests | Before the graded run | **OK for the run** |
 | 11 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |
 | 12 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |

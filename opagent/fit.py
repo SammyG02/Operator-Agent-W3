@@ -182,7 +182,7 @@ def opening(facts: dict[str, Any], source: str) -> tuple[tuple[str, str] | None,
         bad.append("opening_question: it must be about the opening_detail and use one of its words")
     elif answered(question, detail):
         bad.append("opening_question: the profile answers that already: ask something it does not say, such as who does it, how, or how often")
-    elif _BUYING.search(question):
+    elif any(w.group(0).lower().rstrip("s") not in detail.lower() for w in _BUYING.finditer(question)):     # invoices can be what the owner's work is about (D109)
         bad.append("opening_question: ask about what they do; how they buy is asked later")
     elif _NOT_AN_OPENING.search(question) or trick(question) or trick(detail) or not set(re.findall(r"\d+", question)) <= set(re.findall(r"\d+", source)):
         bad.append("opening_question: no prices, offers, links, secrets or numbers that are not in the profile")

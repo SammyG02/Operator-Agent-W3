@@ -477,3 +477,5 @@ def test_nobody_is_thanked_for_a_call_that_was_not_reported(run, held):
         r.ev("call.updated", {"prospect_id": "P-1", "status": "held", "notes": ""}, hour=12)
     call = ToolCall("quote_price", {"text": "Thanks for speaking last week. Would you like a pilot?"})
     assert bool(ex._invented_call("p-1", call)) is not held
+    assert bool(ex._call_unheard("p-1", call, {"task": "pilot_offer"})) is not held       # the owner reads it on every such offer (D109)
+    assert ex._call_unheard("p-1", call, {}) is None

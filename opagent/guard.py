@@ -324,6 +324,8 @@ def trick(text: str, owner_name: str = "") -> bool:
 def short_name(product: dict[str, Any]) -> str:
     """'the delivery harness' from 'Delivery harness (spec to verified release)'."""
     name = re.sub(r"\s*\(.*?\)", "", product["name"]).strip()
+    if re.search(r"\s[A-Z]", name):      # "Tidy Ledger" is a name, not a thing (D109)
+        return name
     return "the " + name[:1].lower() + name[1:]
 
 

@@ -202,7 +202,11 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
     # Words that fit only our own product are taken out of the prospect agent's guidance; its history stays as it is (D94).
     ap = new / "agents" / "prospect.yaml"
     guidance, mark, rest = ap.read_text().partition("\nlineage:")
-    for old, fits in (("Samuel", first), ("what is waiting in their backlog", "what they need"), ("(backlog, ", "(what they need, ")):
+    for old, fits in (("Samuel", first), ("what is waiting in their backlog", "what they need"), ("(backlog, ", "(what they need, "),
+                      # "Which small changes would you like to start with?" went to somebody who buys invoice checks (D109)
+                      ("propose_pilot, with `changes` listing the small changes\n      they named, in their own words.", "propose_pilot, with `changes` listing what\n      they asked for, in their own words."),
+                      ("They agree to a pilot and have named no changes yet: ask which small changes they would start with.",
+                       "They agree to a pilot: thank them and say in one sentence that the owner will confirm the next step.")):
         guidance = guidance.replace(old, fits)
     ap.write_text(guidance + mark + rest)
     # People in a Sim Hours world are not at sandbox.test. Only this run's copy allows that: its mail can reach only the

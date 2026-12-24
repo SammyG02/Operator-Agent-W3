@@ -768,6 +768,8 @@ class Executor:
                 bad.append(f"{c.tool}: {slip}")
             if fit.broken(self.store, pr) and c.tool in SELLS:
                 bad.append(f"{c.tool}: they have a dealbreaker: answer honestly with send_reply and offer nothing")
+        if event_type == "reply_received" and any(c.tool == "book_call" for c in calls) and not any(c.tool in SENDS or c.tool == "handoff_to_owner" for c in calls):
+            bad.append("book_call: they are told nothing: also confirm the date and time in one short send_reply")      # D109: a call was booked in silence
         held = fit.record(self.store, pr) if data.get("task") == "first_message" else {}
         if all(held.get(k) for k in fit.OPENING) and not fit.to_ask(self.store, pr):
             bad += [f"{c.tool}: ask one question about what they do, such as: {held['opening_question']}" for c in calls if c.tool == "send_first_message"
@@ -836,6 +838,8 @@ class Executor:
         if facts.get("pilot_changes"):
             return f"{terms}\nThe changes they want, as they named them:\n{facts['pilot_changes']}"
         backlog = next((v for k, v in facts.items() if "backlog" in k.lower() and not guard.trick(v)), None)
+        if product in self.reg.products and "change" not in self.reg.products[product].data["offer"]["unit"]:
+            return terms        # only our own product is delivered in changes (D109)
         return f"{terms}\n" + (f"They have not picked the changes yet. Their backlog, as they described it: {backlog[:300]}" if backlog else
                               "They have not named the changes yet: agree on them before the work starts.")
 

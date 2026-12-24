@@ -47,3 +47,14 @@ def test_nobody_told_us_he_or_she():
     assert guard.owner_as_she("Marta will answer your question himself.", "Marta")
     for fine in ("Hanna will answer both questions personally.", "Hanna will call Lea about her office.", "Lea said she likes it.\n\nHanna"):
         assert guard.owner_as_she(fine, "Hanna") is None, fine
+
+
+def test_a_brand_keeps_its_name():
+    assert guard.short_name({"name": "Tidy Ledger"}) == "Tidy Ledger"
+    assert guard.short_name({"name": "Delivery harness (spec to verified release)"}) == "the delivery harness"
+
+
+def test_invoices_can_be_what_the_work_is_about():
+    source = "Invoices arrive on paper and are checked by hand."
+    assert fit.opening({"opening_detail": source, "opening_question": "Who checks the invoices by hand today?"}, source)[0]
+    assert "how they buy" in fit.opening({"opening_detail": source, "opening_question": "Who approves the budget for checked invoices?"}, source)[1][0]

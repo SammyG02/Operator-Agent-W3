@@ -47,12 +47,28 @@ def test_a_failed_booking_is_never_confirmed_and_another_time_is_offered():
 
 
 def test_a_second_failed_booking_goes_to_the_owner():
-    ex, store, mem, svc, model = full(lambda a, p: {"calls": [{"tool": "book_call", "args": {"slot": "2027-01-18T09:00:00+00:00"}}]})
+    ex, store, mem, svc, model = full(lambda a, p: {"calls": [{"tool": "book_call", "args": {"slot": "2027-01-18T09:00:00+00:00"}},
+                                                                   {"tool": "send_reply", "args": {"text": "I've booked our call."}}]})
     reply(ex, "m-1", f"Yes, {SLOT} works for a call.")
     ex.run_pending(NOW)
     ex.run_pending(NOW)
     p = store.prospect("pallet-and-pine")
     assert model.calls == 2 and p["stage"] == "handed_to_owner" and "could not be booked" in p["reason"]
+
+
+def test_a_booking_that_tells_them_nothing_is_asked_again():
+    """A real model booked Ola's call and wrote nothing: Ola never heard of it (D109)."""
+    seen = []
+
+    def script(agent, prompt):
+        seen.append(prompt)
+        book = {"tool": "book_call", "args": {"slot": "2027-01-18T09:00:00+00:00"}}
+        return {"calls": [book, {"tool": "send_reply", "args": {"text": f"I've booked our call for {SLOT} UTC."}}] if "they are told nothing" in prompt else [book]}
+
+    ex, store, mem, svc, model = build(script)
+    reply(ex, "m-1", f"Yes, {SLOT} works for a call.")
+    [t] = ex.run_pending(NOW)
+    assert len(seen) == 2 and [a["tool"] for a in t["actions"]] == ["book_call", "send_reply"]
 
 
 def test_a_slot_in_our_own_message_is_held_without_any_note():

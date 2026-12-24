@@ -7,13 +7,14 @@ key_env: OPENROUTER_API_KEY
 free_only: true            # any id without ':free' is refused, and a call that reports a cost stops all calls
 limits:
   requests_per_minute: 18  # OpenRouter allows 20 for free models
-  requests_per_day: 900    # OpenRouter allows 1,000
+  keep_for_later: 100      # stop when OpenRouter says this many of the day's 1,000 are left (D87)
+  requests_per_day: 900    # our own count of tries; used only when OpenRouter's number cannot be read
   requests_per_run: 450    # one sales week needs about 220
   attempts_per_call: 6
   timeout_s: 60            # one request
   deadline_s: 180          # one answer, over every attempt and wait
 thinking_tokens: 4000      # room to think on top of the agent's max_output_tokens; at 2000 many answers were cut off (D86)
-# The order comes from our own 1,494 tries of 23 and 24 Dec (D86): particle-1 was busy two times out of three, and as first in
+# The order comes from our own 1,494 tries of 23 and 24 Dec (D86): particle-1 was busy more often than it answered, and as first in
 # line it wasted a try on most steps. Code also moves a model that keeps failing behind the others while it does.
 profiles:
   mid:                     # prospect and lead

@@ -1,5 +1,6 @@
 """The connection to real models (D77), tested against a fake provider: no network, no key, no quota."""
 
+import io
 import json
 import socket
 import threading
@@ -12,7 +13,7 @@ from opagent import registry
 from opagent.context import Assembler, Request
 from opagent.memory import Memory
 from opagent.model import ModelLimit, ModelUnavailable
-from opagent.openrouter import ROOT, Counter, Failed, OpenRouter, post, read_key
+from opagent.openrouter import ROOT, Counter, Failed, OpenRouter, post, read_key, read_quota
 from opagent.store import Store
 from test_executor import LENA, NOW, build, reply
 
@@ -44,6 +45,7 @@ class Fake:
 
 def client(tmp_path, *answers, **kw):
     f = Fake(*answers)
+    kw.setdefault("quota", lambda: None)
     return f, OpenRouter(key="test", state_dir=tmp_path, send=f.send, clock=lambda: f.t, sleep=f.sleep, **kw)
 
 
@@ -109,6 +111,39 @@ def test_requests_are_counted_across_processes_per_minute_and_per_day(tmp_path):
     with pytest.raises(ModelLimit):
         a.take(1200.0)
     assert a.take(1200.0 + 86400) == 0  # a new day
+
+
+def test_the_providers_number_decides_the_day_and_a_reserve_is_kept(tmp_path):
+    said = [103, 101, 100]
+    f, m = client(tmp_path, OK, quota=lambda: said.pop(0))
+    m.counter.per_day = 1  # our own count is far too strict: it also counts refusals the provider does not charge (D87)
+    for _ in range(3):
+        m.complete(**ASK)   # 103, 102, 101 left: each try is taken off without asking again
+    assert len(said) == 2
+    with pytest.raises(ModelLimit, match="100 free requests left"):
+        m.complete(**ASK)
+    f.t += 61
+    m.complete(**ASK)       # asked again after a minute: two of those were not charged
+    with pytest.raises(ModelLimit):
+        m.complete(**ASK)
+    assert len(f.seen) == 4
+
+
+def test_our_own_cap_counts_when_the_provider_does_not_say(tmp_path):
+    f, m = client(tmp_path, OK)
+    m.counter.per_day = 1
+    m.complete(**ASK)
+    with pytest.raises(ModelLimit, match="today's cap of 1"):
+        m.complete(**ASK)
+
+
+@pytest.mark.parametrize("answer, left", [
+    (b'{"data": {"free_model_daily_requests": {"used": 476, "limit": 1000, "remaining": 524}}}', 524),
+    (b'{"data": {}}', None), (b'{"data": null}', None), (b'[]', None), (b'busy', None),
+    (b'{"data": {"free_model_daily_requests": {"remaining": null}}}', None)])
+def test_the_quota_is_read_or_unknown_never_a_crash(monkeypatch, answer, left):
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: io.BytesIO(answer))
+    assert read_quota("https://x", "k") == left
 
 
 def test_the_runs_own_cap_stops_it(tmp_path):

@@ -870,15 +870,26 @@ Options for (1): refuse clearly, or accept and wait. Accepting costs nothing whe
 our reading of it is. Lesson: a passed check is not proof, so read what was sent. Connects to: S2, S5, CLAIMS gap 37.
 
 **D86. More than half of our free model requests were wasted; the order of the models was wrong.** (24 Dec)
-Samuel noticed that Week 2 never ran into the daily limit and asked for a check. Our four real-model months took 1,494 tries for 657
-answers, 2.3 each. The first model in line, particle-1, refused 556 times (HTTP 429, busy) and answered 277. Our own counter
+Samuel noticed that Week 2 never ran into the daily limit and asked for a check. Two days of real-model work took 1,494 tries for 648
+new answers, 2.3 each. The first model in line, particle-1, was busy (HTTP 429) far more often than it answered: 268 answers. Our own counter
 counts every try. OpenRouter does not: on 24 Dec it showed 476 of 1,000 used when we had counted 883, so most refusals seem to be free
 there. (The first version of this entry said each one was charged; that was wrong.) They still cost time, places in the 18 a minute, and
 our own daily cap. The probe that put it first had tried each model on one prompt only.
-(1) nemotron-3.5-super-vl and nemotron-3-nano-omni now go first: 249 answers to 90 failed tries, and 113 to 26.
+(1) nemotron-3.5-super-vl and nemotron-3-nano-omni now go first: 258 answers to 53 failed tries, and 103 to 13
+(tries made before an answer came; steps that got no answer at all are not in these two).
 (2) A model that failed more than half of its last 8 tries is asked after the others, whatever the list says.
 (3) Room for thinking goes from 2,000 to 4,000 tokens: 92 answers came back empty or cut off.
 Week 2 made 1,447 free calls over three days, led by nemotron models, and 8,987 calls on paid ones, which have no daily limit.
 Expected: about 1.3 tries per answer, so a month near 220 requests. That is a calculation from the logs, not yet measured. Options were a
 paid model (no spending has been approved) or fewer steps (they are the work itself). Cost: the new first model is slower, about 20
 seconds against 10 to 14. Connects to: D77, D81, CLAIMS gap 36.
+
+**D87. The provider's own number decides when the day is used up.** (24 Dec) Samuel asked where the day's requests went. Our counter
+said 883 of our cap of 900, OpenRouter said 476 of 1,000. Split by run, our tries were 295 (seed 2, stopped by its own cap), 198 (seed 2
+again after the D81 fixes), 388 (seed 3) and 2 (the brief form). Without the "busy" refusals that is about 481, so OpenRouter does not seem to charge for them.
+Now the code reads OpenRouter's number once a minute (this is not a model call) and stops when 100 are left. Each try in between is
+taken off, so we never think we have more than we do. The cap of 450 tries per run stays. If the number cannot be read, our own strict
+count decides. Options: raise our cap (still a guess) or ask the provider (chosen). Cost: one small extra request a minute.
+Correction to D86, found by the same check: 657 answers counted some saved answers twice when a week was restarted; 648 were new.
+In D82, 30 of the 145 answers were reused in the same way, so that month made 198 new tries, not 241.
+Lesson: 295 tries went into a run that was stopped on day 11, because most of them met a busy model. Connects to: D77, D81, D86.

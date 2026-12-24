@@ -5,8 +5,9 @@
 What it guards, in code:
   - Free models only: an id without ':free' is refused at start, the request itself caps the price at 0, and an
     answer that reports a cost stops every later call. The paid key is never read here.
-  - Limits: requests per minute and per day are counted in one small file shared by every process on this machine
-    (the provider counts per account); requests per run in this object.
+  - Limits: requests per minute are counted in one small file shared by every process on this machine, requests per run
+    in this object. For the day the provider's own number decides, and a reserve is kept (D87). When it cannot be read,
+    our own count of the day and its lower cap decide.
   - Failures: a busy, slow or broken model rests for a while and the next one is tried, until the deadline. When none
     answers it raises ModelUnavailable, and the executor keeps the event for later.
   - Repeats: an identical request in a repeated test is answered from a file (`cache`), so it uses no quota.
@@ -83,6 +84,17 @@ def post(url: str, key: str, body: dict[str, Any], timeout: float) -> dict[str, 
         raise Failed("the answer was not JSON", 60) from None
 
 
+def read_quota(base_url: str, key: str) -> int | None:
+    """How many free requests the provider says are left today; None when it does not say. Not a model call."""
+    req = urllib.request.Request(base_url + "/key", headers={"Authorization": f"Bearer {key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            left = json.loads(r.read())["data"]["free_model_daily_requests"]["remaining"]
+        return left if isinstance(left, int) and not isinstance(left, bool) else None
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+        return None
+
+
 class Counter:
     """Requests sent, shared by every process on this machine: a one-minute window and a count per UTC day."""
 
@@ -90,8 +102,9 @@ class Counter:
         self.path, self.per_minute, self.per_day = path, per_minute, per_day
         path.parent.mkdir(parents=True, exist_ok=True)
 
-    def take(self, now: float) -> float:
-        """0: a request may go out now (and is counted). Otherwise how many seconds to wait."""
+    def take(self, now: float, own_day_cap: bool = True) -> float:
+        """0: a request may go out now (and is counted). Otherwise how many seconds to wait. The day is always counted;
+        our own cap on it is applied only when the provider's number is not known."""
         con = sqlite3.connect(self.path, timeout=30, isolation_level=None)
         try:
             con.execute("CREATE TABLE IF NOT EXISTS sent (ts REAL)")
@@ -101,11 +114,12 @@ class Counter:
             n = (con.execute("SELECT n FROM days WHERE day=?", (day,)).fetchone() or (0,))[0]
             con.execute("DELETE FROM sent WHERE ts < ?", (now - 60,))
             window = [r[0] for r in con.execute("SELECT ts FROM sent ORDER BY ts")]
-            if n < self.per_day and len(window) < self.per_minute:
+            full = own_day_cap and n >= self.per_day
+            if not full and len(window) < self.per_minute:
                 con.execute("INSERT INTO sent VALUES (?)", (now,))
                 con.execute("INSERT INTO days VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1", (day,))
             con.execute("COMMIT")
-            if n >= self.per_day:
+            if full:
                 raise ModelLimit(f"today's cap of {self.per_day} requests is used")
             return 0.0 if len(window) < self.per_minute else max(0.1, window[0] + 60 - now)
         finally:
@@ -115,7 +129,8 @@ class Counter:
 class OpenRouter:
     def __init__(self, *, config: Path = ROOT / "registries" / "models.yaml", key: str | None = None,
                  state_dir: Path = ROOT / "var", cache: bool = False, trial: str = "", stop_at_limit: bool = False,
-                 send: Callable[..., dict[str, Any]] = post, clock: Callable[[], float] = time.time,
+                 send: Callable[..., dict[str, Any]] = post, quota: Callable[[], int | None] | None = None,
+                 clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], None] = time.sleep):
         self.cfg = yaml.safe_load(Path(config).read_text())
         paid = [m for ms in self.cfg["profiles"].values() for m in ms if not m.endswith(":free")]
@@ -131,6 +146,9 @@ class OpenRouter:
         self.trial = trial          # part of the cache key: two trials of one test never share an answer
         self.stop_at_limit = stop_at_limit  # a test run ends when a cap is reached, rather than hand every team over
         self.send, self.clock, self.sleep = send, clock, sleep
+        self.quota = quota or (lambda: read_quota(self.cfg["base_url"], self.key))
+        self.left: int | None = None        # what the provider said was left today, less our tries since then
+        self.asked_at: float | None = None
         self.resting: dict[str, float] = {}
         self.misses: dict[str, int] = {}  # failures in a row, per model
         self.recent: dict[str, list[bool]] = {}   # the last tries of each model, newest last
@@ -193,6 +211,18 @@ class OpenRouter:
             raise ModelUnavailable("no model answered in time: " + ("; ".join(tried) or "waiting for a free slot"))
         self.sleep(seconds)
 
+    def _day_allows(self) -> bool:
+        """True when the provider's number is known and leaves room. Read again once a minute; every try in between is
+        taken off, busy or not, so the number we act on is never higher than the real one for this process."""
+        now = self.clock()
+        if self.asked_at is None or now - self.asked_at >= 60:
+            self.left, self.asked_at = self.quota(), now
+        if self.left is None:
+            return False
+        if self.left <= self.limits["keep_for_later"]:
+            raise ModelLimit(f"the provider has {self.left} free requests left today and {self.limits['keep_for_later']} are kept")
+        return True
+
     def _tried(self, model: str, ok: bool) -> None:
         self.recent[model] = [*self.recent.get(model, []), ok][-8:]
 
@@ -231,9 +261,11 @@ class OpenRouter:
                 continue
             if self.sent >= self.limits["requests_per_run"]:
                 raise ModelLimit(f"this run's cap of {self.limits['requests_per_run']} requests is used")
-            while (wait := self.counter.take(self.clock())) > 0:
+            while (wait := self.counter.take(self.clock(), own_day_cap=not self._day_allows())) > 0:
                 self._wait(wait, end, tried)
             self.sent += 1
+            if self.left is not None:
+                self.left -= 1
             t0 = self.clock()
             try:
                 left = max(5.0, end - t0)

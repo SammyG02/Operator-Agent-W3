@@ -579,6 +579,7 @@ class Session:
             except ValueError as e:
                 self._notice(f"change:{text[:40]}", f"Your change could not be turned into a new entry ({e}); the agents follow it as a rule.")
                 return "kept as a rule; the entry stays as it was"
+            new = briefing.move_sentences(old, new)
         with open(self.dir / "brief.md", "a") as f:     # later quotes and evidence may come from the change
             f.write(f"\n\nChanged by the owner at {self.clock.isoformat()}:\n{text}\n")
         try:

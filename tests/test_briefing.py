@@ -106,3 +106,14 @@ def test_a_plain_price_change_is_applied_by_code_and_an_unclear_one_is_not():
 def test_times_and_arguments_fit_what_the_world_uses():
     assert when("2027-01-06 09:00 UTC") == when("2027-01-06T09:00:00Z") and when("soon") is None
     assert World._as({"type": "array"}, "x") == ["x"] and World._as({"type": "string"}, 5) == "5"
+
+
+def test_a_changed_price_changes_in_the_sentences_that_name_it():
+    """D108: an order was placed that said "USD 280. A pilot is two visits for USD 240, paid up front"."""
+    b = {"products": [{"name": "Service", "price": {"amount": 150}, "pilot_price": {"amount": 240}, "pitch": "From $150 a visit.",
+                       "pilot_terms": "A pilot is two visits for USD 240, paid up front; a visit missed costs USD 20 within 240 minutes."}]}
+    p = briefing.replace_price(b, {}, "The pilot price goes from USD 240 to USD 1,280 from now on.")["products"][0]
+    assert p["pilot_terms"] == "A pilot is two visits for USD 1,280, paid up front; a visit missed costs USD 20 within 240 minutes."
+    assert p["pitch"] == "From $150 a visit." and "240" in b["products"][0]["pilot_terms"]
+    read_by_the_model = {"products": [{**b["products"][0], "price": {"amount": 175.5}}]}
+    assert briefing.move_sentences(b, read_by_the_model)["products"][0]["pitch"] == "From $175.50 a visit."

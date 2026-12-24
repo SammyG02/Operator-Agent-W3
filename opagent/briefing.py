@@ -20,7 +20,7 @@ import yaml
 
 from . import kinds, registry as registry_mod
 from .model import Model
-from .policy import money_in
+from .policy import _MONEY, money_in
 from .registry import DEFAULT_REGISTRY_DIR, Registry
 
 SYSTEM = """You turn a business owner's brief into records that code will check. Call write_business once.
@@ -158,7 +158,27 @@ def replace_price(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[
     out = copy.deepcopy(b)
     p, k = hits[0]
     out["products"][b["products"].index(p)][k] = {"amount": float(new), "quote": f"changed by the owner from {old:g} to {new:g}"}
-    return out
+    return move_sentences(b, out)
+
+
+def move_sentences(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """A changed price changes in the sentences that name it too (D108): an order said "USD 280. A pilot is two visits for USD 240"."""
+    old = {p["name"]: p for p in before["products"]}
+    for p in after["products"]:
+        was = old.get(p["name"], {})
+        for k in ("price", "pilot_price"):
+            if k not in p or k not in was or float(p[k]["amount"]) == float(was[k]["amount"]):
+                continue
+            a, new = float(was[k]["amount"]), float(p[k]["amount"])
+            shown = f"{new:,.0f}" if new == int(new) else f"{new:,.2f}"
+
+            def swap(m: re.Match) -> str:
+                number = (m.group(1) or m.group(2)).rstrip(",")     # "USD 240, paid up front"
+                return m.group(0).replace(number, shown) if float(number.replace(",", "")) == a else m.group(0)
+            for text in ("pitch", "pilot_terms"):
+                if isinstance(p.get(text), str):
+                    p[text] = _MONEY.sub(swap, p[text])
+    return after
 
 
 def _lineage(version: int, at: str, why: str) -> list[dict[str, Any]]:

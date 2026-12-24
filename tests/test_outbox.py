@@ -136,3 +136,20 @@ def test_key_is_fixed_by_step_not_text():
     assert a == b
     with pytest.raises(ValueError):
         make_key("send_message", "p", "s", key_mode="random")
+
+
+@pytest.mark.parametrize("kind,times", [("send_message", 2), ("submit_order", 1)])
+def test_the_weak_retry_of_s1_repeats_a_message_and_leaves_an_order_alone(tmp_path: Path, kind, times):
+    """The "before" of S1 repeats a follow-up after a restart. An order is S5's failure: its key names the approval,
+    so the weak retry must not rename it (the evals stopped on that once, D104)."""
+    db, service, asked = tmp_path / "state.db", FakeMail(), []
+
+    def die(key):
+        raise Crash()
+
+    weak = {"before": {"S1", "S5"}}
+    with pytest.raises(Crash):
+        Outbox(Store(db), {kind: service}, after_perform=die, **weak).run(kind, "k:approval:ap:1", "x@x.sandbox.test", {}, T, ALLOW)
+    out = Outbox(Store(db), {kind: service}, generation=1, **weak).recover(T, lambda k, p: (asked.append(k), (True, ""))[1])
+    assert [o.status for o in out] == ["done"] and len(service.sent) == times
+    assert len(asked) == times - 1

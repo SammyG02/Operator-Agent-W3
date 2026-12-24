@@ -121,7 +121,8 @@ class Outbox:
         out = []
         for row in self.store.outbox_unfinished():
             payload, key = _json(row["payload"]), row["key"]
-            if "S1" in self.before:     # the weak worker sends what it held again under its own new key, and never asks about the old one (D104)
+            if "S1" in self.before and row["kind"] == "send_message":
+                # The weak worker sends a message it held again under its own new key, and never asks about the old one (D104).
                 self.store.outbox_release(key)
                 key = f"{key.split('#gen')[0]}#gen{self.generation}"
                 self.store.outbox_claim(key, row["kind"], row["target"], payload, at)

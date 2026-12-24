@@ -50,7 +50,7 @@ in `.env`, which Sim Hours shows once at registration. `tests/test_simhours.py` 
 
 | Path | What |
 |---|---|
-| `registries/` | Schemas and entries: owner, products (the harness and a training session), agents, skills, 16 rules |
+| `registries/` | Schemas and entries: owner, products (the harness and a training session), agents, skills, 17 rules |
 | `opagent/simhours.py`, `session.py`, `world.py`, `briefing.py` | The Sim Hours connection (D84): front door and relay, one run, the world's services, the brief as checked entries |
 | `evidence/` | The training session plan (claim evidence) and `autonomy-traces.md`, the trace steps behind AUTONOMY.md |
 | `opagent/` | The system: executor, policy, outbox, store, memory, context assembly, sandbox services, market, sales week, evals |

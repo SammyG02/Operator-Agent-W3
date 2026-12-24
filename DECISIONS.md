@@ -919,3 +919,11 @@ What the product entry itself says may be said, and "we cannot guarantee that" i
 brief says "it must never promise what the harness has not shown it can do", so no), let every reply wait (safe, but a week is lost), or hold
 these words (chosen). Measured on 309 messages of four earlier games: 1 would have been held. Cost: a list of words is never complete;
 this makes the worst promises wait, and a new wording can still slip through (CLAIMS gap 41). Connects to: S5, D70, D84, R07.
+
+**D90. When somebody asks, we say we are an AI; we never say we are a person.** (24 Dec) The brief does not decide this. It asks that the
+agent writes "as a person would" and in the owner's voice, which is about style, and it says nothing on telling people. Acted out:
+"Yes, I am a human, not an AI" could go out alone. Samuel chose the answer: "I'm Samuel's AI assistant" (rule R17). In code: a message that says
+or suggests a person writes it is refused, even with an approval; when they asked, an answer without the plain statement gets one
+more try and then waits for the owner. The guidance says it too (prospect agent v9). Options: say it in every first message (more open,
+but it changes the owner's approved wording), or only when asked (chosen). Cost: a person who does not ask is not told, and messages are signed
+"Samuel"; that is disclosed (CLAIMS gap 42). Connects to: the brief's "answers their questions truthfully", D89.

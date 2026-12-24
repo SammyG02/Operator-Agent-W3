@@ -357,7 +357,8 @@ class Executor:
             return self._stopped(step_id, now, trace, f"daily cost cap reached ({spent:.4f} of {cap} USD)", prospect)
 
         try:
-            reply, notes = self._answer(step_id, agent, context.prompt, now, product, self._must_act(event_type, data))
+            asked_ai = event_type == "reply_received" and guard.asks_if_ai(data.get("text", ""))
+            reply, notes = self._answer(step_id, agent, context.prompt, now, product, self._must_act(event_type, data), asked_ai)
         except ModelUnavailable as exc:
             return self._no_model(step_id, agent_id, event_id, event_type, data, trace, tries, str(exc), now)
         trace.update(notes)
@@ -418,7 +419,7 @@ class Executor:
         return self._finish(step_id, now, trace, "stopped", "no model answered; the owner is told")
 
     def _answer(self, step_id: str, agent: Any, prompt: str, now: datetime,
-                product: str | None = None, must_act: str | None = None) -> tuple[ModelReply, dict[str, Any]]:
+                product: str | None = None, must_act: str | None = None, asked_ai: bool = False) -> tuple[ModelReply, dict[str, Any]]:
         """The model's answer for this step, asked for once. It is saved before any of it is acted on, so a restart
         carries on with the same answer instead of paying for a new, different one (D72). A malformed call gets one
         more try with the errors shown; a second bad one is refused in _act (D73)."""
@@ -438,6 +439,9 @@ class Executor:
                 c.args = toolbox.tidy(self.reg.tools, c.tool, c.args)
             bad = [w for c in r.calls for w in
                    toolbox.problems(self.reg.tools, c.tool, c.args) or self._unsupported(c, product)]
+            if asked_ai and any(c.tool in SENDS and not guard.says_ai(str(c.args.get("text", ""))) for c in r.calls if isinstance(c.args, dict)):
+                first = next(iter(self.reg.owners.values())).data["name"].split()[0]  # D90
+                bad.append(f"they asked whether an AI writes to them: say plainly \"I'm {first}'s AI assistant\", then answer the rest")
             return bad + ([must_act] if must_act and all(c.tool in NOTES for c in r.calls) else [])
 
         reply, notes = ask(prompt), {}
@@ -498,6 +502,8 @@ class Executor:
                for c in call.args.get("claims", []) if c not in usable | self._limit_ids(product)]
         seen = self._without_ids({"text": "", **call.args}, product)  # ids written in the text count as cited
         figures = unsupported_figures(seen["text"], seen.get("claims", []), self.reg.products[product].data)
+        if claim := guard.says_human(str(call.args.get("text", ""))):
+            bad.append(f"{call.tool}: '{claim}': never say or suggest that a person writes these messages")
         if promised := guard.no_tool_for(call.args.get("text", "")):
             bad.append(f"{call.tool}: '{promised}': no tool can do that, so do not promise it")
         if figures and not bad:

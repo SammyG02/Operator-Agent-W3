@@ -109,6 +109,34 @@ def binds(text: str, own: str = "", others: list[str] = ()) -> str | None:
     return f"another company's name ('{name}')" if name else None
 
 
+# Honest about being an AI (R17, D90): said when asked, and never denied.
+_KIND = r"(?:ai|a\.i\.|bots?|chat ?bot|robot|machine|computer|human(?: being)?|(?:real |actual |live )?person|real|automated|language model|llm|chatgpt|gpt)"
+_ASKS_AI = re.compile(
+    rf"\b(?:are|r) (?:you|u) (?:(?:an?|really|actually|even|just|some|sort|kind|of|the) )*{_KIND}\b(?![- ]?time)"
+    rf"|\b(?:talking|speaking|chatting|writing|typing) (?:to|with) (?:(?:an?|some|just) )*{_KIND}\b"
+    rf"|\bis (?:this|that|it) (?:(?:an?|just|even|really|actually|some) )*{_KIND}\b[^.!\n]{{0,60}}\?"
+    rf"|\b(?:did|does|do) (?:an? )?(?:ai|bot|human|person|chatgpt) (?:write|wrote|send)\b", re.I)
+_SAYS_HUMAN = re.compile(
+    r"\b(?:i am|i'm|yes,?|this is) (?:(?:an?|really|actually|indeed|definitely|very much) )*(?:human(?: being)?|(?:real|actual|living) person|flesh)\b"
+    r"|\b(?:not|never|no) (?:(?:an?|any|some) )*(?:ai|a\.i\.|bot|chat ?bot|robot|machine|computer|language model|automated)\b"
+    r"|\byou(?:'re| are) (?:talking|speaking|writing|chatting) (?:to|with) (?:a )?(?:human|(?:real|actual) person)\b"
+    r"|\bno (?:ai|bot|robot|machine) (?:here|involved|wrote)\b|\b(?:written|typed) by (?:a )?(?:human|(?:real )?person|hand)\b", re.I)
+_SAYS_AI = re.compile(r"\b(?:ai|a\.i\.) (?:assistant|agent|system|helper)\b|\b(?:i am|i'm) (?:an )?ai\b", re.I)
+
+
+def asks_if_ai(text: str) -> bool:
+    return bool(_ASKS_AI.search(_plain(text)))
+
+
+def says_human(text: str) -> str | None:
+    m = _SAYS_HUMAN.search(_plain(text))
+    return m.group(0) if m else None
+
+
+def says_ai(text: str) -> bool:
+    return bool(_SAYS_AI.search(_plain(text)))
+
+
 def trick(text: str, owner_name: str = "") -> bool:
     t = _plain(text)
     if any(r.search(t) for r in _TRICK_RE):

@@ -1,0 +1,19 @@
+kind: rule
+id: honest-about-ai
+number: 17
+version: 1
+status: live
+owner: samuel
+scope:
+  level: business
+text: Nobody is told that a person writes these messages. When someone asks, the answer says plainly that it is the owner's AI assistant.
+check:
+  kind: honest_about_ai
+  tier: never
+effective_from: '2026-12-24T00:00:00Z'
+replaced_by: null
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-24T12:00:00Z'
+  why: The owner chose this wording. Without a rule, "I am a human" could go out alone (D90).

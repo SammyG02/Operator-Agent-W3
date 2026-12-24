@@ -309,6 +309,13 @@ class Policy:
             if bound := guard.binds(text, own, others):
                 up("wait_for_approval", f"the message speaks of {bound}; only the owner may", "promise_needs_approval")
 
+        # Honest about being an AI (R17, D90): never denied, and said when they ask.
+        if action.tool in SENDS and text:
+            if claim := guard.says_human(text):
+                up("never", f"the message says or suggests a person writes it ('{claim}')", "honest_about_ai")
+            elif action.to and not guard.says_ai(text) and self._asked_if_ai(action.to):
+                up("wait_for_approval", "they asked whether an AI writes to them, and the message does not say so", "honest_about_ai")
+
         # 7. New wording (R05).
         approved_templates = set(owner.get("approved_templates", []))
         if action.tool in SENDS and not alone and action.template not in approved_templates \
@@ -363,6 +370,15 @@ class Policy:
 
         deferred = tier == "never" and timing_only
         return Decision(tier, reasons, sorted(set(rules)), refs, deferred, blocked, approved_by)
+
+    def _asked_if_ai(self, address: str) -> bool:
+        """They asked since our last message to them."""
+        for m in reversed(self.store.messages_with(address)):
+            if m["direction"] == "out":
+                return False
+            if guard.asks_if_ai(m["body"]):
+                return True
+        return False
 
     def _rules_owner_review(self, action_name: str, action: Action) -> list:
         return [r for r in self._rules("owner_review", action) if (r.data["check"].get("params") or {}).get("action") == action_name]

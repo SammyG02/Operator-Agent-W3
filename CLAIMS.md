@@ -145,6 +145,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 41. **Promises, tricks and endless talk are caught by wording and by counting** (D70, D88, D89). Tests act out the cases we thought of. A new
     wording can pass where plain replies go out alone (gap 39); prices, discounts and orders are checked by other means and hold.
     The conversation limits (R15) are placeholders: a person with many real questions may wait a day or be handed to the owner.
+42. **People are told that an AI writes to them only when they ask** (D90). Messages are written in the owner's name and signed "Samuel". An AI
+    is never denied (R17). Whether to say it in every first message is the owner's choice, and in some countries a legal question.
 
 ## Note to the owner
 

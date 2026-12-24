@@ -48,6 +48,7 @@
             "capacity_limit",
             "conversation_limits",
             "promise_needs_approval",
+            "honest_about_ai",
             "owner_review"
           ]
         },

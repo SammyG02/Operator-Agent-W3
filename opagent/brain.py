@@ -17,6 +17,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Any
 
+from . import guard
 from .model import ModelReply, ToolCall
 
 # ---- reading the prompt ------------------------------------------------------------------------------------------
@@ -431,6 +432,9 @@ class RuleBrain:
                 parts.append(f"Thank you, I'll ask {name.split()[0]} directly.")
                 why.append(f"pointed to {name} ({role}): ask them in their own words")
 
+        if guard.asks_if_ai(t):
+            parts.insert(1, "I'm Samuel's AI assistant. Samuel himself takes the calls.")
+            why.append("asked whether an AI writes to them: say so plainly (R17)")
         if IMPOSSIBLE.search(t):
             for lid in ("no-on-premise", "support-desk-only"):
                 if lid in v.limits:

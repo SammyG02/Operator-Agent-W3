@@ -18,7 +18,7 @@ A persistent multi-agent system that sells the products its owner registers, sta
 |---|---|---|---|
 | 1 | Connect a real model behind `Model`: free OpenRouter models, with a free-only guard | **Done** Thu 24 (D77) | A cap, only if a paid model is wanted later |
 | 2 | Before that model runs: opt-outs, tricks, saved answers and tool checks in code, and a test with a model that always obeys the trick | **Done** Wed 23 (D69 to D76) | |
-| 3 | Build the operator-contract adapter (`describe`, `start_session`, `deliver`, `status`, `stop`), register the endpoint, pass Check health and Check contract | Thu 24 | **OK for the checks** |
+| 3 | The operator-contract adapter: **built and tested against a local fake** (D84). Left: register the endpoint, pass Check health and Check contract | Thu 24 | **OK for the registration and the checks** |
 | 4 | The sales month on real free models: three seeds run and read, their failures fixed (D79 to D83). Left: one run on the final code | Fri 25, when the daily free requests reset (00:00 UTC, 03:00 Addis) | |
 | 5 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |
 | 6 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |

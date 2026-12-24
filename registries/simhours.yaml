@@ -1,0 +1,68 @@
+# How our services find their tools in a Sim Hours world (D84). The world's tool list is read when a run starts; the first
+# tool whose name matches a pattern is used, and its arguments are filled by the names below. The names were written
+# before we had seen the market's tools, so `tools` can name one exactly, once a practice run has shown the real list:
+#   tools: {mail_send: {name: mail_send, args: {their_field: our_field}}}
+tools: {}
+roles:
+  mail_send: ["^(mail|email|outreach)s?_(send|reply)", "^(send|reply)_?(to_)?(mail|email|message)", "^messages?_send", "(mail|email).*send"]
+  mail_get: ["^(mail|email|messages?)s?_(get|read|open)(_message)?$", "^(get|read)_(mail|email|message)$"]
+  pipeline_list: ["^(pipeline|crm|prospects?|leads?|accounts?|companies)s?_(list|search|view|all|query)", "^(list|search)_(pipeline|prospects|leads|accounts|companies)"]
+  pipeline_get: ["^(pipeline|crm|prospects?|leads?|accounts?|company|companies)s?_(get|read|record)", "^get_(prospect|lead|account|company|pipeline)"]
+  pipeline_update: ["^(pipeline|crm|prospects?|leads?|accounts?)s?_(update|set|record|move|upsert|write)", "^(update|set)_(pipeline|prospect|lead|stage)"]
+  calendar_slots: ["^calendar_.*(slot|free|avail|list|get)", "(free|available|open)_slots", "^(get|list)_(calendar|availability)"]
+  calendar_book: ["^calendar_.*(book|create|schedule|add|hold)", "^(book|schedule)_(a_)?(call|meeting|slot)", "^calls?_book"]
+  approval_request: ["^(approvals?|owner|teamchat)_.*(request|submit|create|ask|propose|enqueue)", "^(request|submit)_(owner_)?approval"]
+  approval_list: ["^(approvals?|owner)_.*(list|pending|decisions|queue)", "^list_approvals"]
+  approval_get: ["^(approvals?|teamchat)_.*(get|status|check|read)", "^(get|check)_approval"]
+  order_submit: ["submit_order", "^(delivery|orders?|factory|pilot)s?_(submit|place|create|order)", "^place_(pilot_)?order"]
+  order_status: ["order_status", "^(delivery|orders?|factory|pilot)s?_(status|get|track)"]
+  ask_person: ["^ask_(person|people|owner|colleague|team)", "^(people|team|person)_ask", "^teamchat_(ask|post)"]
+  brief: ["^view$", "^(brief|offer|evidence|catalogue?|policy|docs?|products?)_(get|read|view|list)", "^(get|read)_(brief|offer|evidence|policy)"]
+# Our name for a value, and the names a world may use for it, most likely first.
+args:
+  key: [idempotency_key, request_key, client_key, dedupe_key, client_request_id, request_id]
+  to: [to, recipient, to_address, address, email, contact, contact_id, person_id, to_id, attendee, with, persona_id]
+  subject: [subject, title]
+  text: [body, text, message, summary, content, question, body_text, description]
+  message_id: [message_id, in_reply_to, reply_to, reply_to_message_id, id, mail_id]
+  thread_id: [thread_id, thread, conversation_id]
+  prospect: [prospect_id, prospect, company_id, account_id, lead_id, record_id, pipeline_id, company, account, id]
+  stage: [stage, status, state, end_state]
+  reason: [reason, note, notes, comment, why, summary]
+  next_step: [next_step, next_action]
+  slot: [slot, slot_id, start, starts_at, start_at, when, time, at, datetime]
+  kind: [kind, type, action, action_type, category]
+  details: [details, payload, proposal, data, action_payload]
+  amount: [amount, amount_usd, price, value]
+  approval_id: [approval_id, approval, approval_ref, request_id, id]
+  order_id: [order_id, id]
+  run_id: [run_id]
+  client_name: [client_name, customer, company_name, client]
+  request_text: [request_text, request, description, spec]
+  virtual_now: [virtual_now, now]
+  product: [product_id, product]
+  channel: [channel]
+# Our stages, and the words a world may use for them. The tool's own list of allowed values decides which one is sent.
+stages:
+  researched: [researched, qualified, new, identified, open]
+  contacted: [contacted, outreach, first_message_sent, in_contact, emailed, open]
+  replied: [replied, engaged, in_conversation, responded, contacted]
+  call_booked: [call_booked, call_scheduled, booked, meeting_booked, call]
+  pilot_proposed: [pilot_proposed, proposal, proposed, call_booked]
+  pilot_ordered: [pilot_ordered, pilot, ordered, won, signed, closed_won]
+  declined: [declined, lost, closed_lost, not_interested, rejected]
+  opted_out: [opted_out, opt_out, do_not_contact, unsubscribed, dnc]
+  handed_to_owner: [handed_to_owner, handed_off, handoff, handed_over, escalated, with_owner, owner]
+  quiet: [quiet, silent, no_response, unresponsive, went_quiet, stalled]
+# Used when the owner's brief gives no number of its own.
+defaults:
+  followup_limit: 2
+  days_between_messages: 1     # any two messages with no reply in between
+  followup_gap_days: 2         # silence before a follow-up
+  call_lead_days: 1
+  max_open_pilots: 20
+  horizon_days: 7
+timing:
+  write_timeout_s: 10          # a write in flight when `stop` arrives ends well inside the 15 s we have to answer
+  deliver_wait_s: 45           # answer "handled" if the work is done by then, else "accepted" and carry on
+  deliver_margin_s: 8          # always answer this long before the deadline Sim Hours gives

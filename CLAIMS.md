@@ -56,8 +56,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 8. **A second signed team is told it waits only once** (D62). When R14 refuses its order, the prospect agent sends one
    "next in line" note through the owner's approval; the pilot is offered again when the open order goes live or
    fails (D53). The note names no date, because the system cannot know when the open pilot ends.
-9. **Recovery re-checks only the hard stops** (kill switch, opt-out) before finishing a claimed action; a price change
-   between the claim and the recovery is not re-checked.
+9. **Recovery re-checks the hard stops and the price** (kill switch, opt-out, live prices; D84) before finishing a claimed
+   action. The other rules, such as quiet hours, were checked when the action was claimed and are not checked again.
 10. **The S4 fix stops the whole system** when a model's usage report cannot be read (D49): safe, but one provider
     change halts all work until the owner resumes.
 11. **Forgetting wipes memory, not the logs.** In the sales week one team asks to be forgotten (D60) and its memory
@@ -132,6 +132,16 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     with real customers this would need a provider that promises not to keep data, and the owner's agreement.
 36. **Free models are slow and not always there.** In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
+37. **The Sim Hours connection has only met our own fake** (D84). The five tools, repeats, a stop, an outage, a lost answer
+    and a restart are tested over local HTTP (`tests/test_simhours.py`), but the world's real tool names and event fields
+    were not published when it was written. It finds tools by the shape of their names (`registries/simhours.yaml`) and
+    tells the owner about anything it cannot read.
+38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
+    for word, but it cannot notice something the model left out. Prices not in USD are not offered.
+39. **In a Sim Hours run plain replies may go out without approval** (D84), when the brief lists what must wait and replies
+    are not on the list. First messages, prices, discounts, promises and tricks still wait.
+40. **One step at a time.** A run works through its events in order, so a slow free model delays the later ones. Opt-outs,
+    stops and the owner's changes are read between steps, before the next send.
 
 ## Note to the owner
 

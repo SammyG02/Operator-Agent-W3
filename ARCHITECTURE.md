@@ -51,6 +51,14 @@ crash keeps its id, its saved answer and its keys. On restart, `Executor.recover
 the service whether that key was already done, records it if so, and otherwise checks the hard stops and does it. Its
 effects are applied once (D46, D53). The sales week crashes the process twice on purpose (eval `exactly-once`).
 
+## In a Sim Hours run
+
+`opagent/simhours.py` answers the operator contract's five tools through the relay and stores every event before answering.
+Each run has its own thread, database and registry entries (`session.py`). The entries are written from the owner's brief,
+and code checks each price and claim against its words (`briefing.py`). Mail, calendar, approvals, pipeline and orders go
+through one gate that a stop or an unread owner's change closes (`world.py`). The agents, policy and outbox are the same as
+in the sales week (D84).
+
 ## Policy tiers
 
 Act < act and tell < wait for approval < never. A tool starts at the tier in its agent's record, and checks can only

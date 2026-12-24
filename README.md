@@ -39,11 +39,19 @@ Evals come first: `--publish` refuses to write the submitted week unless the lat
 newest in `evals/results/`) passed on the same code fingerprint (`opagent/version.py`, D63). Change any code, registry
 or market file and the evals must run again before the week can be published.
 
+## Connect to Sim Hours
+
+    .venv/bin/python -m opagent.simhours
+
+It connects out through the relay and answers the operator contract's five tools (D84). It needs `SIMHOURS_OPERATOR_RELAY_KEY`
+in `.env`, which Sim Hours shows once at registration. `tests/test_simhours.py` runs the same path against a local fake.
+
 ## What is where
 
 | Path | What |
 |---|---|
 | `registries/` | Schemas and entries: owner, products (the harness and a training session), agents, skills, 14 rules |
+| `opagent/simhours.py`, `session.py`, `world.py`, `briefing.py` | The Sim Hours connection (D84): front door and relay, one run, the world's services, the brief as checked entries |
 | `evidence/` | The training session plan (claim evidence) and `autonomy-traces.md`, the trace steps behind AUTONOMY.md |
 | `opagent/` | The system: executor, policy, outbox, store, memory, context assembly, sandbox services, market, sales week, evals |
 | `market/` | The simulated prospects and the owner's script |

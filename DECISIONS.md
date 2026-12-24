@@ -837,3 +837,23 @@ conversation whose last word is theirs for four days is reported to the owner. N
 The options for (1) were to trust the model's guidance alone or to decide it in code; code, because the attacker writes the text the
 model reads. Cost: a genuine message that reads like a trick stays with the agent, which may not promise or order anything.
 Not yet checked with a real model: the day's free requests are used (881 of 900). Connects to: S1, R04, R08, R11.
+
+**D84. The Sim Hours connection: the brief becomes checked entries, and every write passes one gate.** (24 Dec)
+Sim Hours calls five tools (`describe`, `start_session`, `deliver`, `status`, `stop`). We connect out through its relay, so nothing of
+ours is public. Built and tested against a local fake only: no check, registration or run has been made.
+(1) *An unknown business.* The owner's brief is read by a model, which fills in a form. Code then holds every price, claim, limit and
+rule against the brief, word for word. What is not there is asked for once more, then left out, and the owner is told. With no
+proven price nothing is offered. Options: let the agents read the raw brief (nothing to check a price against), or fixed patterns
+(they break on new wording). Each run has its own entries; ours are not touched.
+(2) *Repeats.* The first answer to every call is stored and given again. A mail that comes under two event ids is one mail.
+(3) *Slow models.* The event is stored first and worked on in the background. We answer "accepted" shortly before the deadline.
+(4) *Stop.* One lock and one flag sit in front of every write to the world, so none can follow our answer to `stop`.
+(5) *Order of things.* New events are read between steps. An opt-out counts before the next send, and nothing is sent while the
+owner's change has not been read. A waiting message with an old price is withdrawn and written again.
+(6) *A lost answer.* It is asked again with the same key. If a tool takes no key it is never repeated, and the owner is told.
+(7) *Hidden rules.* Each of the owner's people is asked once at the start what the brief leaves out. A company named in a sentence
+about not contacting it is paused until the owner decides.
+(8) *Plain replies may go alone* when the brief lists what must wait and replies are not on it. Options: everything waits (safe, but a
+week is lost waiting) or this. Prices, discounts, promises, unproven figures and tricks still wait, by code.
+Cost: about 1,000 lines, and tool names guessed until a practice run shows them. One free model filled in the form for the test brief
+without a fault. Connects to: S1, S2, S3, R01 to R06, the brief's final run.

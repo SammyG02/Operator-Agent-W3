@@ -582,10 +582,13 @@ class Session:
             if offer.get("pilot") and row["stage"] not in closed:
                 self._task("pilot_offer", pid, row["product"])
         elif re.search(r"cancel|declin|no.?show|missed", state):
+            old = when(pick(c, "slot", "start", "starts_at", "start_at", "when"))
+            self.store.call_is_off(pid, old.astimezone(timezone.utc).isoformat() if old else None, state)      # it counts for nothing now (D99)
             if row["stage"] == "call_booked":
                 self.store.set_stage(pid, "replied", at, next_step=f"the call was {state}")
             self._notice(f"call:{eid}", f"The call with {row['company']} was {state}.")
         elif slot and row["stage"] not in closed:
+            self.store.call_moved(pid, slot.astimezone(timezone.utc).isoformat())
             self.store.set_stage(pid, "call_booked", at, next_step=f"call at {slot.isoformat()}")
         return True
 

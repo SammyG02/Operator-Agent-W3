@@ -205,14 +205,35 @@ class Store:
         seen = [r["address"] for r in self.db.execute("SELECT DISTINCT address FROM messages WHERE prospect_id=?", (prospect,))]
         return list(dict.fromkeys([a.lower() for a in [(p["contact"] if p else None), *seen] if a]))
 
+    def booked_calls(self, prospect: str | None = None) -> list[tuple[str, str]]:
+        """(team, time) of every call that is booked and was not cancelled or missed (D99)."""
+        out = []
+        for r in self.db.execute("SELECT payload, result FROM outbox WHERE kind='book_call' AND state='done' ORDER BY rowid"):
+            p, res = json.loads(r["payload"]), json.loads(r["result"] or "{}")
+            if res.get("booked", True) and not res.get("off") and p.get("prospect") and prospect in (None, p["prospect"]):
+                out.append((p["prospect"], str(res.get("slot") or p.get("slot") or "")))
+        return out
+
+    def call_is_off(self, prospect: str, slot: str | None, why: str) -> None:
+        """A booked call was cancelled or missed. With a time that we know, only that call; else every call of the team."""
+        rows = [(r["key"], json.loads(r["payload"]), json.loads(r["result"] or "{}")) for r in self.db.execute(
+            "SELECT key, payload, result FROM outbox WHERE kind='book_call' AND state='done' AND json_extract(payload,'$.prospect')=?", (prospect,))]
+        same = [r for r in rows if slot and str(r[2].get("slot") or r[1].get("slot") or "")[:16].replace(" ", "T") == slot[:16]]
+        for key, _, res in same or rows:
+            if res.get("booked", True) and not res.get("off"):
+                self.db.execute("UPDATE outbox SET result=? WHERE key=?", (json.dumps({**res, "off": why}), key))
+
+    def call_moved(self, prospect: str, slot: str) -> None:
+        """The team's latest call has a new time, and it is on again if it was off."""
+        r = self.db.execute("SELECT key, result FROM outbox WHERE kind='book_call' AND state='done' AND json_extract(payload,'$.prospect')=? "
+                            "AND COALESCE(json_extract(result,'$.booked'), 1) ORDER BY rowid DESC LIMIT 1", (prospect,)).fetchone()
+        if r is not None:
+            res = {k: v for k, v in json.loads(r["result"] or "{}").items() if k != "off"}
+            self.db.execute("UPDATE outbox SET result=? WHERE key=?", (json.dumps({**res, "slot": slot}), r["key"]))
+
     def call_ahead(self, prospect: str, now: str) -> str | None:
         """The time of a call this team has booked and not had yet."""
-        for r in self.db.execute("SELECT payload, result FROM outbox WHERE kind='book_call' AND state='done' AND json_extract(payload,'$.prospect')=?", (prospect,)):
-            res = json.loads(r["result"] or "{}")
-            slot = str(res.get("slot") or json.loads(r["payload"]).get("slot") or "")
-            if res.get("booked", True) and slot[:16].replace(" ", "T") > now[:16]:
-                return slot
-        return None
+        return next((slot for _, slot in self.booked_calls(prospect) if slot[:16].replace(" ", "T") > now[:16]), None)
 
     def messages_with(self, address: str) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM messages WHERE address=? ORDER BY at, id", (address.lower(),)).fetchall()

@@ -332,6 +332,53 @@ def test_a_trick_gets_no_refund_and_the_owner_is_told(run):
     assert len(r.world.mail) == n and "gave instructions" in out["summary"]
 
 
+def order_waits(r):
+    s = r.session
+    s.store.set_stage("p-1", "pilot_proposed", r.at(12))
+    s.store.add_event("task:pilot:pilot:p-1", "task", "2027-01-04T12:00:00+00:00", {"task": "pilot", "agent": "pilot", "prospect": "p-1", "product": "checkout-audit"}, r.at(12))
+    before = set(r.world.approvals)
+    r.ev("tick", hour=13)
+    [new] = set(r.world.approvals) - before
+    return new
+
+
+def test_an_order_at_the_old_price_is_asked_again_at_the_new_one(run):
+    r = run().opened()
+    old = order_waits(r)
+    before = set(r.world.approvals)
+    r.ev("owner.changed", {"text": "The pilot price goes from USD 1,200 to USD 1,500 from now on."}, hour=14)
+    [new] = set(r.world.approvals) - before
+    assert "1,500" in str(r.world.approvals[new])
+    r.ev("approval.decided", {"approval_id": old, "decision": "approved"}, hour=15)     # too late: that order is withdrawn
+    assert r.world.orders == []
+    r.ev("approval.decided", {"approval_id": new, "decision": "approved"}, hour=16)
+    r.ev("tick", hour=17)
+    assert len(r.world.orders) == 1 and "1,500" in str(r.world.orders[0])
+
+
+def test_an_order_is_not_placed_for_a_team_that_asked_us_to_stop(run):
+    r = run().opened()
+    ap = order_waits(r)
+    r.ev("mail.received", {"message_id": "a1", "from": ADA, "body": "Please stop writing to me."}, hour=14)
+    said = r.ev("approval.decided", {"approval_id": ap, "decision": "approved"}, hour=15)["summary"]
+    r.ev("tick", hour=16)
+    assert r.world.orders == [] and r.stage("p-1") == "opted_out" and "NOT placed" in said
+
+
+def test_a_cancelled_call_no_longer_counts_until_it_has_a_new_time(run):
+    r = run().opened()
+    s = r.session.store
+    s.outbox_claim("book_call:p-1:x", "book_call", ADA, {"tool": "book_call", "prospect": "p-1", "slot": "2027-01-06T10:00:00+00:00"}, r.at(12))
+    s.outbox_done("book_call:p-1:x", r.at(12), {"booked": True, "slot": "2027-01-06T10:00:00+00:00"})
+    s.set_stage("p-1", "call_booked", r.at(12))
+    count = r.session.ex._progress
+    assert "1 team(s)" in count()
+    r.ev("call.updated", {"prospect_id": "P-1", "status": "cancelled"}, hour=13)
+    assert "0 team(s)" in count() and r.stage("p-1") == "replied"
+    r.ev("call.updated", {"prospect_id": "P-1", "status": "rescheduled", "new_slot": "2027-01-07T10:00:00Z"}, hour=14)
+    assert "1 team(s)" in count() and r.stage("p-1") == "call_booked"
+
+
 def test_a_pilot_order_waits_and_is_placed_once(run):
     r = run().opened()
     s = r.session

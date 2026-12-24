@@ -56,6 +56,44 @@ def _iso(t: datetime) -> str:
     return t.isoformat()
 
 
+_N = rf"(?:\d+|{'|'.join(_NUMBER)})"
+_MANY = r"(?:several|many|multiple|various|dozens of|lots of|plenty of|a few|a couple of|a number of)"
+_WHAT = r"(?:[a-z-]+\s+){0,2}?(?P<what>calls?|meetings?|demos?|pilots?|orders?|deals?|sales)\b"
+_COUNT = re.compile(rf"\b(?P<n>{_N}|{_MANY})\s+{_WHAT}", re.I)
+_SHARE = re.compile(rf"\b(?P<n>{_N})\s+(?:out\s+)?of\s+(?:(?:the|our|a target of)\s+)?{_N}\s+{_WHAT}", re.I)       # "3 of 4 calls"
+_RESULT = re.compile(r"\b(?:booked|ordered|qualified|paid|done|reached|so far|in total|have|has|had|got|target|closed|signed|won|sold|secured|landed|confirmed|scheduled)\b", re.I)
+# Before a number: this is what we aim for, not what we have. "of 4 calls", "the target is 4 calls and 1 pilot", "we need 3 more calls".
+_AIM = re.compile(rf"\b(?:of|(?:target|goal|aim|plan)(?:\s+(?:is|was|of|stays|remains))?:?|need|needs|miss|missing|short|short of|lack|aim(?:ing)? (?:for|at)|to (?:book|reach|get|win|sell))\s+"
+                  rf"(?:(?:the|our|all|at least|still|another)\s+)*(?:{_N}\s+(?:[a-z-]+\s+){{0,3}}(?:and|plus|,)\s+)*$", re.I)
+_AIM_AFTER = re.compile(r"^\s*(?:(?:is|are|was|were)\s+)?(?:still\s+)?(?:the target|our target|the goal|our goal|to go|left to|needed|missing|short|required)\b", re.I)
+_TEAMS = re.compile(rf"\b(?P<n>{_N}|{_MANY})\s+(?:[a-z-]+\s+){{0,2}}?(?:teams?|customers?|clients?|compan(?:y|ies)|prospects?)\s+(?:(?:have|has|had|now|already|both|all)\s+)*"
+                    r"(?:(?P<signed>signed(?!\s+up\s+for)|bought|ordered)\b|(?P<call>booked (?:a |their |the )?(?:first )?(?:calls?|meetings?)\b|(?:a )?(?:calls?|meetings?) booked\b))", re.I)
+
+_WON = re.compile(rf"\b(?:won|gained|landed|signed)\s+(?P<n>{_N}|{_MANY})\s+(?:[a-z-]+\s+){{0,2}}?(?:teams?|customers?|clients?|compan(?:y|ies))\b", re.I)
+
+
+def _false_count(s: str, seen: dict[str, set[int]]) -> bool:
+    """Does this sentence of the lead give a result that code did not count (D98, D99)? Only a sentence that gives a result is a count:
+    "no pilot is open" and "one team asked for a discount" are explanations."""
+    def wrong(n: str, true: set[int]) -> bool:
+        if re.fullmatch(_MANY, n, re.I):
+            return max(true, default=0) < 2
+        return int(_NUMBER.get(n.lower(), n)) not in true
+    for m in _SHARE.finditer(s):
+        if wrong(m["n"], seen["call" if m["what"][0].lower() in "cm" or m["what"].lower().startswith("demo") else "pilot"]):
+            return True
+    if _RESULT.search(s):
+        for m in _COUNT.finditer(s):
+            kind = "call" if m["what"][0].lower() in "cm" or m["what"].lower().startswith("demo") else "pilot"
+            aim = _AIM.search(s[:m.start()]) or _AIM_AFTER.search(s[m.end():])
+            true = seen[f"{kind} aims"] if aim else seen["signed"] if kind == "pilot" and re.search(r"\bsigned\b", s, re.I) else seen[kind]
+            if wrong(m["n"], true):
+                return True
+    if any(wrong(m["n"], seen["signed"]) for m in _WON.finditer(s)):
+        return True
+    return any(wrong(m["n"], seen["signed" if m["signed"] and m["signed"].lower() == "signed" else "pilot" if m["signed"] else "call"]) for m in _TEAMS.finditer(s))
+
+
 class Executor:
     def __init__(self, registry: Registry, store: Store, memory: Memory, assembler: Assembler, policy: Policy,
                  outbox: Outbox, model: Model, *, start: datetime, before: frozenset[str] = frozenset()):
@@ -776,9 +814,7 @@ class Executor:
 
     def _progress(self) -> str:
         """Calls and pilots counted from the outbox and the order column, so a report never counts for itself (D82)."""
-        calls = {json.loads(r["payload"]).get("prospect") for r in self.store.db.execute(
-            "SELECT payload, result FROM outbox WHERE kind='book_call' AND state='done'")
-            if json.loads(r["result"] or "{}").get("booked", True)}
+        calls = {team for team, _ in self.store.booked_calls()}
         pilots = [r["prospect"] for r in self.store.pipeline() if r["order_state"]]
         return f"Counted by code so far: {len(calls)} team(s) with a call booked, {len(pilots)} pilot(s) ordered. Use these numbers."
 
@@ -787,11 +823,13 @@ class Executor:
         risk. At risk: below an even pace, or not reached with a week or less to go. Also the verdict, and which counts are true for calls and pilots."""
         goal = next(iter(self.reg.owners.values())).data["goal"]
         day, days = max(1, (now.date() - self.start.date()).days + 1), goal["horizon_days"]
-        booked = {json.loads(r["payload"]).get("prospect") for r in self.store.db.execute(
-            "SELECT payload, result FROM outbox WHERE kind='book_call' AND state='done'") if json.loads(r["result"] or "{}").get("booked", True)}
+        booked = {team for team, _ in self.store.booked_calls()}
         counts = {"call": len(fit.qualified(self.store, booked)),
                   "pilot": sum(1 for p in self.store.pipeline() if p["order_state"] and p["order_state"] not in FAILED)}
-        lines, risk, reached, seen = [f"Day {day} of {days}, counted by code."], [], True, {"call": {counts["call"], len(booked)}, "pilot": {counts["pilot"]}}
+        lines, risk, reached, seen = [f"Day {day} of {days}, counted by code."], [], True, {"call": {counts["call"], len(booked)}, "pilot": {counts["pilot"]}, "call aims": set(), "pilot aims": set(),
+                                                                                                      "signed": set()}
+        agreed = sum(1 for p in self.store.pipeline() if p["stage"] in ("pilot_proposed", "pilot_approved") and not p["order_state"])
+        seen["signed"] = {counts["pilot"], agreed, counts["pilot"] + agreed}
         for m in goal["measures"]:
             about = f"{m.get('id', '')} {m['description']}".lower()
             word = re.search(r"(call|meeting|demo)|pilot|order|deal|paid", about)   # the first of these words says what it counts
@@ -802,7 +840,7 @@ class Executor:
                 continue
             n = counts[kind]
             lines.append(f"{m['description']}: {n} of {m['target']}.")
-            seen[kind].add(m["target"])
+            seen[f"{kind} aims"] |= {m["target"], max(0, m["target"] - n)}      # right only when it is called the target, or what is still missing
             if n < m["target"]:
                 reached = False
                 if n < int(m["target"] * day / days) or days - day <= 7:
@@ -820,13 +858,9 @@ class Executor:
         _, verdict, seen = self._standing(now)
         keep, wrong = [], []
         for s in re.split(r"(?<=[.!?])\s+|\n+", text.strip()):
-            # Only a sentence that gives a result is a count: "no pilot is open" and "one team asked for a discount" are explanations.
-            counted = [(int(_NUMBER.get(n.lower(), n)), "call" if what[0].lower() in "cm" else "pilot") for n, what in re.findall(
-                rf"\b(\d+|{'|'.join(_NUMBER)})\s+(?:[a-z-]+\s+){{0,2}}?(calls?|meetings?|pilots?|orders?)\b", s, re.I)
-                if re.search(r"\b(?:booked|ordered|qualified|paid|done|reached|so far|in total|have|has|had|got|target)\b", s, re.I)]
             against = {"risk": r"\bon (?:track|pace|course)\b|\bahead of\b|goal (?:is |was )?(?:met|reached)", "reached": r"\bat risk\b|\bbehind\b",
                        "pace": r"goal (?:is |was )?(?:at risk|met|reached|missed)"}[verdict]
-            (wrong if any(n not in seen[kind] for n, kind in counted) or re.search(against, s, re.I) else keep).append(s)
+            (wrong if _false_count(s, seen) or re.search(against, s, re.I) else keep).append(s)
         return " ".join(x for x in keep if x), wrong
 
     def _compact_if_needed(self, agent: Any, prospect: str, step_id: str, now: datetime, trace: dict[str, Any]) -> None:

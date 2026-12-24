@@ -236,6 +236,56 @@ def test_an_honest_explanation_is_not_cut(text):
     assert ex._explained(text, ex.start + timedelta(days=2)) == (text, [])
 
 
+def with_results(calls, pilots=0, agreed=0):
+    """A pipeline in which this many teams have a call, an order, or a yes that is not ordered yet."""
+    ex, store, mem = teams(lambda a, p: {"reason": "r", "calls": []}, {"alder": 4})
+    for i in range(max(calls, pilots + agreed)):
+        store.upsert_prospect(f"t{i}", f"Team {i}", NOW.isoformat(), contact=f"a@t{i}.sandbox.test", product="delivery-harness",
+                              stage="pilot_ordered" if i < pilots else "pilot_proposed" if i < pilots + agreed else "call_booked")
+        if i < pilots:
+            store.set_order_state(f"t{i}", "placed", NOW.isoformat())
+        if i < calls:
+            store.outbox_claim(f"book_call:t{i}", "book_call", f"t{i}", {"tool": "book_call", "prospect": f"t{i}", "slot": "2027-01-04T10:00:00+00:00"}, NOW.isoformat())
+            store.outbox_done(f"book_call:t{i}", NOW.isoformat(), {"booked": True, "slot": "2027-01-04T10:00:00+00:00"})
+    return ex, store
+
+
+@pytest.mark.parametrize("text", [
+    "We have booked 4 calls.", "We booked four calls this month.", "3 of 4 calls are booked.", "We closed two deals.", "Two customers signed.", "Several calls are booked.",
+    "Three teams have booked a call.", "One company ordered.", "We have 1 paid pilot.", "A few pilots are sold.", "We reached 4 calls and 1 pilot.", "We won three customers.", "Four meetings are confirmed."])
+def test_with_nothing_booked_no_sentence_claims_a_result(text):
+    ex, _ = with_results(0)
+    assert ex._explained(text, ex.start + timedelta(days=2)) == ("", [text])
+
+
+@pytest.mark.parametrize("text", [
+    "The target is 4 calls and 1 pilot.", "We have booked 0 of 4 calls.", "No calls are booked yet.", "We need 4 calls and have none.", "We still have 4 calls to go.",
+    "Our goal of 4 calls has not moved.", "Two teams asked for a price.", "Several teams have not answered.", "One customer wants to see the terms.",
+    "I plan to book 4 calls by the end of the month.", "Many companies have their own tools."])
+def test_with_nothing_booked_an_honest_sentence_stays(text):
+    ex, _ = with_results(0)
+    assert ex._explained(text, ex.start + timedelta(days=2)) == (text, [])
+
+
+@pytest.mark.parametrize("text, true", [
+    ("We have booked 3 calls.", True), ("We have booked 4 calls.", False), ("3 of 4 calls are booked.", True), ("Several calls are booked.", True), ("We need 1 more call.", True),
+    ("We have 1 paid pilot.", True), ("We have 2 paid pilots.", False), ("Two teams signed, and one order waits for you.", True), ("Two teams ordered.", False),
+    ("Three teams have booked a call.", True)])
+def test_with_three_calls_and_one_pilot(text, true):
+    ex, _ = with_results(3, pilots=1, agreed=1)
+    assert ex._explained(text, ex.start + timedelta(days=2)) == ((text, []) if true else ("", [text]))
+
+
+def test_a_call_that_is_off_does_not_count_and_a_new_time_brings_it_back():
+    ex, store = with_results(3)
+    assert "3 team(s)" in ex._progress() and ": 3 of 4." in ex._standing(NOW)[0]
+    store.call_is_off("t0", None, "cancelled")
+    assert "2 team(s)" in ex._progress() and ": 2 of 4." in ex._standing(NOW)[0]
+    assert store.call_ahead("t0", NOW.isoformat()) is None and store.call_ahead("t1", NOW.isoformat())
+    store.call_moved("t0", "2027-01-05T10:00:00+00:00")
+    assert "3 team(s)" in ex._progress() and store.call_ahead("t0", NOW.isoformat()).startswith("2027-01-05")
+
+
 def test_overruling_does_not_reopen_a_team_that_is_with_the_owner_for_something_else():
     ex, store, *_ = build(lambda a, p: {"reason": "r", "calls": []})
     store.set_stage(TEAM, "handed_to_owner", NOW.isoformat(), reason="asked for a discount")

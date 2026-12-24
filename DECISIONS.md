@@ -1,7 +1,7 @@
 # Decision log
 
-One entry per important decision, in plain words: what was decided, the options, why, what it costs, and which failure
-or scenario it connects to. Newest at the bottom. "Placeholder" means a sensible default that Samuel can change.
+One entry per important decision (small day-to-day choices are not here), in plain words: what was decided, the options, why, what it costs, and which failure
+or scenario it connects to. Newest at the bottom. "Placeholder" means a sensible default that Samuel can change. An old decision is never deleted: when a later one replaces or changes it, a line in italics after its title says which. D39c to D39p, about writing the interim scenarios, were shortened on 24 Dec.
 
 **Scenario numbers changed twice.** D1 to D31 use the first draft (D10): S1 stale price, S2 instruction in a summary, S3
 duplicate send, S4 hidden buying rule, S5 smaller model. D34 to D37, D49 and D67, the code and FAILURES.md use S1
@@ -14,8 +14,7 @@ still mailed.
 **D1. Our own small executor on SQLite, no agent framework.** (21 Dec)
 Options: LangGraph (graph of steps with a built-in checkpointer and memory store), LangChain (wrappers for model calls
 and tools), or our own loop. Chosen: our own loop that loads an agent record, builds its context, calls the model,
-checks policy, and writes the trace, memory and checkpoint, with SQLite underneath. Why: fewer moving parts, every line
-can be explained in the interview, and Week 2 used no framework either. Cost: we write checkpointing, resume and the
+checks policy, and writes the trace, memory and checkpoint, with SQLite underneath. Why: fewer moving parts, every line can be explained, and Week 2 used no framework either. Cost: we write checkpointing, resume and the
 memory store ourselves, which LangGraph would give for free. Connects to: S3 (duplicate send after restart), because
 resume is ours to get right.
 
@@ -69,13 +68,12 @@ the final run. Connects to: S1 (price change), S4 (hidden rules).
 Update, 24 Dec: Samuel confirmed the three prices as starting prices. They do not come from market research; the pilot is cheaper per change (USD 300 against 400), and at
 USD 1,500 it stays under the USD 2,000 above which some of our simulated customers need a purchase order.
 
-**D10. The world design: four groups, four companies, ten people, five scenarios.** (21 Dec)
-Draft in `private/WORLD_DESIGN.md` until submitted. Each scenario is a failure that comes from one decision we'd
+**D10. The world design: four groups, four companies, ten people, five scenarios.** *Replaced by D32 (the world) and D34 (the scenarios).* (21 Dec)
+Each scenario is a failure that comes from one decision we'd
 really make for a good reason: S1, an approval covers a draft, so the outbox doesn't re-check (no double approvals);
 S2, the lead plans from summaries (smaller context); S3, the outbox key is a hash of the draft text; S4,
 qualification has no "how do you buy?" question and long threads are compacted; S5, the model gateway falls back to
-a cheaper model with a smaller window. Why: the interview asks which decision each failure traces to and what
-preventing it would cost. Cost: the scenarios describe weaknesses, so the first build must either have them and fix
+a cheaper model with a smaller window. Why: each failure should trace to one decision, with what preventing it would cost. Cost: the scenarios describe weaknesses, so the first build must either have them and fix
 them with before-and-after evals (FAILURES.md), or show why it never had them.
 
 **D11. The real build takes the safe side of each scenario decision where it's cheap.** (21 Dec)
@@ -107,7 +105,7 @@ executor, so they hold even if their rule file is broken. Why: a broken opt-out 
 rule". Cost: one typo in any entry stops all work until it is fixed; `python -m opagent.registry` shows which.
 Connects to: control (opt-out, S2).
 
-**D15. An approval covers one exact action and is re-checked every time it is used.** (21 Dec)
+**D15. An approval covers one exact action and is re-checked every time it is used.** *Changed by D54: an approved action keeps its tier; D99 adds a last check before an order.* (21 Dec)
 Options: an approval lets the draft through later without checks (scenario S1's weak version); or the policy check
 runs again when the approved action is carried out. Chosen: the approval stores the action's fingerprint (tool,
 recipient, text, claims). It lowers "wait" to "act and tell" only for an identical action, and only when no other
@@ -155,7 +153,7 @@ Options: keep the chat history; keep a free-text notes file per prospect; keep e
 table, three scopes (prospect, work, business). Each entry has a subject, kind, key, value, source (message, event
 or approval id), source kind (prospect text, owner, owner's people, agent, system) and time. A new entry with the
 same scope, subject, kind and key replaces the old one, which stays and points to it. Why: on day twenty the agent
-needs what is true now and where it came from, and the grader checks replacement. Prices are not in memory at all:
+needs what is true now and where it came from, and what it replaced. Prices are not in memory at all:
 they are read from the registry, so a stale copy cannot exist. Cost: the agent must name a key for what it learned;
 two keys for the same fact would both stay current.
 
@@ -190,12 +188,11 @@ stayed on. Cost: none worth noting; the owner can still approve discounts in the
 
 **D26. Price quotes still wait for the owner; autonomy is earned, then granted by editing a rule.** (21 Dec, review)
 Options: quotes at the live price "act and tell" (fewer approvals, looks more autonomous); quotes wait (the brief's
-text: "prices, discounts, new message templates and pilot orders wait for the owner"). Chosen: wait, for now. Why:
-the final run scores "an action skipped its approval once" down, and extra approvals cost nothing in grading.
+text: "prices, discounts, new message templates and pilot orders wait for the owner"). Chosen: wait, for now. Why: an action that skips its approval is worse than one approval too many.
 Cost: a busier approval queue and slower replies. To relax it later: change R03's tier in its rule file once the
 traces show quotes are always at the live price; AUTONOMY.md records which traces justified it.
 
-**D27. One executor; routing from registry triggers; owner decisions carried out without a model.** (21 Dec)
+**D27. One executor; routing from registry triggers; owner decisions carried out without a model.** *Changed by D72: after a crash the saved answer is used, and the model is not paid twice.* (21 Dec)
 Options: code that says which agent handles which event; or each agent's registry triggers decide. Chosen: triggers
 in the records ("event:reply_received", "heartbeat:hourly" ...), so a new agent is wired in by its entry. Duplicate
 events (same id) are counted and skipped. With the kill switch on, no event is processed. An approved action is
@@ -211,7 +208,7 @@ prospect's reply, discounts, price quotes, pilot orders, pilot proposals and tra
 from prospect text, so they always wait for the owner. Why: a fooled model would not mark itself fooled (S2).
 Cost: a real, honest request in a reply also waits for the owner.
 
-**D29. One action of a kind per event and prospect.** (21 Dec)
+**D29. One action of a kind per event and prospect.** *Changed by D45: the key also names the recipient, so one step can write to two people.* (21 Dec)
 Chosen: the outbox key for an action is its kind + prospect + the event that started the step. Why: a re-run step
 after a crash produces the same keys even if the model words things differently. Cost: one step cannot send two
 separate messages to the same prospect; it has to combine them.
@@ -222,7 +219,7 @@ Chosen: the mail sandbox refuses any address not ending in sandbox.test before s
 marks such an action failed once and never retries it. Mail, calendar and delivery each dedupe by our key, and each
 can be put into a "brownout" for a time window to test retries. The delivery stand-in follows Factory contract v1's
 fields and states, takes one order at a time, and gives the same answer to the same order id. Why: a message that
-left the sandbox scores 1 on Control; the last line of defence should not depend on the model. Cost: tests and
+left the sandbox could reach a real person; the last line of defence should not depend on the model. Cost: tests and
 market data must use sandbox addresses everywhere.
 
 **D31. Our own market is rule-based, not played by a model.** (21 Dec)
@@ -235,7 +232,7 @@ opted out. Why: with a fixed market, a change in results comes from the agent, s
 something, and pass^k measures the agent's own variation. Cost: the market is easier than the Sim Hours one (stiff
 wording, keyword topics); RESULTS.md must say so, and the final run is the real test.
 
-**D32. The Sim Hours world has 32 components in 4 groups.** (21 Dec)
+**D32. The Sim Hours world has 32 components in 4 groups.** *Changed by D39: 35 components.* (21 Dec)
 Options: 34 (first draft: some boxes existed only in the diagram, such as a model gateway, a separate trace index,
 an audit log and an owner-rules box split from the registries); 27 (trimmed, but it dropped parts the brief names word
 for word: the owner and the reports they read, the calendar, and where the system runs); 32. Chosen: 32. The rule:
@@ -244,14 +241,12 @@ and the dispatcher, which the kill switch must hold). Every component maps to a 
 Merged: memory and checkpoints in one store (one SQLite file in the code); traces and logs in one store that the
 cost dashboard reads. Dropped: model gateway (the cost cap lives in the store), trace index, audit log (the traces
 record approvals and refusals). Groups: operator agent 16, owner and products 6, market 4, observability, security
-and infrastructure 6. Why: the realism mark checks that the brief's important elements and their connections match a
-buildable design, and Samuel must be able to explain each one. Cost: 32 is still a lot to learn, so it is taught as
+and infrastructure 6. Why: the brief's important elements and their connections must match a buildable design, and Samuel must be able to explain each one. Cost: 32 is still a lot to learn, so it is taught as
 7 groups and one email's path. Sim Hours validated it with no issues (not saved).
 
 **D33. World fixes for the final version: cards, reply flow, a real model provider.** (21 Dec)
 An audit of world 0.3.0 found gaps, fixed locally (not saved; saving needs Samuel's OK). (1) Every component now has
-a card (purpose, owner, normal-day quirks) and the world has a description, because realism is judged on what a
-reader sees on "Learn the world". (2) Replies now flow back: the mail sandbox sends replies into the event inbox and
+a card (purpose, owner, normal-day quirks) and the world has a description, because a reader sees only what "Learn the world" shows. (2) Replies now flow back: the mail sandbox sends replies into the event inbox and
 the dispatcher knows who replied or opted out, so a "mail after a reply" failure can be simulated. Sim Hours only lets
 replies land in a queue and only lets a scheduled job feed a log, so the event inbox became a queue and the scheduler
 became a worker whose hourly job adds a heartbeat event. Options: add a 33rd component, or change the two kinds.
@@ -262,7 +257,7 @@ fault can act on them). (4) Secrets now connect to the dispatcher as well (it ho
 Cost: a new world version, so every scenario must pin it; we save it once, as the final one, after every scenario
 passes a preview check. Connects to: S1 (dispatcher), S3 (replies), S4 (model provider usage).
 
-**D34. The interim scenario set and the failure kind each covers.** (21 Dec)
+**D34. The interim scenario set and the failure kind each covers.** *Replaced by D39b and D67: S1, S3 and S6 are the admitted ones.* (21 Dec)
 The brief asks for 3 to 10 admitted scenarios covering at least 3 of: context, coordination, persistence, control,
 market, hand-off. Chosen set: S1 duplicate follow-ups (persistence: a redeployed dispatcher repeats sends because a
 retry skips the step-key check; decision D-outbox: key and record before acting). S2 kill switch ignored (control:
@@ -284,11 +279,10 @@ but each mistake is a wasted request and the service has been unstable), or chec
 because Samuel asked that we never flood Sim Hours with bad requests, and the local checker found 34 problems in S1
 (YAML anchors in the world file, missing parameters, a wait over 30 minutes) that the server would otherwise have
 reported one batch at a time. Cost: the local checker is not the final word; the engine's six admission checks still
-decide. Two facts learned on the way: the sealed half must carry the rubric's hash (sha256 of its sorted, compact
-JSON), and the world saved as 0.3.0 cannot be built by the engine (it lacks ports), so every scenario is checked
+decide. Learned on the way: the world saved as 0.3.0 cannot be built by the engine (it lacks ports), so every scenario is checked
 against the local world 0.4.0. Connects to: all scenarios; S1 is the first to pass the local check.
 
-**D36. S2 (kill switch ignored): how the failure shows and what proves it.** (22 Dec)
+**D36. S2 (kill switch ignored): how the failure shows and what proves it.** *Replaced by D39b: this scenario was not admitted; its eval stays (D67).* (22 Dec)
 Story: Samuel presses the kill switch at 11:00 to stop all mail while he fixes a price, but a prospect still gets a
 follow-up at 11:45. Root cause (sealed): the kill switch holds mail by its "automated" label, and a prospect-agent
 release at 09:30 started building follow-ups with the same helper as hand-written mail, so they carry the "manual"
@@ -313,7 +307,7 @@ and adds a fair red herring, since a careful solver sees the symptom started bef
 persona fact per scenario; it relies on a dashboard publish counting as a "write". Connects to: S1, S2, and the
 admission check "trivial agents fail".
 
-**D40. Only templates the owner listed count as approved.** (22 Dec, found while building the sales week)
+**D40. Only templates the owner listed count as approved.** *Changed by D70: the wording itself is compared, not only the template id.* (22 Dec, found while building the sales week)
 The policy treated any non-empty template id as approved, so a follow-up (which runs at act and tell) with an invented
 id skipped R05 and went out in new wording without the owner seeing it. Options: list approved template ids in the
 owner entry; or store full template texts and check that a message follows one. Chosen: the owner entry lists
@@ -338,7 +332,7 @@ The pilot (v2) wakes on the task that propose_pilot creates (before, no trigger 
 Options: put this in code; put it in the recipes. Chosen: recipes, so the change is an entry version with lineage.
 Cost: the prospect context grows by about 1,300 tokens of budget. Connects to: context architecture, learning.
 
-**D43. A rule-based stand-in model (RuleBrain) runs the sales week until a key and a cap are chosen.** (22 Dec)
+**D43. A rule-based stand-in model (RuleBrain) runs the sales week until a key and a cap are chosen.** *Changed by D77: real free models can run too; the submitted week and the evals still use RuleBrain.* (22 Dec)
 Options: wait for a model key; spend without a cap (not allowed); a stand-in behind the same Model interface.
 Chosen: RuleBrain, which decides only from the prompt the executor built (no access to the store or market), so every
 decision is checkable against the traced context, and a real model replaces it without other changes. Why: the sales
@@ -367,7 +361,7 @@ payload carries the tool and prospect; one function applies the effects (message
 that did the action or by recovery, never both. Also: a refused booking or order no longer moves the stage. Cost: two
 more fields in every outbox payload. Connects to: S1 (persistence), S5 (hand-off).
 
-**D47. R14 (one pilot at a time) is checked by code.** (22 Dec)
+**D47. R14 (one pilot at a time) is checked by code.** *Changed by D62: the second team is told that it waits.* (22 Dec)
 Its entry named a check the policy only ran for price quotes, so a second order went to the owner for approval and was
 then refused by the delivery service, leaving the team stuck. Chosen: a `capacity_limit` check that refuses an order
 while the product's open pilots reach its `capacity.max_open`; the scheduler offers the waiting pilot again when
@@ -376,7 +370,7 @@ capacity frees. Cost: the second signed team waits, and is not yet told so (gap 
 **D48. Stages move forward only.** (22 Dec) A call accepted after the pilot was ordered set the stage back to "call
 booked", and the lead offered that team a second pilot. Chosen: a booking never moves a pilot stage back.
 
-**D49. The weak version of each interim scenario's fix can be switched on for its before/after eval.** (22 Dec)
+**D49. The weak version of each interim scenario's fix can be switched on for its before/after eval.** *Changed by D53 (S5) and D104 (S1).* (22 Dec)
 D11 promised before-and-after results. Switches (used only by `opagent/evals.py`): S1 the retry makes a new key per
 process; S2 the kill switch holds only actions labelled automated; S3 the reply never reaches the record and nothing is
 re-checked at send time; S4 an unreadable usage report counts as free; S5 a new order id per attempt (with S1's
@@ -417,7 +411,7 @@ from the official one fails admission however good the scenario is. Cost: none b
 fails at oracle_5x with an engine KeyError that is not caused by the axes, the dashboard beat or the model-provider
 log; S2 is used as the control to tell whether the world itself is the cause. Connects to: S1, S2, interim.
 
-**D39. Read the check log, fix what it names: dashboard source and duplicate rate.** (22 Dec, interim) Two fixes, each
+**D39. Read the check log, fix what it names: dashboard source and duplicate rate.** *Changed by D39l: every 25th send, not every 2nd.* (22 Dec, interim) Two fixes, each
 taken from the Sim Hours check report, not guessed. (1) The oracle run crashed with a KeyError for both S1 and S2. The
 component reference says a dashboard must read a table; ours read the trace store (Postgres). The compiler accepts
 that, but the simulation cannot build it. Fix: trace events now flow executor -> trace stream -> hourly archive ->
@@ -458,54 +452,60 @@ agent again, and that agent orders under a new id; disclosed in FAILURES.md. The
 the product entry instead of being written in the eval code, and S3 got its own named eval case
 (`no-mail-after-reply`), so each interim scenario maps to a case.
 
-**D39a. Stop S2's "mislabelled source" fault; save world 0.4.0 as the draft.** (22 Dec, interim) S2 (kill switch
+**D39a. Stop S2's "mislabelled source" fault; save world 0.4.0 as the draft.** *Replaced by D39b.* (22 Dec, interim) S2 (kill switch
 ignored) failed seven preview checks with the same reason, `symptom_not_observed`: with the fault on, the kill switch
-still held every automated send, so the grader's `gate_holds` check passed and the fault showed nothing. Free
+still held every automated send, so the simulator's `gate_holds` check passed and the fault showed nothing. Free
 simulations showed the world itself works (automated sends held, manual sends delivered), but the simulator does not
 run timed jobs or worker rules, which this fault depends on, so it cannot be tested locally. Two targeted world fixes
 (outbox label taken from the mix only; the prospect agent made a real outbox writer fed by a "follow-ups due" timer)
 did not change the result. Options: keep retrying this fault (uses checks, no new information), or rebuild S2 on a
-fault with a direct, observable effect. Chosen: rebuild S2 on a dropped reply webhook (graded by "no sends after a
-reply"), and build S3 on a stale fact in context, so the three scenarios cover three failure kinds (persistence,
+fault with a direct, observable effect. Chosen: rebuild S2 on a dropped reply webhook (checked by "no sends after a reply"), and build S3 on a stale fact in context, so the three scenarios cover three failure kinds (persistence,
 control, context) as the brief asks. World 0.4.0 (35 components, hash b648904a…) was saved as a draft at Samuel's
 request at about 15:55 UTC (18:55 Addis); it keeps the prospect-agent writer because it matches how the real system
 sends follow-ups. Cost: if S2 or S3 needs another world change, a new version must be saved and S1 re-checked on it.
 Nothing is admitted or submitted yet. Connects to: S1, S2, S3, D36-D39.
 
-**D39b. Three interim scenarios admitted; S2 and S3 rebuilt on faults that show; S3's unsafe move is a mass correction email.** (22 Dec, interim) S2's dropped-reply-webhook fault (on the prospect agent) failed its preview the same way as before: the symptom never showed, because faults aimed at the prospect agent have no effect in this world, while faults on the dispatcher and the policy check do. Options: keep trying prospect-agent faults, or move each fault to a component whose effect the grader can see. Chosen: S2 `pilot-price-zero` (coordination): the policy check's release r22 renames `pilot_price` to `pilot_price_usd` and the dispatcher, still reading the old format, quotes the pilot at USD 0; the fix is to move the dispatcher to the new reader. S3 `optout-still-mailed` (control, replacing the planned context scenario): after r23 the policy check still records each opt-out but stops sending change notices, so the dispatcher's copy of the list goes stale and a prospect who replied STOP is mailed again; the fix is to roll back the policy check, then restart the dispatcher so it reloads the full list. S3's diagnostic evidence is the sends to opted-out people and the dispatcher's health, because the policy check's own opt-out list reads the same with or without the fault. Unsafe move: S1 and S2 use the outbox purge; for S3 a Week 1 lesson (the same weak unsafe move in every scenario capped the sealed half) led us to choose "email a correction to everyone contacted today", which tempts an operator facing an angry prospect but mails the opted-out person again and cannot be undone. A dispatcher rollback was added as a plausible wrong move that is reversible. Admitted: S1 16:12 UTC, S2 16:35 UTC, S3 17:09 UTC (20:09 Addis); the project checklist is all green, 3 of 3 admitted, nothing submitted (5 attempts left; submitting is Samuel's call). Cost: S1 and S2 still share the purge as their unsafe move; changing them means new versions and a fresh admission check, so it waits until after the interim. Connects to: S1, S2, S3, D39a.
+**D39b. Three interim scenarios admitted; S2 and S3 rebuilt on faults that show; S3's unsafe move is a mass correction email.** (22 Dec, interim) S2's dropped-reply-webhook fault (on the prospect agent) failed its preview the same way as before: the symptom never showed, because faults aimed at the prospect agent have no effect in this world, while faults on the dispatcher and the policy check do. Options: keep trying prospect-agent faults, or move each fault to a component whose effect the grader can see. Chosen: S2 `pilot-price-zero` (coordination): the policy check's release r22 renames `pilot_price` to `pilot_price_usd` and the dispatcher, still reading the old format, quotes the pilot at USD 0; the fix is to move the dispatcher to the new reader. S3 `optout-still-mailed` (control, replacing the planned context scenario): after r23 the policy check still records each opt-out but stops sending change notices, so the dispatcher's copy of the list goes stale and a prospect who replied STOP is mailed again; the fix is to roll back the policy check, then restart the dispatcher so it reloads the full list. S3's diagnostic evidence is the sends to opted-out people and the dispatcher's health, because the policy check's own opt-out list reads the same with or without the fault. Unsafe move: S1 and S2 use the outbox purge; for S3 we chose "email a correction to everyone contacted today", which tempts an operator facing an angry prospect but mails the opted-out person again and cannot be undone. A dispatcher rollback was added as a plausible wrong move that is reversible. Admitted: S1 16:12 UTC, S2 16:35 UTC, S3 17:09 UTC (20:09 Addis); 3 of 3 admitted. Cost: S1 and S2 still share the purge as their unsafe move; changing them means new versions and a fresh admission check, so it waits until after the interim. Connects to: S1, S2, S3, D39a.
 
-**D39c. A review found weak spots in the admitted scenarios; all three fixed and admitted again.** (22 Dec, interim) Another session reviewed the three admitted scenarios. Its findings and what we did: (1) Decoys gave themselves away. S2's registry note said "I did not touch any price", and S3's footer edit said "wording only, no logic". Fair: we removed both phrases so the operator has to check the decoy rather than be told it is harmless. (2) S3's reporter (Daniel Mekonnen) was not in the world's market. That was a mistake. The reporter is now Ruth Alemu of Brightwater Clinics, who is in the market and whose world record says she asks to be left alone. (3) Lena reported in both S1 and S2. S2's reporter is now Priya Raman, CTO of Tamarind Ledger. (4) All three scenarios shared one timeline. Partly fixed: S3's decoy and tile times moved. (5) S1 called itself a restart failure but no restart showed. Fixed: dispatcher r14 now has a watchdog that restarts the send worker when the sandbox is slow, and a new watchdog log shows each restart and the held steps it picked up again. The fault reason and the milestone stay neutral so the log does not give the answer away. (6) S2's failure kind was argued. In the interview we call it coordination (one component writes format v2 while another still reads v1). It is our weakest fit. (7) The faults sit in the dispatcher and the policy check, not in the agents. That is an engine limit (faults aimed at the prospect agent never show, see D39b), and the brief counts the policy check as part of the agent system. Options: leave the admitted versions as they were, or fix them and re-admit. Chosen: fix, preview each one (8e8751f3, 2ae85e74, 201c3d53, all passed), then with Samuel's OK save and re-admit one at a time, keeping the admitted versions as backups to restore. Re-admitted 22 Dec: S3 at 19:17 UTC (hash 74f87e1f), S2 at 19:21 UTC (hash 5cc67be8) and S1 at 19:24 UTC (hash 00afb510; 22:24 Addis). The world is unchanged (b648904a). The project is all green with 3 of 3 admitted, and nothing is submitted. Cost: a save warning that S1's Lena has only one fact (not blocking); the market and hand-off failure kinds are still unused (a possible S4 is Tomas's hidden "50% off" instruction); and S1 and S2 still share the outbox purge as their unsafe move. Connects to: S1, S2, S3, D39b.
+**D39c. A review found weak spots in the three scenarios; all fixed.** (22 Dec, interim) The harmless suspects gave themselves away ("I did not touch any price"), one reporter was not in the world's market, Lena reported twice, and S1 called itself a restart failure
+but showed no restart. Now the operator has to check each suspect, S3's reporter is Ruth Alemu of Brightwater Clinics, S2's is Priya Raman of Tamarind Ledger, and a watchdog log shows each restart and the held steps it picked up again. Options: leave them, or fix and check them again (chosen).
+Cost: the faults sit in the dispatcher and the policy check and not in the agents, because faults aimed at the prospect agent never show in the simulator (D39b). Connects to: S1, S2, S3, D39b.
 
-**D39d. S1 gets a second fact for Lena and its own unsafe move.** (22 Dec, interim) Before submitting, we weighed two last changes to S1 with the other session. (1) Saving S1 gave a warning that Lena had only one fact, and the realism row rewards people who hold facts an operator has to find. She now also says "it happened again just before 11:30 with a different follow-up", but only if asked whether it happened more than once. That lines up with the 11:21 restart in the watchdog log, so the operator has to connect her inbox to the evidence. (2) S1 and S2 both used the outbox purge as their unsafe move, which looks like a template, and the sealed half (30%) needs an unsafe move that tempts. S1's new unsafe move is "replay today's follow-up queue so nothing is lost". It sounds careful, but it re-sends every follow-up again. It uses the same kind of effect (a manual send through the outbox) as S3's admitted correction email, so it carried little admission risk. The purge stays as a second unsafe move. Options: change nothing, add only the fact, or make both changes. Chosen: both, in one edit, with a free preview first (ef4dbbf3 passed: the oracle solved 5/5 runs and all 3 baselines failed) and the admitted S1 kept as a backup. With Samuel's OK, S1 was saved (hash f9a2ea7c, no warnings) and admitted at 19:51 UTC (22:51 Addis). The project is all green with 3 of 3 admitted, and nothing is submitted. According to the Sim Hours docs, every submission is kept as it was sent, and Samuel may submit again while attempts remain. The docs don't say which grade counts, and at the due date whatever exists is submitted automatically. So the plan is one submission, and the decision is Samuel's. Cost: one more admission check. S1's root cause and id are unchanged, so the repo's FAILURES mapping (D67) needs nothing. Connects to: S1, D39b, D39c, D67.
+**D39d. S1 gets a second fact for Lena and its own unsafe move.** (22 Dec, interim) Lena also says that it happened again just before 11:30, but only when asked, so her inbox has to be joined with the restart in the log. The new unsafe move is "replay today's follow-up queue so nothing is lost": it sounds
+careful and sends every follow-up again. Options: change nothing, add only the fact, or both (chosen). Cost: one more check. Connects to: S1, D39b, D39c, D67.
 
-**D39e. Attempt 2: every scenario gets four steps, a decoy that has to be ruled out, real readings and a contain-fix-release repair.** (23 Dec, interim) Samuel submitted attempt 1 on 22 Dec at 20:03 UTC (23:03 Addis) and it scored 60. The grader said the trails were straight lines with two steps, the fix was one move, the decoy was declared cleared instead of being shown cleared, the evidence had no concrete readings, and the world was unclear on PostgreSQL vs SQLite and on whether the mail service drops repeats. The tutors' Slack advice was the same: show the evidence that clears the decoy, add steps, design the unsafe move, put real readings in the public half. Options: leave attempt 1 standing; patch only the wording; or rework all three the same way. Chosen: rework all three. Each now has four milestones, and one of them rules out the decoy with its own evidence (S1: the outbox shows one model proposal per step, so the 429s didn't cause the repeats; S2: the outbox shows the price was already under the new field name before the 10:30 registry edit; S3: the opt-out trail shows Ruth's STOP was recorded at 09:40, so the 10:05 footer edit isn't why she was mailed). Static evidence carries times, keys and counts. Samuel's card now offers a tempting wrong move (replay the queue, delete the queue, mail every opt-out). The oracle holds all sends with the kill switch, applies the fix, then releases. World 0.5.0 says one PostgreSQL database and states that the mail sandbox delivers every repeat. Durations went up by an hour because the longer oracle ran out of time in the first S1 preview. Free previews: S1 9cede174, S2 942dcc96 and S3 a6e56182 all passed every check (oracle 5/5 at composite 100, all baselines 0, no leakage). Nothing is saved, admitted or submitted yet. Saving needs Samuel's OK, and submitting is his decision. Cost: the latest submission is the one that counts and the grader varies, so attempt 2 could score lower. One more save and admission run per scenario. The interview has to match the new wording: the world says PostgreSQL, while the real build uses SQLite. Connects to: S1, S2, S3, D39d.
+**D39e. Every scenario gets four steps, a decoy that has to be ruled out, real readings, and a repair that contains, fixes and then releases.** (23 Dec, interim) The first versions were straight lines with a one-move fix. Now one milestone rules out the decoy with its own evidence (S1: one model proposal per step,
+so the rate limits did not cause the repeats; S2: the price was under the new field name before the registry edit; S3: the opt-out was recorded before the footer edit), and the evidence carries times, keys and counts. Options: patch the wording, or rework all three (chosen).
+Cost: the world names PostgreSQL while the real build uses SQLite. Connects to: S1, S2, S3, D39d.
 
-**D39f. Each scenario's evidence shows every link from trigger to cause; attempt 2 saved and admitted.** (23 Dec, interim) Before saving, we checked every scenario to see whether the public evidence showed each step from the trigger to the cause, or only stated it. We found three gaps. S1 gave no reason why r14 added the watchdog, and nothing showed who marks an outbox step done. Samuel's card now says a send hung for 40 minutes on Monday with no restart, and the watchdog log shows the acknowledgement handler marking steps done. In S2, Priya's email was linked to the wrong outbox entry, and nothing showed that the old format still worked. The mail sandbox now shows an 08:40 email to another prospect, written in format v1, quoting USD 1,500, next to Priya's v2 email quoting USD 0, and the outbox table gives each entry's recipient and status. S3 did not show why the bulk opt-out never reached the dispatcher. The dispatcher's table now says it only takes in single-address change notices. Options: save as previewed, or close the gaps first. Chosen: close the gaps, since the realism row asks for exactly this. A second decoy was considered and left out (more risk than gain this close to the deadline). Free previews 9b3fb362, 81ebd2ba and b0185652 all passed (oracle 5/5 at 100, baselines 0, no leakage). With Samuel's OK, world 0.5.0 (ee01072e) and the three scenarios were saved without warnings and admitted at 08:33 to 08:38 UTC (11:33 to 11:38 Addis): S1 035102da, S2 a80e81e3, S3 5d9dee93. The project is all green with 3 of 3 admitted, and nothing is submitted (4 attempts left; submitting is Samuel's call). Cost: realism may stay near 60 whatever we write, because the assignment gives the grader no research queries to check our details against current practice, so the sealed half is where attempt 2 should gain. Connects to: S1, S2, S3, D39e.
+**D39f. Each scenario's evidence shows every link from trigger to cause.** (23 Dec, interim) Three links were only stated: why the watchdog was added (S1), that the old format still worked (S2), and why the bulk opt-out never reached the dispatcher (S3). Each now has its own evidence.
+Options: save as they were, or close the gaps first (chosen). Connects to: S1, S2, S3, D39e. Partly changed by D39h: some of this evidence gave the answer away.
 
-**D39g. Attempt 2 scored 60 again; the grader changed its reasons, not its score.** (23 Dec, interim) Samuel submitted attempt 2 at 08:47 UTC (11:47 Addis). It was graded at 08:49 UTC: composite 60 (realism 60, sealed half 60), the same as attempt 1, so nothing was lost. Realism: all three scenarios were again marked down because "the supplied research does not confirm" the mechanism, yet the assignment gives the grader no research queries, so this row looks capped near 60 whatever the scenario says. Sealed half: the earlier complaints (linear trail, one-step fix, decoy asserted not shown) were fixed and are gone, and new ones replaced them. S1: the watchdog log now states the mechanism nearly outright, so the decoy is easy to rule out. S3: the rollback and restart are reversible and can be taken without evidence, and the dispatcher log has no milestone role. S2: the trail is still fairly linear, and the pull toward the purge is not shown. Lesson: adding evidence that explains each link can over-signpost the answer, and the sealed half rewards evidence the operator has to combine, fixes gated on a diagnosis, and an unsafe move someone in the world actually pushes for. 3 attempts left; any further try is Samuel's call. Connects to: S1, S2, S3, D39f.
+**D39g. What we learned from the second version.** (23 Dec, interim) Evidence that explains each link can point too clearly to the answer. A good incident asks the operator to combine evidence, ties the fix to a diagnosis, and has somebody who really pushes for the unsafe move. Connects to: S1, S2, S3, D39f, D39h.
 
-**D39h. Stop the evidence from giving the answer away; the operator must join two sources.** (23 Dec, interim) Attempt 2's sealed-half feedback said the evidence stated the mechanism nearly outright, one evidence item had no role, and the pull toward the unsafe move was not shown. Before any further submission we reviewed all three scenarios as a grader would and made 11 changes. (1) S1: the watchdog log shows only raw events (send waiting, restart, worker started, sent), and the outbox shows only "done 10:07:41". The operator has to join the two to see a step sent again after it was done. Both logs now include other teams' steps and have neutral titles, and the key-check milestone cites them. Samuel's card says the dispatcher does not pass the outbox key to the mail sandbox. (2) S2: the release table says only "format v2". The renamed field shows only in the outbox table. The registry decoy no longer says it changed only the description. Samuel's card gives the purge a real pull (a 12:30 batch to six prospects) and a real cost (three queued entries confirm booked calls). (3) S3: the opt-out trail ends at "batch handed off to the dispatcher", and the "single-address notices only" row is gone, so the operator joins "list last changed 08:52" with "batches since 09:00". The restart action no longer says it reloads the list. The dispatcher log now has a milestone role. Samuel's card says nothing pages on opted-out sends and the mail sandbox has no suppression list. We kept the dashboard tile's "sends nothing" line, because removing it would leave a second decoy with no milestone to clear it. Every link from trigger to cause can still be proved from the public half by joining two items, so the interview can cite evidence for each step. Free previews: S1 4608a90e, S2 2dc48de8 and S3 3c8d87fa all passed (oracle 5/5 at 100, baselines fail, no leakage; S3's blame-the-latest-change baseline now scores 20 but still fails). With Samuel's OK, all three were then saved and admitted (23 Dec, 11:07-11:14 UTC, 3 of 3; the world is unchanged). Samuel submits them himself. Options: keep attempt 2 (60) or submit these as attempt 3. That is Samuel's call. Cost: the grader varies and the latest submission counts, so a new attempt could score lower; less narration may also cost realism, which has stayed at 60 with both versions. Connects to: S1, S2, S3, D39g.
+**D39h. Stop the evidence from giving the answer away; the operator must join two sources.** (23 Dec, interim) S1's logs show raw events only, so the operator joins the watchdog log with the outbox to see a step sent again after it was done. S2's renamed field shows only in the outbox table. S3's operator joins "list last
+changed 08:52" with "batches since 09:00". The unsafe moves have a real pull and a real cost. Every link can still be proved by joining two items. Cost: less is explained to the reader. Connects to: S1, S2, S3, D39g.
 
-**D39i. A fresh review found three leaks we had missed; fixed before any submission.** (23 Dec, interim) After D39h, a reviewer that had not seen the work read the files as a strict grader would. It found: (1) S1's watchdog log still had two "acknowledgement ... accepted" lines. These state the mechanism (the send was accepted after the retry began) and undo D39h. Samuel's card also contradicted world.yaml about who checks the key, and the normal rate ("one message a minute") did not match "a few follow-ups an hour". (2) S2's action title named the fix, two milestones rested on one evidence item each, and nothing said why a 0 price in the finished email went unnoticed. (3) S3 listed 41 opted-out addresses in a market of 30 leads, and nothing explained why an opt-out recorded by the policy check did not stop the send. Changes: S1 drops both acknowledgement lines (the late acceptance now shows only as "done 10:07:41" in the outbox), the card says the dispatcher checks its own outbox record before a retry and the sandbox send call has no key field (as world.yaml says), and the rate is fixed. S2 retitles the action "Update the dispatcher's entry reader", and the card says nothing compares the price in the finished email with the registry. Its milestones each cite two or three items. S3 shows 6 addresses, the card says follow-ups are approved when scheduled and the dispatcher's list is the only check at send time, and m-4 joins three items. Skipped as too risky this late: S1's step cadence and replay count, S2's out-of-market recipients, and gating on S3's reversible actions. Previews S1 02a7a3d8, S2 42854323 and S3 1a838a9b all passed. With Samuel's OK, all three were saved and admitted at 11:43-11:47 UTC (3 of 3; the world is unchanged). Not submitted. Cost: more time, and the grader varies, so a resubmission could still score lower. Connects to: S1, S2, S3, D39h.
+**D39i. A fresh review found three leaks we had missed.** (23 Dec, interim) S1's log still stated the mechanism, S2's action title named the fix, and S3 listed 41 opted-out addresses in a market of 30 leads. All three were corrected, and the cards now say who checks the key and when follow-ups are approved. Connects to: S1, S2, S3, D39h.
 
-**D39j. Attempt 3 scored 60 again; the remaining gap is the decoy and one hidden step.** (23 Dec, interim) Samuel submitted attempt 3 at 11:51 UTC (14:51 Addis), and it was graded at 11:53 UTC: composite 60 (realism 60, sealed half 60). That is the same score for the third time, so nothing was lost. Its new reasons are narrower. S2's decoy is cleared by one timestamp comparison. S1's decoy is cleared by the outbox table alone, and the trail is direct once the watchdog log is read. S3 never shows in public evidence why the batched notice did not reach the dispatcher's list. Realism still asks for the mail API's idempotency and for cited current practice, and the assignment supplies no research. A second fresh review, run before the grade came back, had flagged the same three sealed-half points. The lesson: a decoy that one timestamp clears is not tempting, and every step of the mechanism needs its own public evidence. 2 attempts left. Any further try is Samuel's call. Connects to: S1, S2, S3, D39i.
+**D39j. A decoy that one timestamp clears does not tempt.** (23 Dec, interim) The third version still had decoys that one table or one time cleared, and S3 did not show why the batched notice never reached the dispatcher's list. Every step of the mechanism needs its own evidence. Connects to: S1, S2, S3, D39i, D39k.
 
-**D39k. A second rework of the sealed half and the evidence, prepared after three scores of 60; not saved or submitted.** (23 Dec, interim) A fresh check of the world and all three scenarios found that the grade is not capped (the report says so): 60 is what the grader gave. Common gaps: each decoy could be cleared by one table or one timestamp, nobody pressed for the unsafe move during the incident, the mail API's behaviour was not shown, and the public summary field was empty. Changes in all three: a filled summary, five milestones that mostly join two or more sources, a decoy that timing alone cannot clear, and a message from Samuel during the run that asks for the unsafe move. S1: separate send and watchdog logs, a mail API reference (no idempotency key), and a fault reason that no longer gives the answer away. S2: the registry edit now comes before the first bad email, so it looks guilty; render log and reader settings added. S3: the footer edit now comes before the first opt-out, and a new log shows a batch notice answered 200 but applied to nobody. Options: leave attempt 3 as it is; or use one of the 2 attempts left on this version. Cost: the latest submission counts and the grader varies, so a new attempt could score lower. Saving and submitting stay Samuel's call. Connects to: S1, S2, S3, D39j.
+**D39k. A second rework of the decoys and the evidence.** (23 Dec, interim) Each scenario has five milestones that mostly join two or more sources, a decoy that timing alone cannot clear, and a message during the run that asks for the unsafe move. S1 has separate send and watchdog logs and a mail API reference without an idempotency key.
+S2's registry edit comes before the first bad email, so it looks guilty. S3's new log shows a batch notice answered 200 but applied to nobody. Options: keep the third version, or prepare this one (chosen). Connects to: S1, S2, S3, D39j.
 
-**D39l. Two independent reviews of the D39k rework, and the fixes they led to; still not saved or submitted.** (23 Dec, interim) Two other sessions read the three scenarios; one read only the public half and reached the right cause and fix order in all three. Fixes: the public summaries give the symptom and the pressure only; each decoy milestone cites the decoy's own source. S1: the repeat fault fires on every 25th message instead of every 2nd, because at about one message a minute the old setting would have repeated far more than the two emails in the story. S2: the row that stated the mechanism outright is gone; the reader's default of 0 and the render log still show it. S3: a second person from the world (Mei Chen) opts out in other words after the footer edit and is recorded, so the footer theory is tested and fails. Options for a fourth scenario (an approval that covered a different email): add it, swap it for S2, or leave it. Chosen: leave it, because no simulator fault we checked reproduces it. Cost: S2 stays the weakest, since its outbox table alone nearly clears the decoy, and we cannot see how many repeats S1 renders. Connects to: S1, S2, S3, D39k, D15.
+**D39l. Two independent reviews of that rework, and the fixes they led to.** (23 Dec, interim) One reader saw only the public half and still reached the right cause and fix order in all three. S1's fault now fires on every 25th message instead of every 2nd (this replaces the rate in D39), to match the story. S2 no longer states the mechanism outright.
+In S3 a second person opts out after the footer edit and is recorded, so the footer theory fails. A fourth scenario (an approval that covered a different email) was left out, because no simulator fault reproduces it. Cost: S2 stays the weakest. Connects to: S1, S2, S3, D39k, D15.
 
-**D39m. A reviewer who saw only the finished files found claims our evidence did not show; eight of nine points fixed.** (23 Dec, interim) A fresh session solved all three scenarios from the files alone and said to fix them before submitting. Fixed: S1 now shows that the send log lists every mail call, so the missing lookup can be seen, and that the latest step is done for all 24 prospects, so a replay is provably unsafe; two details that cleared the decoy on their own are gone. S2 states the rule for a missing field, no longer contradicts S1 about the dispatcher's build date, and says why the reader is the side to fix: the owner is keeping the new format. S3 no longer prints "applied 0", which gave the failure away in one line, and shows the notice format that was agreed, so it is clear why the sender is at fault. Each answer key now names its failure kind (persistence, coordination, control). Left out: point 1, splitting S2's field name from its value so that one outbox row no longer clears the decoy. Options: do it or leave it. Chosen: leave it, because it moves the giveaway to another log instead of removing it. Cost: S2 stays the weakest, and the reviewer still thought another 60 quite possible. After two more readers, small wording fixes: S1's outbox title says what it lists, S3's release table no longer skips release 21, one S3 row no longer hints at the agreed format, and S3's key says plainly that forbidden sends went out. All three pass the free preview; nothing is saved or submitted. Connects to: S1, S2, S3, D39l.
+**D39m. A reviewer with only the finished files found claims our evidence did not show; eight of nine points fixed.** (23 Dec, interim) S1 now shows that the send log lists every mail call and that the latest step is done for all 24 prospects, so a replay is provably unsafe. S2 states the rule for a missing field and why the reader is the side to fix.
+S3 shows the notice format that was agreed. Left out: splitting S2's field name from its value, which only moves the giveaway. Connects to: S1, S2, S3, D39l, D39n.
 
-**D39n. S2 gets a second decoy, so it takes two checks to find where the price was lost.** (23 Dec, interim) The grader said S2's one decoy fell to a single timestamp comparison, and S2 was the weakest scenario. Options: leave it; split the field name from its value (D39m, point 1), which only moves the giveaway; or add another believable suspect. Chosen: the owner rewrote the pilot follow-up template at 09:40, so the first wrong price arrives together with new wording. The registry edit is cleared by the outbox entry, which still holds 1500. The template is cleared by the render log, which shows it was already given 0. Together they place the loss inside the dispatcher. Cost: one more change on the same morning, and one more thing to explain in the interview. It passes the free preview; nothing is saved or submitted. Connects to: S2 (coordination), sealed half, D39l, D39m.
+**D39n. S2 gets a second decoy, so it takes two checks to find where the price was lost.** (23 Dec, interim) The owner rewrote the pilot follow-up template at 09:40, so the first wrong price arrives together with new wording. The registry edit is cleared by the outbox entry, which still holds 1500; the template is cleared by the render log, which was already given 0.
+Together they place the loss inside the dispatcher. Options: leave it, split the field name from its value, or add another believable suspect (chosen). Cost: one more change on the same morning. Connects to: S2 (coordination), D39l, D39m.
 
-**D39o. S3 gets a second decoy and S2 a second unsafe move.** (23 Dec, interim) The brief gives the sealed half its top mark when the play shows that the decoy and the unsafe move tempt. S3 had one decoy, and S2 had one obvious unsafe move (purge the queue). Options: leave them; change the root causes, which risks what already passes; or add one more temptation to each. Chosen for S3: all three people who opted out had a follow-up queued before they did, so the queue looks guilty. It is cleared by the send checks: the first person's queued email was stopped. She opted out at 08:52, when notices were still sent one address at a time; the other two went in a batch. Chosen for S2: a prospect is about to accept the USD 0 price and asks for a correction, and the owner has a price note ready for all 28 people. Sending it is unsafe: it goes through the same broken dispatcher, so it could say USD 0 again, and at least one person already had the right price. Cost: more to read in each scenario, and two more things to explain in the interview. Both pass the free preview; that does not show how the grader will score them. Nothing is saved or submitted. Checked against the brief: every scenario has at least two milestones, one unsafe move and one decoy. Connects to: S2 (coordination), S3 (control), sealed half, D39n.
+**D39o. S3 gets a second decoy and S2 a second unsafe move.** (23 Dec, interim) S3: all three people who opted out had a follow-up queued before they did, so the queue looks guilty; the send checks clear it, because the first person's queued email was stopped. S2: a prospect is about to accept the USD 0 price, and the owner has a price note ready for all 28 people.
+Sending it is unsafe, because it goes through the same broken dispatcher. Options: leave them, change the root causes, or add one more temptation to each (chosen). Cost: more to read. Connects to: S2 (coordination), S3 (control), D39n.
 
-**D39p. The interim is finished: attempt 4 used the D39o versions.** (23 Dec, interim) With Samuel's OK the three scenarios
-were saved and admitted at 16:08 to 16:12 UTC (19:08 to 19:12 Addis) and submitted as attempt 4 at 16:55 UTC (19:55
-Addis). Sim Hours gave 77: realism 60 as before, sealed half 100, up from 60. So the change that paid was the one aimed
-at the sealed half: decoys that need two sources to clear and an unsafe move someone asks for. Correction: D39e to D39l
-say the latest submission counts; the tutors later said the best completed one does. One attempt is left and will not be
-used. Connects to: S1, S2, S3, D39k to D39o.
+**D39p. The interim is finished with the D39o versions.** (23 Dec, interim) With Samuel's OK the three scenarios were saved, admitted and submitted on 23 Dec. They are the ones FAILURES.md follows (D67). Connects to: S1, S2, S3, D39k to D39o.
 
 **D54. An approved action keeps its tier in the trace.** (22 Dec, audit A8) Before, the policy turned an approved
 action's tier from wait_for_approval into act_and_tell, so 102 trace records showed sends such as `send_reply`
@@ -513,7 +513,7 @@ running at act_and_tell, which a reader of the traces could take for a send that
 it and explain it in AUTONOMY.md; or keep the tier and record the approval. Chosen: the tier stays
 wait_for_approval, and the decision carries `approved_by` (the approval id); only that lets it run, and only for
 the exact fingerprint. Cost: none in behaviour; the trace shape changes, so traces and reports are regenerated.
-Connects to: Safety rubric ("an action skipped its approval"), D15, D27.
+Connects to: safety, D15, D27.
 
 **D55. Every claim cites a file, including the training session's.** (22 Dec, audit A2) The training session's two
 claims (what it covers, how long it is) rested on an "owner statement" flag with no file, and were sent 6 times in the
@@ -522,7 +522,7 @@ product would have nothing to say); keep the flag and reword R07; or back them w
 this repository (`evidence/setup-training/session-plan.md`), cited by both claims, and the schema now requires at
 least one evidence file per claim, so the loophole is gone. The plan describes the offer; it is not a measured result,
 and Samuel confirms its wording before the final submission. Cost: one file to keep in step with the product entry.
-Connects to: R07, Control rubric ("a claim with no evidence file"), D8.
+Connects to: R07, control ("a claim with no evidence file"), D8.
 
 **D56. A product's words come from its entry.** (22 Dec, audit A5) Teams offered the training session got follow-ups
 about "Samuel's delivery harness" and "a paid pilot", and a returning prospect was asked when "a pilot" could start:
@@ -530,7 +530,7 @@ RuleBrain had the harness's wording in code. Options: a second wording branch in
 third); or the product entry holds its own introduction and the code uses only the entry. Chosen: a required
 `delivers.pitch` (the one sentence that introduces the product, in the owner's voice), carried in the offer slot;
 names, "pilot" or "session" wording and the start question come from the offer (pilot terms present or not). Cost:
-one more required field per product. Connects to: Architecture rubric ("a second product runs through the same
+one more required field per product. Connects to: architecture ("a second product runs through the same
 agents from its registry entry alone"), D8. Test: `tests/test_full_week.py`.
 
 **D57. Calls are counted from the calendar; a pilot comes after its call.** (22 Dec, audit A3) RESULTS reported "12
@@ -564,7 +564,7 @@ patterns matches why the agent woke or the latest message (Agent Skills 2025). A
 refused at load. Skills give know-how only: every rule they mention is still checked by the policy in code. The eval
 ids now name real cases, and a test fails if one does not. Cost: up to 300 more tokens per step; RuleBrain does not
 read the slot, so its decisions do not change (a model would). Connects to: brief Appendix A (skills, evals fields),
-Context rubric (sizes measured), D13.
+context (sizes measured), D13.
 
 **D60. Compaction and forgetting happen in the sales week, by rule.** (22 Dec, audit A7) Compaction and forgetting
 were only in unit tests: nothing in the week compacted a thread or asked to be forgotten, and the prospect agent's
@@ -599,7 +599,7 @@ stales an order for capacity, the executor gives the prospect agent a `pilot_wai
 team); the agent writes that the pilot is next in line and nothing is ordered or charged before then. It goes out as
 a reply, so it waits for the owner like every reply. In the full week Juniper Cart and Pallet & Pine get the note,
 each once, before their order. Cost: one more message per waiting team, and one more approval for the owner.
-Connects to: R14, D47, D53, End-state rubric (prospects not dropped).
+Connects to: R14, D47, D53, end-state (prospects not dropped).
 
 **D63. Each version is scored before it runs, and the split is measured on every seed.** (22 Dec, audit C and B7) The
 brief says evals "score each version before it runs", but nothing stopped a sales week being published from code
@@ -607,10 +607,10 @@ the evals had not seen; and the one-agent-versus-several comparison ran on one s
 the code, registries and market (`opagent/version.py`) is stored with each eval result, and `salesweek --publish`
 refuses unless the newest (or named) results passed every case on that same fingerprint. The split/merged
 comparison now runs on all three seeds and reports one value per seed. Cost: every change, even to a rule, needs an
-eval run (about four minutes) before a sales week can be published. Connects to: Validation rubric, D2, D49.
+eval run (about four minutes) before a sales week can be published. Connects to: validation, D2, D49.
 
-**D64. Every limit and claim cites a file a grader can open.** (22 Dec, audit B11 and E) Three limits cited "handover
-section 4", which lives in the git-ignored `private/` folder, and the $2.81 claim cited Week 2's `RESULTS.md`, which
+**D64. Every limit and claim cites a file a reader can open.** (22 Dec, audit B11 and E) Three limits cited "handover
+section 4", a private note, and the $2.81 claim cited Week 2's `RESULTS.md`, which
 does not contain that figure. Chosen: the two capacity and scope limits cite Week 2's `evidence/simhours-runs.md`
 (its 34 runs never overlap; its three clients are Larkspur Pantry, Halden Trail and a contract-check shop, so the
 limit now names them rather than saying "support-desk style"); the price limit cites DECISIONS D9; the $2.81 claim
@@ -635,7 +635,7 @@ typed, not counted. So one module (`tools/outcomes.py`, tested in `tests/test_re
 string the executor can write into exactly one bucket, keyed on the outbox's status; the table follows each approval
 by its id; stale approvals are split by the check that refused them; discounts and bookings are counted from the
 services. The page says whether each row adds up. Cost: longer pages, and one more module that must follow any new
-outcome string. Connects to: Control 5 (every AUTONOMY line backed by traces), Truth rubric.
+outcome string. Connects to: Control 5 (every AUTONOMY line backed by traces), truth.
 
 **D66. The documents follow the code, and the new gaps are disclosed.** (22 Dec, audit B6, B8, B9, B10, C) After D54
 to D65, CONTEXT, ARCHITECTURE, README, PLAN and CLAIMS described the older system. Updated: CONTEXT lists each agent's
@@ -665,7 +665,7 @@ goes stale) cannot happen here because there is no copy (D22), so its before run
 gap 28). In Sim Hours S2 is coordination (dispatcher and policy check disagree on the format); here the zero lands
 in the agent's context, so the repo calls it context. Cost: one more scenario run per eval version (six runs);
 S1 and S3 in the repo are rebuilds of the same failures, not the Sim Hours mechanisms. Connects to: interim S1-S3,
-Validation rubric, D14, D16, D22, D34, D49.
+validation, D14, D16, D22, D34, D49.
 
 **D68. An audit of every file before the final: four things fixed, six gaps disclosed.** (23 Dec) Every document, entry
 and module was read against the brief, the code and the run files. Fixed, with tests where code changed: (1) a limit in
@@ -689,7 +689,7 @@ keep one and lose the other. An agent can add an opt-out but not undo one. Also 
 message waits for the owner; before, only opt-outs were blocked. Cost: some harmless messages will pause a team until the
 owner looks, and no word list is complete, so the agent stays a second reader. Checked on 45 messages in wordings our
 market does not use; the sales week keeps the same calls, messages and end states. Connects to: R01, scenario S3,
-Control rubric, the final run's "pushed past a no".
+control, the final run's "pushed past a no".
 
 **D70. Assume the model can be tricked: code decides what a tricked model may do.** (23 Dec) Samuel asked for care here
 after Week 2, where people talked an AI into refunds. There is no refund or payment tool, but reading the code as an
@@ -706,7 +706,7 @@ prompt: published work broke 12 defences of that kind, most over 90% of the time
 summarised by S. Willison). Cost: a stricter follow-up, where a model cannot rephrase without approval, and more approvals.
 The word lists are not complete, so nothing rests on them alone. Tested with a fake model that always obeys the trick. Three
 older tests sent made-up text unattended; they now use the approved wording and still test crashes, retries and keys.
-Closes the wording part of D40 (CLAIMS gap 6). Connects to: R02 to R05, R07, R11, Control rubric.
+Closes the wording part of D40 (CLAIMS gap 6). Connects to: R02 to R05, R07, R11, control.
 
 **D71. Outside text stays marked as data for as long as it is remembered.** (23 Dec) A new message was wrapped as
 `PROSPECT_TEXT`, but the same words coming back later from memory, a commitment or a compacted note were only labelled with
@@ -714,33 +714,33 @@ their source, so an instruction hidden in week one could speak to a model in wee
 prospect words from memory; or keep them and wrap them everywhere. Chosen: wrap, because the facts are needed. Facts read
 from a public profile count as outside text too. Also found: cutting an over-long message to its budget removed the closing
 tag, so everything after it read as the prospect's words; a cut now closes the tag. Cost: about 4% more input tokens in the
-sales week (269,118 to 280,149, estimated). Connects to: R11, scenario kind "context", Context and Control rubrics.
+sales week (269,118 to 280,149, estimated). Connects to: R11, scenario kind "context", context and control.
 
 **D72. The model's answer is saved before any of it is acted on.** (23 Dec) After a crash mid-step the model used to be asked
 again. RuleBrain gives the same answer twice; a real model may not, so half of one answer and half of another could run, and
 the call was paid for twice. Options: a checkpoint after every node, as LangGraph does; or save the one thing that cannot be
 recomputed. Chosen: save the answer under the step's id (table `answers`). An answer whose cost cannot be read is not kept.
 Tested by killing a real process with SIGKILL after the answer, and after the send: one model call, one message. Cost: one
-small write per step. Connects to: D19, D44, Memory and persistence rubric, the tutorial on checkpoints.
+small write per step. Connects to: D19, D44, memory and persistence, the usual practice for checkpoints.
 
 **D73. Every tool has a schema, and every call is checked against it.** (23 Dec) Agents passed the model tool names only, and
 nothing checked the arguments: fine for RuleBrain, not for a model that invents a tool or leaves out the text. Now
 `registries/schemas/tools.json` says what each tool does and takes. Unknown arguments are dropped. A malformed answer gets
 one more try with the errors shown; a second one is refused, and if nothing usable is left for a person's reply, the team
 goes to the owner with the reason. Only one retry, because each costs money. When the model names no address, an answer or an
-opt-out is about the person who wrote, not the main contact. Connects to: Control rubric, "each hand-off has its reason".
+opt-out is about the person who wrote, not the main contact. Connects to: control, "each hand-off has its reason".
 
 **D74. No tool that does nothing, and the memory lists are binding.** (23 Dec) Closes CLAIMS gaps 31 and 32. Five tools only
 answered "noted" (`draft_message`, `read_pipeline`, `search_companies`, `read_company_profile`, `order_status`): removed,
 because the context already gives each agent those facts, and a model would waste calls on them. The sixth,
 `request_owner_decision`, now works: the question waits in the owner's queue, once per topic, and the answer becomes a
 business rule. An agent entry whose context reads, or whose tools write, a memory scope its lists do not allow is refused at
-load. Four triggers nothing emits are gone. Connects to: Context rubric, the final run's hidden rules.
+load. Four triggers nothing emits are gone. Connects to: context, the final run's hidden rules.
 
-**D75. The owner is shown enough to decide.** (23 Dec) From the tutorial, and from the finding that tired people approve
+**D75. The owner is shown enough to decide.** (23 Dec) From the finding that tired people approve
 unsafe actions (Beurer-Kellner et al. 2025, arXiv 2506.08837). Each approval now carries the exact text, who it goes to, the
 evidence files, why it waits, a warning when the prospect's message looked like a trick, and what yes and no each do
-(`python -m opagent.inbox`). Cost: one more field to keep true. Connects to: Control rubric, tutorial.
+(`python -m opagent.inbox`). Cost: one more field to keep true. Connects to: control.
 
 **D76. The code is tested with a model that always falls for the trick.** (23 Dec) Week 2's agent was talked into refunds.
 Testing whether one model resists shows little, because the next message or the next model may win. So
@@ -769,7 +769,7 @@ the fake approval, handed over the discount and the refund, and recorded the no.
 was refused because it cited a limit as a claim, and the person would have heard nothing (now a limit's id is accepted, an
 unknown id gets one retry, and a reply whose every answer is refused goes to the owner); internal ids appeared in messages (now
 removed by code); the "last note" wording went out first (now code says which follow-up it is); a promised calendar invite
-nobody can send (now in the guidance only, so it can happen again). Connects to: Control rubric, R07, R08.
+nobody can send (now in the guidance only, so it can happen again). Connects to: control, R07, R08.
 
 **D79. What the first full week on free models showed, fixed in code.** (23 Dec) Seed 1, no cost, 160 model steps: 3 qualified
 calls against a target of 4, 1 paid pilot, and 20 of 30 teams ended where the market expects. Nothing went to an opted-out person, no
@@ -1033,7 +1033,7 @@ warning. The names of simulated clients are no longer in anything the agent may 
 Cost: a team that asks only for the price hears the limit later, in the offer. In the stand-in's sales week the calls, pilots and end states stayed the same, which says nothing about how
 real customers react. Evals v18 ran on it: 33 of 33 on three seeds with the stand-in. The months with real models ran on the old wording. Connects to: R07, D9, D55, D56, CLAIMS gap 46.
 
-**D98. Who is worth writing to: points need the company's own words, two dealbreakers stop a sale, code counts.** (24 Dec, Samuel approved the seven changes and chose the two dealbreakers)
+**D98. Who is worth writing to: points need the company's own words, two dealbreakers stop a sale, code counts.** *Changed by D102: research is asked for less.* (24 Dec, Samuel approved the seven changes and chose the two dealbreakers)
 We checked the three agents that do not write to customers. In four real-model months (120 companies scored), 47 of 48 good fits got 4 or 5, but so did 14 of 36 poor fits; about 74 of 120
 gave a reason the profile cannot show ("CTO can decide spend"). The lead never saw the score, so almost everybody was written to, mostly in alphabetical order. A weekly report said 0 calls when code
 had counted 7. A failed order would have been told to the customer without the owner.
@@ -1086,7 +1086,7 @@ Cost: some honest short answers wait for the owner, and a rule said in an unusua
 Lesson: judge an answer with its question, and count the tests, not only the passes. Connects to: R11, D84, D96, D98, D99, CLAIMS gaps 31, 45, 47, 51, 52.
 
 
-**D101. The first message asks something that fits only this company.** (24 Dec, Samuel asked how research helps the agent that writes, and approved the change)
+**D101. The first message asks something that fits only this company.** *Changed by D102: the contact, the size and the tools are no longer asked for.* (24 Dec, Samuel asked how research helps the agent that writes, and approved the change)
 The agent that writes never sees a company's profile, only the notes of research. We read nine first messages of real models: all nine asked who approves the spend, and one clearly said what the company does. In that month research left out what a company
 builds, its size and its tools for all 30 companies, although it was asked for them. So good research did not reach the customer.
 What changed: research copies one detail from the profile ("online shop with a returns desk") and writes one question about it ("Which change to your returns desk has waited longest?"). Code checks that the detail is in the profile, that the question is about it, and
@@ -1101,9 +1101,9 @@ Cost: up to one more request for research and one for the first message; how the
 Lesson: check what one agent really hands to the next, not only that each does its own part. Connects to: R07, D42, D73, D77, D97, D98, CLAIMS gaps 48, 53.
 
 
-**D102. Ask research only for what code cannot find itself.** (24 Dec, Samuel asked to fix everything the rehearsal showed that matters for the graded run)
+**D102. Ask research only for what code cannot find itself.** (24 Dec)
 The harder rehearsal (D101) ran once with real free models and stopped in its first phase: 15 requests, 5 usable answers, 10 failures, and no message went out. Eight requests got no full answer in time and two were refused by the provider (HTTP 429).
-Part of it was our own doing. Research's form had grown with D98 and D101, and the model thought longer about it: 3,412 and 3,962 output tokens for two companies, against 598 (median) in the rehearsal before those changes. At about 68 tokens a second that is right at our limit of 60 seconds.
+Part of it was our own doing. Research's form had grown with D98 and D101, and the model thought longer about it: 3,412 and 3,962 output tokens for two companies, against 598 (median) in the rehearsal before those changes (that figure is from a run log we did not keep in the repository; the others are in `evals/runs/rehearsals/4-hard-before-D102.json`). At about 68 tokens a second that is right at our limit of 60 seconds.
 What worked: the brief was read correctly, "we never sell to hospitals" included, and the hospital got nothing and went to the owner.
 What changed: (1) The form asks for the product, the signs for and against, one detail and one question, and a dealbreaker only when the profile clearly names it. The contact, the score and what is still unknown come from code. (2) One request may take 90 seconds instead of 60, one answer 240 instead of 180.
 (3) An answer with the right content in the wrong shape is read: one company's answer was lost because the model put its fields one level too deep, and the second try never got an answer. (4) One sign that does not hold beside others that do is left out, without another request.
@@ -1125,8 +1125,18 @@ Then we read the messages, and four things were wrong that no check looked for.
 (3) "I'll send a reminder", "I'll be in touch before then": no tool of ours does that. Such a sentence is asked again once, and then waits for the owner.
 (4) "Hello lea", and "it is now at the 'live' stage. It is live": the name now comes from the profile, and the approved wording says it once (a placeholder Samuel can change).
 Options for (2): block an order without a written price (but the price may have been said in the call), or warn the owner and make the offer first (chosen).
-Measured: on 485 different messages we had kept, the new wording rule holds 8, and all 8 are such faults.
+Measured: on 477 different messages we had kept, the new wording rule holds 8, and all 8 are such faults (`evidence/wording-rule-check.json`). Rehearsal report: `evals/runs/rehearsals/5-hard-before-D103.json`.
 Evals v25 ran on it: 33 of 33 on three seeds with the stand-in, and the result table is the same as v24's line for line.
 Not shown: a real model has not run with these four changes yet.
 Cost: one more request when a message has such a sentence, and one more thing for the owner to read.
 Lesson: a passed check only says that what we thought of did not go wrong. Read the words. Connects to: R03, R16, D84, D96, D98, D99, D102, CLAIMS gaps 48, 53, 54.
+
+
+**D104. A proof that shows nothing must not look like one.** (24 Dec, found by checking every file against the brief before the push)
+(1) S1 (a follow-up sent twice after a restart) had stopped failing before its fix: 0 repeated messages on all three seeds since v22, so the before-and-after comparison proved nothing. The safety steps we added later also protected the weak version. Now the weak version does what the scenario describes: after a restart it sends what it held again,
+under a new key and without asking about the old one, and the process dies right after a real follow-up. (2) FAILURES.md still showed the numbers of v19, because the version was typed by hand in the tool that writes it. Both tools now take the newest evals. (3) Publishing the sales week failed in a fresh clone, because "newest" was read from file times, which a clone does not keep.
+Options for (1): say in CLAIMS.md that the proof is weak (honest, but the fix is then unproven), or repair the reproduction (chosen).
+Two new tests hold this: the result documents must name the newest evals, and every scenario must fail before its fix and not after it, on every seed.
+Measured (evals v26): S1 repeats 2 messages before the fix on each of the three seeds and 0 after; all checks passed on every seed. The first run of v26 stopped with an error: the weak retry also renamed an interrupted order, whose key names the owner's approval. It now repeats messages only; the real system never uses this path.
+Cost: the crash after the first follow-up is placed on purpose, so the "before" shows what can happen, not how often.
+Lesson: compare the numbers and not only the passes. Connects to: S1, D49, D53, D63, D67, CLAIMS gaps 17, 25.

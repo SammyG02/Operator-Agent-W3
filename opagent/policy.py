@@ -30,6 +30,7 @@ ENDED_BY_A_STOP = CONTACTS | {"submit_order"}
 # What sells. None of it goes to a team with a clear dealbreaker until the owner overrules it (D98); a plain honest answer still may.
 SELLS = {"send_first_message", "send_followup", "quote_price", "offer_discount", "book_call", "book_training_session", "propose_pilot", "submit_order"}
 _OFFERS = re.compile(r"\d{4}-\d{2}-\d{2}|\b(?:call|pilot|session|chat)\b[^.!?]*\?", re.I)
+OTHER_PRICE = "the last price they were told is"
 # An order in one of these states is over, and nothing was delivered.
 FAILED = {"failed", "rejected", "cancelled", "canceled", "refused"}
 FINISHED = FAILED | {"live"}
@@ -455,8 +456,8 @@ class Policy:
             if price in amounts:
                 return None
             if old := [a for a in amounts if a not in live]:
-                return (f"WARNING: the last price they were told is {', '.join(f'{a:,.0f}' for a in old)}, and the pilot now costs {price:,.0f}. "
-                        "Refuse this and tell them the new price first, unless they agreed to it")
+                return (f"WARNING: {OTHER_PRICE} {', '.join(f'{a:,.0f}' for a in old)}, and the pilot now costs {price:,.0f}. "
+                        "Refuse, and they are offered the pilot at the new price first; approve only if they agreed to it")
         return None
 
     def _check_writer(self, action: Action, now: datetime, up) -> None:

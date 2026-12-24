@@ -117,6 +117,35 @@ def test_a_price_that_changes_twice_leaves_one_waiting_order(regdir):
     assert "USD 1,800" in text_of(again)
 
 
+def test_a_refused_order_at_another_price_offers_the_new_price_and_a_new_yes_orders_it(regdir):
+    ex, store, mem, svc, ap = queued(regdir)
+    store.add_event(f"task:pilot:pilot:{TEAM}", "task", NOW.isoformat(), {}, NOW.isoformat())      # the first task, long done
+    store.event_done(f"task:pilot:pilot:{TEAM}")
+    store.record_message("out", LENA, NOW.isoformat(), "The pilot is USD 1,500 for five changes.", prospect_id=TEAM)
+    store.record_message("in", LENA, (NOW + timedelta(minutes=5)).isoformat(), "Yes, go ahead with the pilot.", prospect_id=TEAM)
+    change(ex, store, regdir, price=1700)
+    [again] = store.approvals_waiting()
+
+    ex.model = ScriptedModel(lambda a, p: {"reason": "offer", "calls": [
+        {"tool": "quote_price", "args": {"text": "Hello Lena,\n\nThe pilot is now USD 1,700. Shall we go ahead?\n\nSamuel"}}]} if a == "prospect" else nothing(a, p))
+    ex.receive("no", "owner_decision", LATER, {"approval": again["id"], "approved": False, "by": "samuel", "note": "tell them first"}, LATER)
+    ex.run_pending(LATER)
+    ex.run_pending(LATER)
+    [offer] = store.approvals_waiting()
+    assert "USD 1,700" in json.loads(offer["proposal"])["text"]
+    say_yes(ex, offer["id"], LATER + timedelta(hours=1), "dec-2")
+    assert svc.calls == 1 and "1,700" in store.messages_to_team(TEAM)[-1]
+    ex.model = ScriptedModel(lambda a, p: order(a, p) if a == "pilot" else {"reason": "yes", "calls": [{"tool": "propose_pilot", "args": {}}]})
+    t = LATER + timedelta(hours=2)
+    reply(ex, "m-yes", "Fine, please go ahead with the pilot.", t)
+    for n in range(4):
+        ex.run_pending(t + timedelta(hours=n))
+        for w in store.approvals_waiting():
+            assert "last price they were told" not in w["reasons"]
+            say_yes(ex, w["id"], t + timedelta(hours=n), f"y{n}")
+    assert svc.calls == 2 and store.prospect(TEAM)["stage"] == "pilot_ordered" and "USD 1,700" in list(svc.done.values())[-1]["request_text"]
+
+
 def test_the_owner_is_warned_only_when_they_heard_another_price(regdir):
     def reasons(*said):
         ex, store, *_ = queued(regdir)

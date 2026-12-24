@@ -23,7 +23,7 @@ from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
-from .policy import (ENDED_BY_A_STOP, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, order_terms, unsupported_figures,
+from .policy import (ENDED_BY_A_STOP, OTHER_PRICE, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, order_terms, unsupported_figures,
                      without_their_limits)
 from .registry import Registry
 from .store import Store
@@ -1403,6 +1403,10 @@ class Executor:
                         self.store.add_event(f"redraft:{ap_id}", "task", _iso(now),
                                              {"task": "first_message", "agent": "prospect", "prospect": pr,
                                               "product": proposal.get("product")}, _iso(now))
+                    elif proposal["tool"] == "submit_order" and pr and OTHER_PRICE in ap["reasons"] and self.store.prospect(pr)["stage"] not in CLOSED:
+                        # They said yes to another price: the pilot is offered again at the live one, through the owner (D99).
+                        self.store.add_event(f"redraft:{ap_id}", "task", _iso(now), {"task": "pilot_offer", "agent": "prospect", "prospect": pr,
+                                             "product": proposal.get("product")}, _iso(now))
                     else:
                         why = f"the owner refused it: {data.get('note') or 'no reason given'}"
                         trace["actions"] += self._write_again(Action(**proposal), why, now)
@@ -1428,7 +1432,8 @@ class Executor:
     def _order_ended(self, prospect: str) -> bool:
         """The team's last order was withdrawn before it was placed, so a new yes needs a new order."""
         last = self._last_order(prospect)
-        return last is not None and last["state"] == "stale" and not self.store.prospect(prospect)["order_state"]
+        ended = last is not None and (last["state"] == "stale" or last["state"] == "refused" and OTHER_PRICE in last["reasons"])
+        return ended and not self.store.prospect(prospect)["order_state"]
 
     def _order_after_pause(self, prospect: str, now: datetime) -> str:
         """The owner let contact go on: an order that was stopped by the pause comes back to the owner."""

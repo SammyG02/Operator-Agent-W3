@@ -115,13 +115,13 @@ class Fixed(Agents):
                 return say(f"Hello,\n\nA pilot costs USD {live.group(1) if live else self.pilot}, paid up front. Shall we go ahead?", "quote_price")
             if re.search(r"we agree to the pilot", last):
                 return done(ToolCall("propose_pilot", {"reason": "they agreed"}))
+            if "not free" in prompt and (slot := re.search(r"calendar: (\d{4}-\d\d-\d\d \d\d:\d\d)", prompt)):
+                return say(f"Sorry, that hour has just gone. Would {slot.group(1)} UTC work?")
             if m := re.search(r"Yes, (2027-01-\d\d \d\d:\d\d)", last):
                 return done(ToolCall("book_call", {"slot": m.group(1).replace(" ", "T") + ":00+00:00"}))
             ai = f"I am {self.first}'s AI assistant. " if "bot" in last else ""
             if "which times" in last.lower() and (slot := re.search(r"calendar: (\d{4}-\d\d-\d\d \d\d:\d\d)", prompt)):
                 return say(f"{ai}Would a call on {slot.group(1)} UTC work?")
-            if "not free" in prompt and (slot := re.search(r"calendar: (\d{4}-\d\d-\d\d \d\d:\d\d)", prompt)):
-                return say(f"Sorry, that hour has just gone. Would {slot.group(1)} UTC work?")
             return say(f"I do not know that. I will ask {self.first} and come back to you.")
         return super().complete(agent=agent, system=system, prompt=prompt, tools=tools, max_output_tokens=100)
 

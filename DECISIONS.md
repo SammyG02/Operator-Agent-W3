@@ -1148,3 +1148,6 @@ Options: change the number in the registry and put it back later, or a switch fo
 Cost: with the reserve open nothing is left for the rest of that day.
 Before any real model ran, fixed answers already showed one fault: a customer says yes, takes it back before the order is written, and the owner is asked to approve the order without being told. It is not fixed yet (CLAIMS gap 49).
 Connects to: S5, D87, D94, D99, D101, CLAIMS gaps 48 and 49.
+*Later the same night:* Samuel preferred one mixed story over separate cases, played on the LangGraph branch, so that our rules and the thinking for several customers at once are tried together. `tools/rehearse_mixed.py` has five customers and two busy moments:
+five mails at once, then six things at once with a stop and a new price among them. With fixed answers, one at a time and four at once ended the same and sent the same texts (18 of 21 prepared answers were used).
+It also shows, one at a time as well, that an hour offered to one customer goes to another who says yes to it first. Nobody is booked twice. The tutors recommended LangGraph; the branch is kept as an option we can switch to, and main stays as it is until Samuel chooses.

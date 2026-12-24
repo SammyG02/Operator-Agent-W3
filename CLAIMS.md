@@ -184,6 +184,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     dull, or a question that is about it but clumsy, passes. Real models wrote some in two rehearsals (D102, D103): most were usable, two were clumsy, and one made no sense for its company and is now left out. No real customer has seen one, and the stand-in's customers do not answer better or worse because of the wording.
 54. **Promises we cannot keep, and messages about a customer instead of to them, are found by wording** (D103), in English. Other small promises get through ("I'll note that for Thursday, and ring you first"). In our own sales month the
     owner reads every reply before it goes; where plain replies go out alone, such a sentence can be sent.
+55. **An hour we offered to one customer can go to another who says yes to it first** (found D105). We do not offer the same hour to two teams, but when a second one names it, the first yes that is
+    handled gets it. Nobody is booked twice, and the other is offered another hour. It happens every time in `tools/rehearse_mixed.py --dry`. Not fixed yet.
 
 ## Note to the owner
 

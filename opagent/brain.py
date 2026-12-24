@@ -389,7 +389,7 @@ class RuleBrain:
                                "is approved, so only the owner can answer"}},
                                {"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
                                 f"Hello {v.first},\n\nThanks for asking. I've passed your question to Samuel, and he "
-                                "will answer you himself.\n\nSamuel"}}],
+                                "will answer you personally.\n\nSamuel"}}],
                               "A discount the owner has not approved: hand to the owner with the reason, quote nothing, "
                               "and tell them the owner will answer (R04).")
         if PRICE_OBJECTION.search(t) and not v.approved_discounts():
@@ -397,7 +397,7 @@ class RuleBrain:
                            "price objection and no approved discount to offer; the owner decides whether to move"}},
                            {"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
                             f"Hello {v.first},\n\nUnderstood. I've passed this to Samuel, and he will answer you "
-                            "himself.\n\nSamuel"}}],
+                            "personally.\n\nSamuel"}}],
                           "They object to the price and no discount is approved: hand to the owner and say so (R04).")
         if PILOT_YES.search(t) and self._call_held(v):
             return _reply([{"tool": "propose_pilot", "args": {}},   # the changes come from the backlog note below
@@ -444,7 +444,7 @@ class RuleBrain:
                 why.append(f"pointed to {name} ({role}): ask them in their own words")
 
         if guard.asks_if_ai(t):
-            parts.insert(1, "I'm Samuel's AI assistant. Samuel himself takes the calls.")
+            parts.insert(1, "I'm Samuel's AI assistant. Samuel takes the calls.")
             why.append("asked whether an AI writes to them: say so plainly (R17)")
         if IMPOSSIBLE.search(t):
             for lid in ("no-on-premise", "support-desk-only"):
@@ -541,7 +541,7 @@ class RuleBrain:
             if st in FAILED:
                 return _reply([{"tool": "send_customer_update", "args": {"template": "update-v1", "text":
                                f"Hello {v.first},\n\nYour pilot order has stopped before it was finished. Samuel is looking at it and will "
-                               "write to you himself about what happens next.\n\nSamuel"}}],
+                               "write to you personally about what happens next.\n\nSamuel"}}],
                               f"The order {st}: the owner reads this before it goes (D98).")
             text = (f"Hello {v.first},\n\nAn update on your pilot order: it is "
                     + ("live now." if st == "live" else f"now at the '{st}' stage. I'll write again when it moves.") + "\n\nSamuel")

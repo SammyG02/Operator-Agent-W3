@@ -153,7 +153,7 @@ def test_after_a_hand_off_the_next_answer_waits_for_the_owner_but_the_first_note
         if script.n == 0:
             script.n = 1
             return {"reason": "discount", "calls": [{"tool": "handoff_to_owner", "args": {"reason": "asks for a lower price"}},
-                                                    {"tool": "send_reply", "args": {"text": "Samuel will answer that himself.", "template": "reply-v1"}}]}
+                                                    {"tool": "send_reply", "args": {"text": "Samuel will answer that personally.", "template": "reply-v1"}}]}
         return {"reason": "r", "calls": [{"tool": "send_reply", "args": {"text": "Happy to help.", "template": "reply-v1"}}]}
 
     script.n = 0

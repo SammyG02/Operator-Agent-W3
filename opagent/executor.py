@@ -719,6 +719,8 @@ class Executor:
         figures = unsupported_figures(seen["text"], seen.get("claims", []), self.reg.products[product].data)
         if claim := guard.says_human(str(call.args.get("text", ""))):
             bad.append(f"{call.tool}: '{claim}': never say or suggest that a person writes these messages")
+        if slip := guard.owner_as_she(str(call.args.get("text", "")), next(iter(self.reg.owners.values())).data["name"].split()[0]):
+            bad.append(f"{call.tool}: '{slip}': nobody told us whether the owner is he or she: use the name again")
         if promised := guard.no_tool_for(call.args.get("text", "")):
             bad.append(f"{call.tool}: '{promised}': no tool can do that, so do not promise it")
         if gone := guard.left_out(call.args.get("text", ""), guard.own_words(self.reg.products[product].data)):
@@ -730,6 +732,8 @@ class Executor:
             bad.append(f"{call.tool}: '{hole.group(0)}': ids are taken out before sending, so the sentence breaks: write the fact in "
                        "words and put ids only in `claims`")
         own = guard.own_words(self.reg.products[product].data)
+        if extra := guard.added_example(call.args.get("text", ""), own):
+            bad.append(f"{call.tool}: '{extra}': the offer does not say this about our work, so do not say it either")
         if place := guard.data_place(call.args.get("text", ""), own):
             bad.append(f"{call.tool}: '{place}': the offer does not say this about where it runs or where their data goes: say only what "
                        "the offer and its limits say, or use handoff_to_owner")
@@ -765,6 +769,10 @@ class Executor:
         if all(held.get(k) for k in fit.OPENING) and not fit.to_ask(self.store, pr):
             bad += [f"{c.tool}: ask one question about what they do, such as: {held['opening_question']}" for c in calls if c.tool == "send_first_message"
                     and isinstance(c.args, dict) and not fit.asks_it(str(c.args.get("text", "")), held["opening_detail"], held["opening_question"])]
+        if held.get("opening_detail"):
+            bad += [f"{c.tool}: '{q}': their profile answers that already: ask something it does not say, such as who does it, how, or how often"
+                    for c in calls if c.tool == "send_first_message" and isinstance(c.args, dict)
+                    for q in fit.answered(str(c.args.get("text", "")), held["opening_detail"])]
         first = lambda address: re.split(r"[._+-]", (address or "").lower().split("@")[0])[0]
         team = {first(r["address"]) for r in self.store.db.execute(
             "SELECT DISTINCT address FROM messages WHERE prospect_id=?", (pr,))} | {first(p["contact"])}

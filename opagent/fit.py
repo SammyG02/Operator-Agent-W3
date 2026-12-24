@@ -180,11 +180,23 @@ def opening(facts: dict[str, Any], source: str) -> tuple[tuple[str, str] | None,
         bad.append("opening_question: write one short question that ends with a question mark")
     elif not _themes(question) & _themes(detail):
         bad.append("opening_question: it must be about the opening_detail and use one of its words")
+    elif answered(question, detail):
+        bad.append("opening_question: the profile answers that already: ask something it does not say, such as who does it, how, or how often")
     elif _BUYING.search(question):
         bad.append("opening_question: ask about what they do; how they buy is asked later")
     elif _NOT_AN_OPENING.search(question) or trick(question) or trick(detail) or not set(re.findall(r"\d+", question)) <= set(re.findall(r"\d+", source)):
         bad.append("opening_question: no prices, offers, links, secrets or numbers that are not in the profile")
     return (None if bad else (detail, question)), bad
+
+
+_KNOWS = re.compile(r"^\W*(?:[^,;:?]*[,;:\u2014\u2013-]\s*)?(?:what|which|where|do you|does|have you|has|is|are)\b", re.I)
+
+
+def answered(text: str, detail: str) -> list[str]:
+    """Questions whose every longer word is in the detail itself: "Which coffee machines stand in the kitchen?" about "two coffee machines stand
+    in the kitchen" (D107). Who, how, when and why ask for something new, also in the same words."""
+    known = _themes(detail)
+    return [q.strip() for q in re.findall(r"[^.!?\n]*\?", text) if _KNOWS.search(q) and (t := _themes(q)) and t <= known]
 
 
 def asks_it(text: str, detail: str, question: str) -> bool:

@@ -159,6 +159,33 @@ def left_out(text: str, own: str) -> str | None:
     return next((m.group(0) for m in re.finditer(_LEAVES_OUT, _plain(text), re.I) if m.group(0).lower() not in own), None)
 
 
+_EXAMPLE = re.compile(r"\b(?:including|such as|for example|especially)\s+(?:at|for|in|with|from)?\s*([^.,;:!?\u2014\n]{3,70})", re.I)
+_COMMON = {"your", "yours", "their", "with", "from", "that", "this", "these", "those", "them", "like", "other", "many", "some", "more", "where", "when", "also", "every", "each"}
+
+
+def added_example(text: str, own: str) -> str | None:
+    """Our message gives an example of our own work that the owner's entry does not: "We clean machines, including at dental practices" (D109).
+    Only in a sentence about what we do; examples of THEIR things ("your lobby machine") are theirs."""
+    known = _plain(own).lower()
+    for s in re.split(r"(?<=[.!?])\s+|\n+", _plain(text)):
+        if s.endswith("?") or not re.match(r"\W*(?:we|i|our)\b", s, re.I):
+            continue
+        for m in _EXAMPLE.finditer(s):
+            words = {w for w in re.findall(r"[a-z]{4,}", m.group(1).lower())} - _COMMON
+            if words and not re.match(r"\W*(?:your|their)\b", m.group(1), re.I) and not any(w.rstrip("s") in known for w in words):
+                return m.group(0).strip()
+    return None
+
+
+def owner_as_she(text: str, first: str) -> str | None:
+    """"Hanna will set it up. She'll be in touch": nobody told us how to speak of the owner (D109). Only right after the name, with no other name between."""
+    m = re.search(rf"\b{re.escape(first)}\b([^\n]{{0,120}}?)\b(she|he|her|his|him|himself|herself)\b", _plain(text))
+    m = m or re.search(rf"\b{re.escape(first)}\b([^\n]{{0,120}}?[.!]\s+)(She|He|Her|His)\b", _plain(text))
+    if not m or re.search(r"(?<![.!?] )(?<!^)\b(?!UTC|USD|AI|I\b|I'|PO\b)[A-Z][a-z]+", m.group(1)):
+        return None
+    return m.group(0)[-80:]
+
+
 def data_place(text: str, own: str) -> str | None:
     """Our message says where the work runs or where their data goes, and the owner's entry does not say so (D95)."""
     t, own = _plain(text), _plain(own).lower()

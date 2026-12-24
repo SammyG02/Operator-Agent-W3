@@ -16,13 +16,13 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m pytest -q                 # the test suite
 ```
 
-The harness's evidence files are read from the Week 2 repository at `/workspaces/trp2-week2-delivery-harness`
-(set `WEEK2_REPO` to read it elsewhere). A claim whose evidence file is missing is marked unusable and never sent.
+The harness's evidence files are read from the Week 2 repository: clone https://github.com/SammyG02/Delivery-Harness-W2
+and set `WEEK2_REPO` to its folder (default `/workspaces/trp2-week2-delivery-harness`). A claim whose evidence file is missing is marked unusable and never sent.
 
 ## Run the sales week
 
 ```bash
-.venv/bin/python -m opagent.evals --version v25     # every eval case on 3 seeds, plus before/after per scenario
+.venv/bin/python -m opagent.evals --version v26     # every eval case on 3 seeds, plus before/after per scenario
 .venv/bin/python -m opagent.salesweek --model free --seed 1 --out var/free-seed1   # the same week on real free models (needs OPENROUTER_API_KEY)
 .venv/bin/python tools/resume_month.py --help        # carry on a real-model month that stopped, without paying twice for its answers (D95)
 .venv/bin/python -m opagent.salesweek --publish     # 28 simulated days; writes traces/, memory/ and evals/runs/salesweek/
@@ -62,7 +62,7 @@ in `.env`, which Sim Hours shows once at registration. `tests/test_simhours.py` 
 | `market/` | The simulated prospects and the owner's script |
 | `memory/week-N/` | Memory at the end of each simulated week of the submitted sales week |
 | `traces/salesweek.jsonl` | Every step of the submitted sales week |
-| `evals/results/` | Eval results per version; `evals/runs/` holds each run's summary |
+| `evals/results/` | Eval results per version; `evals/runs/` holds each run's summary, the real-model months and the rehearsals |
 | OFFER.md, RULES.md | Generated from the registries, so they never disagree with the entries |
 | RESULTS.md, FAILURES.md, AUTONOMY.md | Generated from the run files by `tools/`, no figure typed by hand: the figures, the interim scenarios before and after, what each agent may do alone |
 | ARCHITECTURE.md, CONTEXT.md | How it is built, what each agent sees |

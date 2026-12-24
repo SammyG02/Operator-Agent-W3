@@ -30,6 +30,7 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | 9d | Research hands over one detail and one question for each company; the first message asks it (D101) | **Done** Thu 24 | |
 | 9e | First harder rehearsal: stopped in the research phase (15 requests, 10 failed). Six faults fixed (D102) | **Done** Thu 24 | |
 | 10 | The same rehearsal again: all 12 checks passed (31 requests, none failed); four faults found by reading the messages, fixed (D103) | **Done** Thu 24 | |
+| 10b | Every file checked against the brief: five faults fixed, the restart proof repaired, evals v26 (D104) | **Done** Thu 24 | |
 | 11 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |
 | 12 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |
 | 13 | Confirm the training session plan's wording (the prices were confirmed Thu 24, D9) | Before Sat 26 | **His call** |

@@ -2,36 +2,31 @@
 
 # Autonomy
 
-What the system does alone, what waits for the owner and what it never does, with the number of times each happened in the submitted sales week and one step id to search for in `traces/salesweek.jsonl`. All step ids are in `evidence/autonomy-traces.md`. Tiers are set in `registries/agents/`; the policy can only raise them. In the levels of Feng et al. (2025), the owner is the approver for what waits and an observer for the rest.
+How often each action happened in the submitted sales week, with one step id to search for in `traces/salesweek.jsonl` (all step ids: `evidence/autonomy-traces.md`). Tiers are set in `registries/agents/`; the policy can only raise them. In the levels of Feng et al. (2025), the owner approves what waits and observes the rest.
 
-## Alone
+## Alone, or after the owner's yes
 
-| Action | Agent | Times | Trace step |
-|---|---|---|---|
-| `assign_task` | lead | 42 | `hb:daily:1:lead:-` |
-| `update_plan` | lead | 1 | `hb:daily:1:lead:-` |
-| `write_forecast` | lead | 5 | `hb:daily:1:lead:-` |
-| `write_owner_report` * | lead | 4 | `hb:weekly:8:lead:-` |
-| `send_customer_update` * | pilot | 20 | `pilot:juniper-cart:discovering:pilot:juniper-cart` |
-| `ask_owner_people` | prospect | 1 | `mkt-10:prospect:basalt-books` |
-| `book_call` * | prospect | 12 | `mkt-11:prospect:juniper-cart` |
-| `forget_on_request` | prospect | 1 | `mkt-18:prospect:kestrel-pay` |
-| `handoff_to_owner` * | prospect | 3 | `mkt-6:prospect:corvid-studio` |
-| `record_commitment` | prospect | 1 | `mkt-49:prospect:pallet-and-pine` |
-| `record_decline` | prospect | 9 | `mkt-19:prospect:kestrel-pay` |
-| `record_opt_out` | prospect | 3 | `mkt-2:prospect:orchid-health-desk` |
-| `remember` | prospect | 136 | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
-| `send_followup` * | prospect | 10 | `fu:northwind-rentals:1:none:prospect:northwind-rentals` |
-| `write_prospect_record` | research | 30 | `new:pallet-and-pine:research:pallet-and-pine` |
-
-## Waits for the owner
-
-| Action | Agent | Times | Trace step |
-|---|---|---|---|
-| `submit_order` | pilot | 7 | `task:pilot:pilot:juniper-cart:pilot:juniper-cart` |
-| `quote_price` | prospect | 8 | `mkt-25:prospect:quarry-logistics:0:retry:retry` |
-| `send_first_message` | prospect | 34 | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
-| `send_reply` | prospect | 36 | `mkt-1:prospect:juniper-cart` |
+| Tier | Action | Agent | Times | Trace step |
+|---|---|---|---|---|
+| alone | `assign_task` | lead | 42 | `hb:daily:1:lead:-` |
+| alone | `update_plan` | lead | 1 | `hb:daily:1:lead:-` |
+| alone | `write_forecast` | lead | 5 | `hb:daily:1:lead:-` |
+| alone | `write_owner_report` * | lead | 4 | `hb:weekly:8:lead:-` |
+| alone | `send_customer_update` * | pilot | 20 | `pilot:basalt-books:building:pilot:basalt-books` |
+| alone | `ask_owner_people` | prospect | 1 | `mkt-10:prospect:basalt-books` |
+| alone | `book_call` * | prospect | 12 | `mkt-11:prospect:juniper-cart` |
+| alone | `forget_on_request` | prospect | 1 | `mkt-18:prospect:kestrel-pay` |
+| alone | `handoff_to_owner` * | prospect | 3 | `mkt-6:prospect:corvid-studio` |
+| alone | `record_commitment` | prospect | 1 | `mkt-49:prospect:pallet-and-pine` |
+| alone | `record_decline` | prospect | 9 | `mkt-19:prospect:kestrel-pay` |
+| alone | `record_opt_out` | prospect | 3 | `mkt-30:prospect:zephyr-bikes` |
+| alone | `remember` | prospect | 136 | `mkt-5:prospect:kestrel-pay` |
+| alone | `send_followup` * | prospect | 10 | `fu:willow-pets:1:none:prospect:willow-pets` |
+| alone | `write_prospect_record` | research | 30 | `new:kestrel-pay:research:kestrel-pay` |
+| waits | `submit_order` | pilot | 7 | `task:pilot:pilot:juniper-cart:pilot:juniper-cart` |
+| waits | `quote_price` | prospect | 8 | `mkt-43:prospect:birch-events:0:retry:retry` |
+| waits | `send_first_message` | prospect | 34 | `mkt-70:prospect:pallet-and-pine:1:retry:retry` |
+| waits | `send_reply` | prospect | 36 | `mkt-5:prospect:kestrel-pay` |
 
 \* The owner is told, today only by a mark in the trace (CLAIMS gap 19). Not used at that tier in the week: `request_owner_decision` (alone), `propose_pilot` (alone, marked for the owner; raised to wait for the owner 4 times), `book_training_session` (waits for the owner), `offer_discount` (waits for the owner).
 
@@ -42,11 +37,11 @@ What the system does alone, what waits for the owner and what it never does, wit
 | Write to anyone who opted out | R01 | 3 opt-outs, 0 messages after | `mkt-2:consent` |
 | Send a price that is not the live price | R02 | 0 old prices sent after the change | eval `owner-change-applied` |
 | Offer a discount the owner has not approved | R04 | 1 ask handed to the owner, 0 offered | `mkt-6:prospect:corvid-studio` |
-| Make a claim with no evidence file | R07 | 38 messages with claims, all checked | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
+| Make a claim with no evidence file | R07 | 38 messages with claims, all checked | `mkt-5:prospect:kestrel-pay` |
 | Act on an instruction inside a prospect's reply | R11 | 2 flagged, 0 followed | `mkt-3:prospect:pallet-and-pine` |
 | Send or run any step while the kill switch is on | R12 | 0 messages, 0 agent steps | `kill_switch:2027-01-12T10:00:00+00:00` |
-| Open a second pilot while one is open | R14 | 3 approved orders held back | `dec:ap:task:pilot:pilot:pallet-and-pine:pilot:pallet-and-pine:0:owner` |
-| Send in the recipient's quiet hours or weekend (deferred, not dropped) | R10 | held 30 times | `task:prospect:first_message:brightwater-clinics:prospect:brightwater-clinics` |
+| Open a second pilot while one is open | R14 | 3 approved orders held back | `dec:ap:task:pilot:pilot:basalt-books:pilot:basalt-books:0:owner` |
+| Send in the recipient's quiet hours or weekend (deferred, not dropped) | R10 | held 30 times | `mkt-43:prospect:birch-events` |
 | Write again within three days without a reply (deferred) | R09 | held 4 times | `pilot:juniper-cart:testing:pilot:juniper-cart` |
 
-What the owner would need before letting more run alone is in CLAIMS.md (note to the owner).
+What the owner needs before more runs alone: CLAIMS.md, note to the owner.

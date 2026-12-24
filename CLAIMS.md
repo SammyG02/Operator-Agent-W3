@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v25.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v25.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v25.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v25.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v26.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v26.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v26.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v26.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -36,8 +36,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
    outbox, memory, context, routing) holds, not how a model writes or behaves in a market it has not seen. Four full
    months were also run on real free models (RESULTS.md, `evals/runs/real-model/`): one run per seed, each on earlier
    code than the next, because each run's failures were fixed before the following one (D79, D81 to D83, D95). They are
-   therefore not a pass rate, none of them ran on the final code (the fixes the fourth led to were run with a real model only in one short rehearsal, which did not call on them; they are tested with scripted
-   answers and the stand-in), and they used our own market, not an unseen one. Seed 3 did a little worse the second time:
+   therefore not a pass rate, none of them ran on the final code. Since then real models have met later versions only in short rehearsals (gaps 37 and 48). And they used our own market, not an unseen one. Seed 3 did a little worse the second time:
    7 qualified calls in place of 10, and 21 of 30 teams ending as expected in place of 23.
 2. **pass^k measures the code and the market's variation, not a model's.** The k runs differ by seed (arrival order,
    reply delays). RuleBrain is deterministic: the same seed gives the same run (`tests/test_salesweek.py`).
@@ -101,10 +100,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     this repository from the Week 2 files it names, not yet confirmed by the owner.
 24. **Discovery is partial**: research and the prospect agent find 7 of the market's 19 hidden facts (eval
     `discovery`). The rest are never asked about.
-25. **S1's "before" shows the failure on only one of three seeds** (FAILURES.md: 0, 1, 0 repeated messages). The
-    scripted crash hits whichever action comes next after its time, after the service did its work and before
-    "done" is written; that action differs by seed, and only on one seed does the weak retry send it again. So the
-    reproduction is weak; the fixed version repeats nothing on any seed.
+25. **S1's "before" shows what can happen, not how often** (D104). One crash is placed on purpose right after the first follow-up, before "done" is
+    written, and the weak version then sends it again; two more crashes come at fixed times and hit whatever is next. From v22 to v25 the
+    weak version repeated nothing, so those versions prove nothing about this fix. A test now stops that from passing unnoticed.
 26. **The pilot agent does not check orders itself.** The scheduler polls the delivery service each hour and wakes the
     pilot agent with `pilot_status_changed` when an order's state changes (ARCHITECTURE.md). If that poll stopped, the
     agent would not know. Its own `order_status` tool did nothing and was removed (D74).
@@ -127,8 +125,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v25 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v25.md` marks it.
+33. **One eval shows nothing on one seed.** In v26 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v26.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
@@ -138,8 +136,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
 37. **The Sim Hours connection has passed the real health and contract checks (24 Dec, D85) but has met no real market.** The
     checks open no world. The five tools, repeats, a stop, an outage, a lost answer
-    and a restart are tested over local HTTP (`tests/test_simhours.py`), and three short rehearsals ran
-    against that fake with a real free model (D94, D95; `evals/runs/rehearsals/`), the last on the code of D95. But the world's real tool names and event fields
+    and a restart are tested over local HTTP (`tests/test_simhours.py`), and five short rehearsals ran against that fake with real free models (D94, D95, D102, D103; `evals/runs/rehearsals/`), the last on the code just before the fixes of D103. But the world's real tool names and event fields
     were not published when it was written. It finds tools by the shape of their names (`registries/simhours.yaml`) and
     tells the owner about anything it cannot read.
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
@@ -163,13 +160,12 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     says what we would do with their own things. On 50 replies for another trade it was wrong once each way; we wrote those ourselves. It is in English, and works only where plain
     replies go out alone; in our own sales month every reply waits for the owner anyway.
 46. **First messages no longer say what has not been shown** (D97, the owner's choice). A team hears that the harness has only run in simulated tests, on its backup app, when it asks and in every
-    pilot offer, not in the first message or with a price it asked for. Whether a message "asks how it was tested" is judged by the model. The real-model months and rehearsals ran on the
-    earlier wording, so no real model has been seen with this one.
+    pilot offer, not in the first message or with a price it asked for. Whether a message "asks how it was tested" is judged by the model. The real-model months ran on the earlier wording, and the rehearsals since then sold other products, so no real model has been seen with this one.
 47. **A dealbreaker is read from word patterns, in English** (D98). A clear one in other words is missed by code and left to the agent, which is told to hand the team over. A sentence that
     sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief the
     only ones are the companies and the kinds of customers the brief excludes (gap 52): other poor-fit signs only lower the score.
-48. **The newest rules have met a real model in one short rehearsal** (D98, D102, D103). It had five made-up companies and answers we wrote ourselves. All four agents worked, 31 of 31 requests were answered and all 12 checks passed, but
-    reading the messages showed four faults, which were fixed afterwards and have not been tried with a real model since. An earlier try the same day stopped during research, with 10 of 15 requests failed. Free models can be that slow again:
+48. **The newest rules have met a real model in one short rehearsal** (D98, D102, D103). It had five made-up companies and answers we wrote ourselves. All four agents worked, 31 of 31 requests were answered and all 12 checks passed (`evals/runs/rehearsals/5-hard-before-D103.json`), but
+    reading the messages showed four faults, which were fixed afterwards and have not been tried with a real model since. An earlier try the same day stopped during research, with 10 of 15 requests failed (`4-hard-before-D102.json`, same folder). Free models can be that slow again:
     the longest research answer took 80 seconds and the limit is 90. When research fails, the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
     that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. A stop

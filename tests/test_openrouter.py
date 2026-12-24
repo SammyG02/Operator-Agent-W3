@@ -154,6 +154,21 @@ def test_the_runs_own_cap_stops_it(tmp_path):
         m.complete(**ASK)
 
 
+def test_the_graded_run_is_not_cut_off_by_our_own_caps_and_stays_free(tmp_path):
+    """D94: with 100 requests left an ordinary run stops; the graded one goes on until the provider has none."""
+    f, m = client(tmp_path, OK, quota=lambda: 100)
+    with pytest.raises(ModelLimit, match="are kept"):
+        m.complete(**ASK)
+    said = [2]
+    f, m = client(tmp_path, OK, quota=lambda: said[0], graded=True)
+    m.sent = 450
+    m.complete(**ASK), m.complete(**ASK)
+    with pytest.raises(ModelLimit, match="0 free requests left"):
+        m.complete(**ASK)
+    assert all(b["provider"]["max_price"] == {"prompt": 0, "completion": 0} for b in f.seen)
+    assert client(tmp_path, OK)[1].limits["requests_per_run"] == 450     # an ordinary run keeps its caps
+
+
 def test_an_identical_request_in_a_repeated_test_uses_no_quota_but_a_new_trial_asks_again(tmp_path):
     f, m = client(tmp_path, OK, cache=True, trial="1")
     first, second = m.complete(**ASK), m.complete(**ASK)

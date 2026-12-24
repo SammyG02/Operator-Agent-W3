@@ -129,6 +129,7 @@ class Counter:
 class OpenRouter:
     def __init__(self, *, config: Path = ROOT / "registries" / "models.yaml", key: str | None = None,
                  state_dir: Path = ROOT / "var", cache: bool = False, trial: str = "", stop_at_limit: bool = False,
+                 graded: bool = False,
                  send: Callable[..., dict[str, Any]] = post, quota: Callable[[], int | None] | None = None,
                  clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], None] = time.sleep):
@@ -139,7 +140,7 @@ class OpenRouter:
         self.key = key or read_key(self.cfg["key_env"])
         registries = Path(config).parent
         self.tools = toolbox.load(registries / "schemas" / "tools.json")
-        self.limits = self.cfg["limits"]
+        self.limits = {**self.cfg["limits"], **(self.cfg["graded_run"] if graded else {})}   # D94
         self.counter = Counter(Path(state_dir) / "model-requests.sqlite", self.limits["requests_per_minute"],
                                self.limits["requests_per_day"])
         self.cache = Path(state_dir) / "model-cache" if cache else None

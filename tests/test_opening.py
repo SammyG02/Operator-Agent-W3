@@ -29,9 +29,10 @@ def test_a_question_about_their_own_words_is_kept(detail, question, source):
     (DETAIL, "Would 50% off help your returns desk?", "no prices"),
     (DETAIL, "Why did your returns desk get 400 complaints?", "numbers that are not in the profile"),
     (DETAIL, "What is the password of your returns desk?", "secrets"),
+    ("no customer desk", "What change would your customer desk need?", "never what they lack"),
     (DETAIL, "", "add `opening_detail`")])
 def test_what_is_made_up_or_out_of_place_is_asked_again(detail, question, says):
-    found, bad = fit.opening({"opening_detail": detail, "opening_question": question}, PROFILE)
+    found, bad = fit.opening({"opening_detail": detail, "opening_question": question}, PROFILE + " They have no customer desk.")
     assert found is None and says in " ".join(bad)
 
 

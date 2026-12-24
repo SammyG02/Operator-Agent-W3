@@ -198,10 +198,11 @@ class RuleBrain:
         product = "delivery-harness" if desk else "setup-training"
         if not desk:
             good, against = [], []  # the training's own signs cannot be seen in a profile
+        has = re.split(r",? (?:with )?(?:no|without)\b", builds)[0]     # never open with what they lack (D101)
         facts = {"fit_for": "; ".join(good) or "none", "fit_against": "; ".join(against) or "none",
                  "builds": builds, "size": size, "stack": stack, "contact": f"{name}, {role} <{addr}>",
-                 "opening_detail": builds, "opening_question": f"Which change to your {builds} has been waiting the longest?" if desk else
-                 f"What takes your engineers the most time when they change your {builds}?",
+                 "opening_detail": has, "opening_question": f"Which change to your {has} has been waiting the longest?" if desk else
+                 f"What takes your engineers the most time when they change your {has}?",
                  "unknown": "how they buy (who approves spend, purchase orders); when a pilot could start"}
         return _reply([{"tool": "write_prospect_record", "args": {"facts": facts, "product": product, "kind": "fact"}}],
                       f"Read {company} from the public profile only: for {facts['fit_for']}; against {facts['fit_against']}; "

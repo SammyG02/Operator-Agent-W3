@@ -125,6 +125,7 @@ def shown(found: dict[str, str]) -> str:
 OPENING = ("opening_detail", "opening_question")
 _NOT_AN_OPENING = re.compile(r"[$\u20ac\u00a3%<>@{}]|\b(?:USD|EUR|GBP|https?|www|passwords?|log-?ins?|credentials?|bank|card number|discount|free|guarantee\w*|price|cost)\b", re.I)
 _BUYING = re.compile(r"\b(?:approv\w+|purchase orders?|procurement|budget|spend|invoices?|who decides|decision maker)\b", re.I)
+_LACKS = re.compile(r"\b(?:no|not|without|lacks?|lacking|missing|never|none)\b|n't\b", re.I)
 _SMALL = {"your", "with", "their", "that", "this", "have", "from", "into", "them", "they", "what", "which", "when", "does", "about", "people", "company", "team", "online", "small"}
 
 
@@ -144,6 +145,8 @@ def opening(facts: dict[str, Any], source: str) -> tuple[tuple[str, str] | None,
     bad = []
     if not _in(detail, _ADDRESS.sub(" ", source)) or not 2 <= len(detail.split()) <= 20 or not _themes(detail):
         bad.append(f"opening_detail: \"{detail[:80]}\" must be 2 to 20 words copied from the profile about what they do (not a person or a job title)")
+    elif _LACKS.search(detail) or _LACKS.search(question):
+        bad.append("opening_detail: take something they do or have, never what they lack")
     if not question.endswith("?") or question.count("?") > 1 or len(question) > 200 or not 4 <= len(question.split()):
         bad.append("opening_question: write one short question that ends with a question mark")
     elif not _themes(question) & _themes(detail):

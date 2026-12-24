@@ -13,7 +13,7 @@ guidance: |
   - one fact for each dealbreaker, named "dealbreaker:" plus its id: yes with the profile's own words in quotes, only if it
     clearly says so; otherwise unknown. Never guess: unknown costs a company nothing.
   - opening_detail: 2 to 20 words copied from the profile that say what this company does, the part our product could help most.
-    Not a person and not a job title. "none" if the profile does not say what they do.
+    Something they do or have, never what they lack; not a person and not a job title. "none" if the profile does not say what they do.
   - opening_question: one short, friendly question to them about exactly that detail, using one of its words, such as: "Which
     change to your returns desk has waited longest?" for "an online shop with a returns desk". It must be easy to answer and
     lead towards what the product does. Nothing about who approves or pays, no praise, and state nothing the profile does not say.

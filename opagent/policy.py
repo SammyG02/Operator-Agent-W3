@@ -113,6 +113,14 @@ def _live_prices(product: dict[str, Any]) -> set[float]:
     return prices
 
 
+def order_terms(product: dict[str, Any]) -> str:
+    """The first line of every pilot order, from the live offer. Compared again before the order is placed (D99)."""
+    offer, pilot = product["offer"], product["offer"].get("pilot")
+    if not pilot:
+        return "Pilot, on the agreed terms."
+    return f"Pilot: {pilot['units']} x {offer['unit']}, {pilot['price']['currency']} {pilot['price']['amount']:,.0f}. {pilot['terms']}"
+
+
 def money_in(text: str) -> list[float]:
     return [_num(a or b) for a, b in _MONEY.findall(text)]
 
@@ -392,6 +400,14 @@ class Policy:
                     up(r.data["check"].get("tier", "never"),
                        f"{len(open_now)} pilot(s) already open ({', '.join(open_now)}); capacity {cap}", entries=[r])
 
+        # 8b. The order is for the live terms, and the owner sees it when the team was told another price (D99).
+        if action.tool == "submit_order" and product is not None and "S5" not in self.before:
+            written = str(action.extra.get("request_text") or "")
+            if written.startswith("Pilot: ") and not written.startswith(order_terms(product)):
+                up("never", f"the offer changed since this order was written; it is now \"{order_terms(product)}\"", "price_from_registry")
+            if told := self._told_another_price(action.prospect, product):
+                up("wait_for_approval", told)
+
         # 9. Contact frequency (R08, R09) and quiet hours (R10).
         if action.tool in SENDS and action.to:
             self._check_cadence(action, now, up)
@@ -427,6 +443,21 @@ class Policy:
 
         deferred = tier == "never" and timing_only
         return Decision(tier, reasons, sorted(set(rules)), refs, deferred, blocked, approved_by)
+
+    def _told_another_price(self, prospect: str | None, product: dict[str, Any]) -> str | None:
+        """What the team last heard about the pilot's price, when it is not the live one."""
+        if not prospect or not product["offer"].get("pilot"):
+            return None
+        price, live = float(product["offer"]["pilot"]["price"]["amount"]), _live_prices(product)
+        theirs = limits_in(self.store.messages_from(prospect))
+        for m in reversed(self.store.messages_to_team(prospect)):
+            amounts = money_in(without_their_limits(m, theirs))
+            if price in amounts:
+                return None
+            if old := [a for a in amounts if a not in live]:
+                return (f"WARNING: the last price they were told is {', '.join(f'{a:,.0f}' for a in old)}, and the pilot now costs {price:,.0f}. "
+                        "Refuse this and tell them the new price first, unless they agreed to it")
+        return None
 
     def _check_writer(self, action: Action, now: datetime, up) -> None:
         """What one message may change for a whole team. A stranger's word does not close a team or wipe its notes, nobody is opted

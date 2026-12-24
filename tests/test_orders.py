@@ -13,7 +13,7 @@ from opagent.executor import Executor
 from opagent.memory import Memory
 from opagent.model import ScriptedModel
 from opagent.outbox import Outbox
-from opagent.policy import Policy
+from opagent.policy import Action, Policy
 from opagent.registry import DEFAULT_REGISTRY_DIR
 from opagent.store import Store
 from test_executor import LENA, NOW, START, Crash, FakeService, build, reply
@@ -59,6 +59,75 @@ def test_an_approved_order_is_placed_once():
     say_yes(ex, ap)
     say_yes(ex, ap, eid="dec-2")
     assert svc.calls == 1 and store.prospect(TEAM)["stage"] == "pilot_ordered"
+
+
+# ---- the price or the scope changed ------------------------------------------------------------------------------
+def change(ex, store, regdir, tell=True, **pilot):
+    f = regdir / "products" / "delivery-harness.yaml"
+    d = yaml.safe_load(f.read_text())
+    d["version"] += 1
+    d["offer"]["pilot"].update({k: v for k, v in pilot.items() if k != "price"})
+    if "price" in pilot:
+        d["offer"]["pilot"]["price"]["amount"] = pilot["price"]
+    f.write_text(yaml.safe_dump(d, sort_keys=False))
+    ex.reg = registry.load(regdir)
+    ex.policy = Policy(ex.reg, store)
+    return ex.prices_changed(LATER) if tell else None
+
+
+@pytest.fixture
+def regdir(tmp_path):
+    return shutil.copytree(DEFAULT_REGISTRY_DIR, tmp_path / "registries")
+
+
+def text_of(ap):
+    return json.loads(ap["proposal"])["extra"]["request_text"]
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_an_order_with_an_old_price_is_never_placed(regdir, told):
+    """`told` False: the owner's yes comes before anybody looked at the waiting orders again."""
+    ex, store, mem, svc, ap = queued(regdir)
+    store.record_message("out", LENA, NOW.isoformat(), "The pilot is USD 1,500 for five changes.", prospect_id=TEAM)
+    assert "USD 1,500" in text_of(store.approval(ap))
+    gone = change(ex, store, regdir, told, price=1700)
+    assert gone == ([ap] if told else None)
+    say_yes(ex, ap)
+    [again] = store.approvals_waiting()
+    assert svc.calls == 0 and "USD 1,700" in text_of(again) and "1,500" not in text_of(again)
+    assert "the last price they were told is 1,500" in again["reasons"] and "NOT placed yet: the offer changed" in again["reasons"]
+    say_yes(ex, again["id"], LATER + timedelta(hours=1), "dec-2")
+    [placed] = svc.done.values()
+    assert svc.calls == 1 and "USD 1,700" in placed["request_text"]
+
+
+def test_a_changed_scope_is_a_changed_order_and_another_change_is_not(regdir):
+    ex, store, mem, svc, ap = queued(regdir)
+    assert change(ex, store, regdir, units=5) == [] and store.approval(ap)["state"] == "waiting"     # the same offer in a new version
+    assert change(ex, store, regdir, units=3) == [ap]
+    [again] = store.approvals_waiting()
+    assert text_of(again).startswith("Pilot: 3 x")
+
+
+def test_a_price_that_changes_twice_leaves_one_waiting_order(regdir):
+    ex, store, mem, svc, ap = queued(regdir)
+    change(ex, store, regdir, price=1700)
+    change(ex, store, regdir, price=1800)
+    [again] = store.approvals_waiting()
+    assert "USD 1,800" in text_of(again)
+
+
+def test_the_owner_is_warned_only_when_they_heard_another_price(regdir):
+    def reasons(*said):
+        ex, store, *_ = queued(regdir)
+        for n, m in enumerate(said):
+            store.record_message("out", LENA, (NOW + timedelta(minutes=n)).isoformat(), m, prospect_id=TEAM)
+        a = json.loads(store.approvals_waiting()[0]["proposal"])
+        return " ".join(ex.policy.decide(Action(**a), LATER).reasons)
+    assert "last price they were told" not in reasons("The pilot is USD 1,500.")
+    assert "last price they were told is 1,200" in reasons("The pilot is USD 1,200.")
+    assert "last price they were told" not in reasons("The pilot is USD 1,200.", "It is now USD 1,500.", "Shall we start?")
+    assert "last price they were told is 1,200" in reasons("The pilot is USD 1,500.", "I can say USD 1,200.")
 
 
 # ---- they said stop, or no ---------------------------------------------------------------------------------------

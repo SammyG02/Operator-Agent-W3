@@ -541,7 +541,7 @@ class Session:
                                source_kind="owner", at=at)
                 self._leave_alone()
                 gone = self.ex.prices_changed(now)
-                what += f"; {len(gone)} waiting message(s) with an old price withdrawn and written again" if gone else ""
+                what += f"; {len(gone)} waiting message(s) or order(s) with an old price withdrawn and written again" if gone else ""
             self._trace(now, f"owner-change:{eid}", what)
 
     def _change_business(self, p: dict[str, Any], text: str) -> str:

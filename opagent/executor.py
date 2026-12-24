@@ -23,7 +23,7 @@ from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
-from .policy import (ENDED_BY_A_STOP, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, unsupported_figures,
+from .policy import (ENDED_BY_A_STOP, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, order_terms, unsupported_figures,
                      without_their_limits)
 from .registry import Registry
 from .store import Store
@@ -724,9 +724,7 @@ class Executor:
 
     def _order_text(self, prospect: str, product: str | None) -> str:
         """What the order asks for, written by code: the terms from the live offer, and the changes they named (D98)."""
-        offer = self.reg.products[product].data["offer"] if product in self.reg.products else {}
-        pilot = offer.get("pilot")
-        terms = f"Pilot: {pilot['units']} x {offer['unit']}, {pilot['price']['currency']} {pilot['price']['amount']:,.0f}. {pilot['terms']}" if pilot else "Pilot, on the agreed terms."
+        terms = order_terms(self.reg.products[product].data) if product in self.reg.products else "Pilot, on the agreed terms."
         facts = {e.key: e.value for e in self.mem.current("prospect", prospect)}
         if facts.get("pilot_changes"):
             return f"{terms}\nThe changes they want, as they named them:\n{facts['pilot_changes']}"
@@ -1285,11 +1283,16 @@ class Executor:
                               "the owner changed the price since it was written", now)
 
     def prices_changed(self, now: datetime) -> list[str]:
-        """After the owner's change: a waiting message with an old price is withdrawn at once and written again."""
+        """After the owner's change: a waiting message or order with an old price is withdrawn at once and written again."""
         gone = []
         for ap in self.store.approvals_waiting():
             a = json.loads(ap["proposal"])
-            if old := self._old_prices(a["tool"], a.get("prospect"), a.get("text", "")):
+            if a["tool"] == "submit_order":
+                d = self.policy.decide(Action(**a), now)
+                if why := next((r for r in d.blocked if r.startswith("the offer changed")), None):
+                    self._order_back(ap["id"], why, now)
+                    gone.append(ap["id"])
+            elif old := self._old_prices(a["tool"], a.get("prospect"), a.get("text", "")):
                 self.store.mark_approval_stale(ap["id"], _iso(now), f"price(s) {old} are no longer live")
                 self._price_moved(a["tool"], a.get("prospect"), ap["id"], now)
                 gone.append(ap["id"])
@@ -1400,6 +1403,8 @@ class Executor:
         """An order is not placed as it stands. When it may still be placed, the owner gets it once more, as it is now and with the reason;
         when it may not, the owner is told. Never silent, and the old approval can not be used again. One transaction."""
         old = Action(**json.loads(self.store.approval(ap_id)["proposal"]))
+        if old.prospect and self.store.prospect(old.prospect) and "S5" not in self.before:
+            old.extra = {**old.extra, "request_text": self._order_text(old.prospect, old.product), "virtual_now": _iso(now)}
         with self.store.tx("order_back"):
             self.store.mark_approval_stale(ap_id, _iso(now), why)
             d = self.policy.decide(old, now)

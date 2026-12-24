@@ -190,6 +190,10 @@ class Store:
         """The texts this team has written to us."""
         return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='in' AND prospect_id=? AND at>=?", (prospect, since))]
 
+    def messages_to_team(self, prospect: str) -> list[str]:
+        """The texts we have sent to this team, oldest first."""
+        return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='out' AND prospect_id=? ORDER BY at, rowid", (prospect,))]
+
     def was_told(self, prospect: str, sentence: str) -> bool:
         """Has a message with this sentence gone out to the team (D97)?"""
         return any(sentence in r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='out' AND prospect_id=?", (prospect,)))

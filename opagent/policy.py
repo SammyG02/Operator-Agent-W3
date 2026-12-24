@@ -283,12 +283,20 @@ class Policy:
             bad = [c for c in action.claims if c not in usable]
             if bad:
                 up("never", f"claims without usable evidence: {bad}", "claim_needs_evidence")
+            for c in (usable[c] for c in action.claims if c in usable):
+                if (words := c.get("say_with")) and words.lower() not in text.lower():
+                    up("wait_for_approval", f"'{c['id']}' is used without saying '{words}' (D97)", "claim_needs_evidence")
             # Every figure in the text must appear in a cited claim, the offer or a limit; otherwise the owner checks it.
             unknown = unsupported_figures(text, action.claims, product)
             if unknown:
                 up("wait_for_approval", f"figures not found in the cited claims or the offer: {unknown}", "claim_needs_evidence")
         elif action.claims and product is None:
             up("never", "claims cited with no product", "claim_needs_evidence")
+
+        # 4b. Nobody is taken to a paid pilot without hearing the one thing they must know (D97).
+        must = ((product["offer"].get("pilot") or {}).get("tell_first")) if product is not None else None
+        if must and action.tool in ("propose_pilot", "submit_order") and action.prospect and not self.store.was_told(action.prospect, must):
+            up("wait_for_approval", f"{action.prospect} was not told yet: \"{must}\"")
 
         # 5. Prices come from the live product entry, at the moment of the check (R02 built in, R03).
         if product is not None and text:

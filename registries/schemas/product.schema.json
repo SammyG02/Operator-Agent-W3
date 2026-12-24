@@ -38,7 +38,8 @@
           "properties": {
             "units": {"type": "integer", "minimum": 1},
             "price": {"$ref": "common.schema.json#/$defs/money"},
-            "terms": {"type": "string"}
+            "terms": {"type": "string"},
+            "tell_first": {"type": "string", "description": "The one thing a team must know before it pays. Code adds it to the pilot offer, once per team (D97)."}
           }
         },
         "approved_discounts": {
@@ -83,6 +84,8 @@
         "properties": {
           "id": {"$ref": "common.schema.json#/$defs/id"},
           "text": {"type": "string"},
+          "opens": {"type": "boolean", "description": "A strong point that is true on its own, so a first message may use it (D97)."},
+          "say_with": {"type": "string", "description": "Words that must stand in any message that uses this claim. Such a claim is for people who ask, never for a first message (D97)."},
           "evidence": {
             "type": "array",
             "minItems": 1,

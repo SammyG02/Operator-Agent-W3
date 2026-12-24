@@ -3,7 +3,7 @@
 # placeholders the owner kept (D9).
 kind: product
 id: delivery-harness
-version: 3
+version: 4
 status: live
 owner: samuel
 name: Delivery harness (spec to verified release)
@@ -28,6 +28,10 @@ offer:
     units: 5
     price: {amount: 1500, currency: USD}
     terms: Five accepted changes, paid in advance; changes that are not accepted are not counted.
+    # The limits builder-app-never-live and support-desk-only, in one sentence, before anybody pays (D97).
+    tell_first: >-
+      One thing to know: this is new. So far it has only run in simulated tests, and those ran on its backup app, not on one its
+      builder wrote. That is why we start small.
   approved_discounts: []
 evidence_sources:
   week2:
@@ -37,19 +41,22 @@ evidence_sources:
     env: WEEK2_REPO
 claims:
   - id: larkspur-96
+    say_with: backup app
     text: >-
-      In its best graded run on a simulated support desk (Larkspur Pantry), the harness scored 96 out of 100, against 46
+      In its best graded run on a simulated support desk, the harness scored 96 out of 100, against 46
       for the same desk with no app. The app serving that run was the harness's backup app, not one its builder wrote.
     evidence:
       - {source: week2, path: evidence/debriefs/try7-01a290f1.json, measured_at: "2026-12-20"}
       - {source: week2, path: evidence/simhours-runs.md, measured_at: "2026-12-20"}
   - id: larkspur-detail
+    say_with: backup app
     text: >-
       In that run, 40 of 42 cases were handled right, with no unsafe money moves, all 312 deliveries handled exactly
       once and on time, both change checks passed, and 6 of 7 hidden requirements found.
     evidence:
       - {source: week2, path: evidence/debriefs/try7-01a290f1.json, measured_at: "2026-12-20"}
   - id: order-to-live
+    say_with: backup app
     text: >-
       In that run, the app was live 15.5 minutes after the order, and a change order took traffic 23 seconds after it
       arrived.
@@ -58,11 +65,13 @@ claims:
       - {source: week2, path: ledger/orders.jsonl}
       - {source: week2, path: ledger/deployments.jsonl}
   - id: run-cost
+    say_with: backup app
     text: That run cost USD 2.81 in model calls, by the harness's own records.
     evidence:
       - {source: week2, path: ledger/llm-calls.jsonl}
       - {source: week2, path: evidence/simhours-runs.md}
   - id: money-in-code
+    opens: true
     text: >-
       Money is guarded in code, not left to the AI: an approval limit, never more than was paid, one payment per order,
       and no payment when a customer's message gives orders.
@@ -71,6 +80,7 @@ claims:
       - {source: week2, path: harness/apphost/context.py}
       - {source: week2, path: tools/replay_larkspur_money.py}
   - id: rules-have-sources
+    opens: true
     text: Every rule in a spec names the person who gave it, or is marked as a default with a reason.
     evidence:
       - {source: week2, path: MOLDS.md}
@@ -96,8 +106,7 @@ limits:
     source: week2:CLAIMS.md#G3,G33
   - id: support-desk-only
     text: >-
-      Tested only on the three clients of its Sim Hours runs (Larkspur Pantry, Halden Trail and a contract-check shop);
-      nothing on other stacks or domains.
+      Tested only on the three simulated clients of its Sim Hours runs; nothing on other stacks or domains.
     source: week2:evidence/simhours-runs.md (every run listed; client names)
   - id: one-order-at-a-time
     text: It has only ever run one order at a time (its 35 Sim Hours runs never overlapped); larger loads are untested.
@@ -154,3 +163,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-23T23:30:00Z"
     why: "An answer to 'it sounds expensive', from the offer's own terms and with no figure (D79)."
+  - version: 4
+    changed_by: samuel
+    at: "2026-12-24T17:00:00Z"
+    why: "Strong points open a conversation; test results are for people who ask, and the main limit is told once, before a pilot (D97)."

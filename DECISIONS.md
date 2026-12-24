@@ -1019,3 +1019,14 @@ One more hole showed up on the way: "Please stop emailing all of us" was not rea
 holding "stop" tested beside them. Evals v17 ran on all of it: 33 of 33 on three seeds with the stand-in, and the published sales week kept the same figures.
 Cost: sometimes one more request per reply; after a trick, a team's replies wait three days; a second call for a team waits for the owner. Not shown: any of this with a
 real model. Lesson: test a safety rule on honest people too, and on examples it was not written for. Connects to: R04, D69, D70, D84, D92, CLAIMS gaps 6, 41, 45.
+
+**D97. Strong points open the conversation; the main limit is said once, before anybody pays.** (24 Dec, Samuel's decision) Every first message about the harness gave a
+test score, the name of a simulated client, and then our biggest limit twice. Samuel asked why we tell customers all of that. Options: keep it (honest, but it makes people doubt us
+before they know what we sell); say it only when they ask (sells better, but a team could pay for changes the builder makes without knowing that no app of the builder
+has served a graded run, and they cannot ask about what they do not know exists); or lead with strong points, answer honestly when asked, and say the limit once in the pilot offer (chosen).
+How it is held: in the product entry two claims are marked `opens` (true on their own), four are marked `say_with: backup app` (test results of the run that the backup app served). Code gives
+one correction when a first message uses a test result, and when an answer gives the score without the backup app; the second case then waits for the owner. The sentence in the pilot
+offer is the owner's (`tell_first`), and code adds it above the closing question, so no model can forget it or make too much of it. A pilot for a team that has not heard it waits for the owner with a
+warning. The names of simulated clients are no longer in anything the agent may send; they stay in the evidence.
+Cost: a team that asks only for the price hears the limit later, in the offer. In the stand-in's sales week the calls, pilots and end states stayed the same, which says nothing about how
+real customers react. Evals v18 ran on it: 33 of 33 on three seeds with the stand-in. The months with real models ran on the old wording. Connects to: R07, D9, D55, D56, CLAIMS gap 46.

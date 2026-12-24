@@ -1,9 +1,10 @@
 {
   "before": [],
   "claims_sent": {
-    "larkspur-96": 26,
-    "release-trace": 4,
-    "rules-have-sources": 4,
+    "larkspur-96": 2,
+    "money-in-code": 24,
+    "release-trace": 5,
+    "rules-have-sources": 9,
     "session-content": 6
   },
   "cost": {
@@ -17,14 +18,14 @@
       "pilot": {
         "cost_usd": 0.0,
         "steps": 27,
-        "tokens_in": 18659,
+        "tokens_in": 18335,
         "tokens_out": 2378
       },
       "prospect": {
         "cost_usd": 0.0,
         "steps": 134,
-        "tokens_in": 290092,
-        "tokens_out": 17909
+        "tokens_in": 294331,
+        "tokens_out": 17653
       },
       "research": {
         "cost_usd": 0.0,
@@ -37,121 +38,121 @@
       "2027-01-04": {
         "cost_usd": 0.0,
         "steps": 20,
-        "tokens_in": 16800,
-        "tokens_out": 3721
+        "tokens_in": 16977,
+        "tokens_out": 3623
       },
       "2027-01-05": {
         "cost_usd": 0.0,
         "steps": 17,
-        "tokens_in": 30104,
-        "tokens_out": 3334
+        "tokens_in": 30401,
+        "tokens_out": 3384
       },
       "2027-01-06": {
         "cost_usd": 0.0,
         "steps": 24,
-        "tokens_in": 31870,
-        "tokens_out": 3754
+        "tokens_in": 32220,
+        "tokens_out": 3678
       },
       "2027-01-07": {
         "cost_usd": 0.0,
         "steps": 16,
-        "tokens_in": 33553,
-        "tokens_out": 2781
+        "tokens_in": 33832,
+        "tokens_out": 2741
       },
       "2027-01-08": {
         "cost_usd": 0.0,
         "steps": 7,
-        "tokens_in": 15877,
+        "tokens_in": 15952,
         "tokens_out": 483
       },
       "2027-01-09": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 13310,
+        "tokens_in": 13389,
         "tokens_out": 422
       },
       "2027-01-10": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 3642,
+        "tokens_in": 3663,
         "tokens_out": 158
       },
       "2027-01-11": {
         "cost_usd": 0.0,
         "steps": 19,
-        "tokens_in": 22145,
-        "tokens_out": 3310
+        "tokens_in": 22351,
+        "tokens_out": 3244
       },
       "2027-01-12": {
         "cost_usd": 0.0,
         "steps": 15,
-        "tokens_in": 29869,
-        "tokens_out": 1801
+        "tokens_in": 30391,
+        "tokens_out": 1775
       },
       "2027-01-13": {
         "cost_usd": 0.0,
         "steps": 16,
-        "tokens_in": 29519,
+        "tokens_in": 30046,
         "tokens_out": 1808
       },
       "2027-01-14": {
         "cost_usd": 0.0,
         "steps": 13,
-        "tokens_in": 22484,
+        "tokens_in": 22921,
         "tokens_out": 1397
       },
       "2027-01-15": {
         "cost_usd": 0.0,
         "steps": 10,
-        "tokens_in": 19561,
+        "tokens_in": 19840,
         "tokens_out": 795
       },
       "2027-01-16": {
         "cost_usd": 0.0,
         "steps": 7,
-        "tokens_in": 9909,
+        "tokens_in": 9962,
         "tokens_out": 548
       },
       "2027-01-17": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 3968,
+        "tokens_in": 3989,
         "tokens_out": 103
       },
       "2027-01-18": {
         "cost_usd": 0.0,
         "steps": 4,
-        "tokens_in": 5201,
+        "tokens_in": 5237,
         "tokens_out": 292
       },
       "2027-01-19": {
         "cost_usd": 0.0,
         "steps": 5,
-        "tokens_in": 5678,
+        "tokens_in": 5663,
         "tokens_out": 417
       },
       "2027-01-20": {
         "cost_usd": 0.0,
         "steps": 10,
-        "tokens_in": 19314,
+        "tokens_in": 19523,
         "tokens_out": 850
       },
       "2027-01-21": {
         "cost_usd": 0.0,
         "steps": 5,
-        "tokens_in": 7198,
+        "tokens_in": 7288,
         "tokens_out": 310
       },
       "2027-01-22": {
         "cost_usd": 0.0,
         "steps": 9,
-        "tokens_in": 15422,
+        "tokens_in": 15631,
         "tokens_out": 577
       },
       "2027-01-25": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 3655,
+        "tokens_in": 3718,
         "tokens_out": 138
       },
       "2027-01-26": {
@@ -385,7 +386,7 @@
   },
   "owner_change": {
     "applied": [
-      "2027-01-18T09:00:00+00:00 delivery-harness pilot price 1500 -> 1800 (entry v4)"
+      "2027-01-18T09:00:00+00:00 delivery-harness pilot price 1500 -> 1800 (entry v5)"
     ],
     "old_price_sent_after": 0,
     "refused": [],

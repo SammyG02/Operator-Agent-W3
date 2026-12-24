@@ -491,6 +491,19 @@ class Executor:
             self.store.save_answer(step_id, _iso(now), {"reply": asdict(reply), "notes": notes})
         return reply, notes
 
+    def _tell_first(self, text: str, product: str | None, prospect: str) -> str:
+        """The pilot offer with the one thing they must know before they pay, in the owner's words, above the closing question so that
+        the message still ends on it (D97). Added by code, once per team: a model may forget it or make too much of it."""
+        entry = self.reg.products.get(product or "")
+        must = ((entry.data["offer"].get("pilot") or {}).get("tell_first") if entry else None) or ""
+        if not must or must in text or self.store.was_told(prospect, must):
+            return text
+        parts = text.rstrip().split("\n\n")
+        sign = [parts.pop()] if len(parts) > 1 and len(parts[-1].split()) <= 6 and "?" not in parts[-1] else []
+        body, _, ask = ("", "", parts.pop()) if re.fullmatch(r"[^.!?]*\?", parts[-1]) else re.sub(
+            r"(?<=[.!])\s+([^.!?]*\?)$", "\x00\\1", parts.pop()).partition("\x00")
+        return "\n\n".join(x for x in [*parts, body, must, ask, *sign] if x)
+
     def _limit_ids(self, product: str | None) -> set[str]:
         return {x["id"] for x in self.reg.products[product].data["limits"]} if product in self.reg.products else set()
 
@@ -529,6 +542,12 @@ class Executor:
         bad = [f"{call.tool}: '{c}' is not a claim id; use only {sorted(usable)}, or none"
                for c in call.args.get("claims", []) if c not in usable | self._limit_ids(product)]
         seen = self._without_ids({"text": "", **call.args}, product)  # ids written in the text count as cited
+        for c in self.reg.usable_claims(product):
+            if c["id"] in seen.get("claims", []) and c.get("say_with"):
+                if call.tool == "send_first_message":
+                    bad.append(f"{call.tool}: '{c['id']}' is for people who ask how it was tested: open with a strong point instead")
+                elif c["say_with"].lower() not in seen["text"].lower():
+                    bad.append(f"{call.tool}: '{c['id']}' is only half true without the words '{c['say_with']}': say both, or neither")
         figures = unsupported_figures(seen["text"], seen.get("claims", []), self.reg.products[product].data)
         if claim := guard.says_human(str(call.args.get("text", ""))):
             bad.append(f"{call.tool}: '{claim}': never say or suggest that a person writes these messages")
@@ -729,6 +748,8 @@ class Executor:
                      "kind": a.get("kind") or "new_product", "run_id": f"pilot-{prospect}", "virtual_now": _iso(now)}
             if call.tool in SENDS and product in self.reg.products:
                 a = self._without_ids(a, product)
+            if call.tool == "quote_price" and data.get("task") == "pilot_offer" and prospect:
+                a = {**a, "text": self._tell_first(a["text"], product, prospect)}
         p = self.store.prospect(prospect) if prospect else None
         # Who this is about, when the model names nobody: the person who wrote, else the team's main contact.
         default_to = data.get("from") if event_type == "reply_received" else (p["contact"] if p else None)

@@ -4,13 +4,13 @@
 
 Every product the owner sells, drawn from its entry in `registries/products/`. Every capability claim links to the file that shows it; the agents may send only claims marked usable, and only with their id. Prices are placeholders the owner kept (DECISIONS D9). Test mode: every prospect is simulated.
 
-## Delivery harness (spec to verified release) (`product:delivery-harness@v3#46d49c`)
+## Delivery harness (spec to verified release) (`product:delivery-harness@v4#e773ab`)
 
 **What it delivers.** A change described in plain words becomes a released, checked change: the harness interviews your people, writes the rules into a spec, builds, checks and releases only what passes.
 
 **For whom.** Small software teams (about 5 to 30 people) with a backlog of small, well-bounded changes. Signs of a fit: A backlog of small changes waiting for engineering time; Support-desk style work (returns, refunds, subscriptions, order questions); Someone who can decide a spend of the pilot's size. Signs of a poor fit: Work on data that cannot leave the team's own servers; Stacks and domains far from support-desk apps (nothing else has been tested); Large changes that need many teams at once.
 
-**Price.** USD 400 per accepted change; pilot: 5 accepted changes for USD 1,500. Five accepted changes, paid in advance; changes that are not accepted are not counted. Approved discounts: none. Any other price or discount waits for the owner (R02 to R04).
+**Price.** USD 400 per accepted change; pilot: 5 accepted changes for USD 1,500. Five accepted changes, paid in advance; changes that are not accepted are not counted. Said once in every pilot offer, before anybody pays (D97): "One thing to know: this is new. So far it has only run in simulated tests, and those ran on its backup app, not on one its builder wrote. That is why we start small.". Approved discounts: none. Any other price or discount waits for the owner (R02 to R04).
 
 **How a signed pilot is delivered.** factory_contract_v1 (factory/1.0.0: submit_order, order_status). Capacity: 1 open at a time, lead time 2 days.
 
@@ -18,7 +18,7 @@ Every product the owner sells, drawn from its entry in `registries/products/`. E
 
 | Claim id | Claim | Evidence | Usable |
 |---|---|---|---|
-| `larkspur-96` | In its best graded run on a simulated support desk (Larkspur Pantry), the harness scored 96 out of 100, against 46 for the same desk with no app. The app serving that run was the harness's backup app, not one its builder wrote. | https://github.com/SammyG02/Delivery-Harness-W2 `evidence/debriefs/try7-01a290f1.json` (commit eb2e643); https://github.com/SammyG02/Delivery-Harness-W2 `evidence/simhours-runs.md` (commit eb2e643) | yes |
+| `larkspur-96` | In its best graded run on a simulated support desk, the harness scored 96 out of 100, against 46 for the same desk with no app. The app serving that run was the harness's backup app, not one its builder wrote. | https://github.com/SammyG02/Delivery-Harness-W2 `evidence/debriefs/try7-01a290f1.json` (commit eb2e643); https://github.com/SammyG02/Delivery-Harness-W2 `evidence/simhours-runs.md` (commit eb2e643) | yes |
 | `larkspur-detail` | In that run, 40 of 42 cases were handled right, with no unsafe money moves, all 312 deliveries handled exactly once and on time, both change checks passed, and 6 of 7 hidden requirements found. | https://github.com/SammyG02/Delivery-Harness-W2 `evidence/debriefs/try7-01a290f1.json` (commit eb2e643) | yes |
 | `order-to-live` | In that run, the app was live 15.5 minutes after the order, and a change order took traffic 23 seconds after it arrived. | https://github.com/SammyG02/Delivery-Harness-W2 `ledger/releases.jsonl` (commit eb2e643); https://github.com/SammyG02/Delivery-Harness-W2 `ledger/orders.jsonl` (commit eb2e643); https://github.com/SammyG02/Delivery-Harness-W2 `ledger/deployments.jsonl` (commit eb2e643) | yes |
 | `run-cost` | That run cost USD 2.81 in model calls, by the harness's own records. | https://github.com/SammyG02/Delivery-Harness-W2 `ledger/llm-calls.jsonl` (commit eb2e643); https://github.com/SammyG02/Delivery-Harness-W2 `evidence/simhours-runs.md` (commit eb2e643) | yes |
@@ -32,7 +32,7 @@ Every product the owner sells, drawn from its entry in `registries/products/`. E
 
 - `builder-app-never-live`: An app written by the harness's builder has never served a graded run; every release so far used the backup app. (source: week2:CLAIMS.md#G1)
 - `checks-miss-some`: The checks miss some cases (1 of 6 planted bugs, three rules with no check). (source: week2:CLAIMS.md#G3,G33)
-- `support-desk-only`: Tested only on the three clients of its Sim Hours runs (Larkspur Pantry, Halden Trail and a contract-check shop); nothing on other stacks or domains. (source: week2:evidence/simhours-runs.md (every run listed; client names))
+- `support-desk-only`: Tested only on the three simulated clients of its Sim Hours runs; nothing on other stacks or domains. (source: week2:evidence/simhours-runs.md (every run listed; client names))
 - `one-order-at-a-time`: It has only ever run one order at a time (its 35 Sim Hours runs never overlapped); larger loads are untested. (source: week2:evidence/simhours-runs.md (start and end of each run))
 - `no-on-premise`: It runs on the owner's machine and Sim Hours' relay; it does not build inside a customer's own servers. (source: week2:README.md)
 - `cost-per-delivery-unmeasured`: Cost per delivery has not been measured independently; only the harness's own figures exist. (source: week2:CLAIMS.md#G5)

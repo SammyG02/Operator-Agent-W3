@@ -22,7 +22,7 @@ Each line names the registry tier, how often it happened in the submitted sales 
 | prospect | `record_commitment` | alone | 1 | `mkt-50:prospect:pallet-and-pine` |
 | prospect | `record_decline` | alone | 10 | `mkt-17:prospect:kestrel-pay`; `mkt-29:prospect:brightwater-clinics` |
 | prospect | `record_opt_out` | alone | 3 | `mkt-12:prospect:orchid-health-desk`; `mkt-34:prospect:zephyr-bikes` |
-| prospect | `remember` | alone | 131 | `task:prospect:first_message:basalt-books:prospect:basalt-books`; `task:prospect:first_message:brightwater-clinics:prospect:brightwater-clinics` |
+| prospect | `remember` | alone | 132 | `task:prospect:first_message:basalt-books:prospect:basalt-books`; `task:prospect:first_message:brightwater-clinics:prospect:brightwater-clinics` |
 | prospect | `send_followup` | alone, marked for the owner | 10 | `fu:meadowlark-meals:1:none:prospect:meadowlark-meals:0:retry:retry`; `fu:northwind-rentals:1:none:prospect:northwind-rentals:0:retry:retry` |
 | research | `write_prospect_record` | alone | 30 | `new:basalt-books:research:basalt-books`; `new:brightwater-clinics:research:brightwater-clinics` |
 

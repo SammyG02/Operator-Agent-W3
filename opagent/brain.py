@@ -54,6 +54,8 @@ class View:
         self.memory = _between(prompt, "What we know about them (with sources): ", ("\n  Open commitments", "\nOpen commitments"))
         self.offer = _between(prompt, "The offer for ", ("\nClaims you may make",))
         self.claims = dict(_items(_between(prompt, "Claims you may make (use their ids):", ("\nWhat the product does not do",))))
+        m = re.search(r"^Strong points for a first message: (.+)\.$", prompt, re.M)
+        self.opens = [c for c in m.group(1).split(", ") if c in self.claims] if m else []
         self.limits = dict(_items(_between(prompt, "What the product does not do:", ("\nAnswers to common objections",))))
         obj = _between(prompt, "Answers to common objections (evidence-backed):", ("\nFree call slots",))
         self.objections = [(q, a, [c.strip() for c in cs.split(",") if c.strip()])
@@ -299,25 +301,22 @@ class RuleBrain:
         return bool(re.search(r"too long|shorter", v.owner_edits, re.I))
 
     def _first_message(self, v: View) -> dict[str, Any]:
-        claim_id = "larkspur-96" if "larkspur-96" in v.claims else next(iter(v.claims), None)
-        limit_id = "builder-app-never-live" if "builder-app-never-live" in v.limits else None
-        if claim_id is None:
+        claim_ids = (v.opens or list(v.claims)[:1])[:1 if self._short(v) else 2]  # strong points first (D97)
+        if not claim_ids:
             return _reply([], "no usable claim in context: not writing")
         if not v.pitch():
             return _reply([], "no introduction in the product entry: not writing")
-        parts = [f"Hello {v.first},", v.pitch(), v.claims[claim_id]]
-        if limit_id and not self._short(v):
-            parts.append(f"To be clear about the limits: {v.limits[limit_id]}")
+        parts = [f"Hello {v.first},", v.pitch(), *(v.claims[c] for c in claim_ids)]
         parts.append(("Would it help with the small changes waiting in your backlog?" if v.has_pilot() else
                       "Would it help your engineers get started with the harness?")
                      + " And how does your team usually buy a service like this: who approves the spend, and is there "
                        "a purchase order step?")
         parts.append("Samuel")
         text = "\n\n".join(parts)
-        return _reply([{"tool": "send_first_message", "args": {"text": text, "claims": [claim_id], "template": "first-v1"}},
+        return _reply([{"tool": "send_first_message", "args": {"text": text, "claims": claim_ids, "template": "first-v1"}},
                        {"tool": "remember", "args": {"kind": "note", "facts": {"asked_buying": "yes (first message)"}}}],
-                      f"First message: one evidence-backed claim ({claim_id}), "
-                      + ("short form, following the owner's edit" if self._short(v) else "with the main limit")
+                      f"First message: strong points with evidence ({', '.join(claim_ids)}), "
+                      + ("short form, following the owner's edit" if self._short(v) else "in full")
                       + ", and a question about how they buy.")
 
     def _followup(self, v: View) -> dict[str, Any]:

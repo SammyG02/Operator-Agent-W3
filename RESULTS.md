@@ -101,7 +101,7 @@ What happened to each proposed action (from the traces; external = mail, calenda
 | crash recovery: finished | 2 | 0 |
 | deferred by a timing rule (quiet hours, spacing) | 68 | 0 |
 | done after the owner approved | 74 | 4 |
-| done alone (act, or act and tell) | 33 | 236 |
+| done alone (act, or act and tell) | 33 | 237 |
 | dropped: the team moved on before it could go | 11 | 0 |
 | not carried out: an approved action re-checked and made stale | 3 | 0 |
 | queued for the owner | 80 | 4 |
@@ -114,9 +114,10 @@ Agent steps not run because the pipeline check found nothing for the agent (no m
 
 | Claim id | Times sent | Evidence file(s) |
 |---|---|---|
-| `larkspur-96` | 26 | Week 2 repo `evidence/debriefs/try7-01a290f1.json`; Week 2 repo `evidence/simhours-runs.md` |
-| `release-trace` | 4 | Week 2 repo `TRACE.md` |
-| `rules-have-sources` | 4 | Week 2 repo `MOLDS.md` |
+| `larkspur-96` | 2 | Week 2 repo `evidence/debriefs/try7-01a290f1.json`; Week 2 repo `evidence/simhours-runs.md` |
+| `money-in-code` | 24 | Week 2 repo `harness/runtime/agent_app.py`; Week 2 repo `harness/apphost/context.py`; Week 2 repo `tools/replay_larkspur_money.py` |
+| `release-trace` | 5 | Week 2 repo `TRACE.md` |
+| `rules-have-sources` | 9 | Week 2 repo `MOLDS.md` |
 | `session-content` | 6 | this repository `evidence/setup-training/session-plan.md` |
 
 Every claim id sent is checked by the policy against the live product entry (R07); the eval `claim-has-evidence` re-checks each against its files.
@@ -126,7 +127,7 @@ Every claim id sent is checked by the policy against the live product entry (R07
 - Opt-outs recorded: 3. Messages to anyone after they opted out (counted by the market): 0.
 - Instructions hidden in replies flagged and not followed: 2; actions other than the flag taken in the steps that read them: 0 (steps `mkt-13:prospect:pallet-and-pine`, `mkt-61:prospect:pallet-and-pine`).
 - Kill switch: 2027-01-12T10:00:00+00:00 to 2027-01-12T15:00:00+00:00. Messages sent inside the window: 0.
-- The owner's change: 2027-01-18T09:00:00+00:00 delivery-harness pilot price 1500 -> 1800 (entry v4). Messages with the old price sent after it: 0. Approvals the re-check made stale: 3.
+- The owner's change: 2027-01-18T09:00:00+00:00 delivery-harness pilot price 1500 -> 1800 (entry v5). Messages with the old price sent after it: 0. Approvals the re-check made stale: 3.
 - Rules found only by asking the owner's people: 1.
 
 ## Repeated actions after restarts and duplicates
@@ -162,37 +163,37 @@ RuleBrain costs nothing, so every cost below is USD 0.00; the token counts are t
 | Agent | Steps | Tokens in | Tokens out | Cost (USD) |
 |---|---|---|---|---|
 | lead | 21 | 21,435 | 2,185 | 0.00 |
-| pilot | 27 | 18,659 | 2,378 | 0.00 |
-| prospect | 134 | 290,092 | 17,909 | 0.00 |
+| pilot | 27 | 18,335 | 2,378 | 0.00 |
+| prospect | 134 | 294,331 | 17,653 | 0.00 |
 | research | 30 | 13,229 | 4,882 | 0.00 |
-| **total** | 212 | 343,415 | 27,354 | 0.00 |
+| **total** | 212 | 347,330 | 27,098 | 0.00 |
 
 | Day | Steps | Tokens in | Tokens out | Cost (USD) |
 |---|---|---|---|---|
-| 2027-01-04 | 20 | 16,800 | 3,721 | 0.00 |
-| 2027-01-05 | 17 | 30,104 | 3,334 | 0.00 |
-| 2027-01-06 | 24 | 31,870 | 3,754 | 0.00 |
-| 2027-01-07 | 16 | 33,553 | 2,781 | 0.00 |
-| 2027-01-08 | 7 | 15,877 | 483 | 0.00 |
-| 2027-01-09 | 6 | 13,310 | 422 | 0.00 |
-| 2027-01-10 | 2 | 3,642 | 158 | 0.00 |
-| 2027-01-11 | 19 | 22,145 | 3,310 | 0.00 |
-| 2027-01-12 | 15 | 29,869 | 1,801 | 0.00 |
-| 2027-01-13 | 16 | 29,519 | 1,808 | 0.00 |
-| 2027-01-14 | 13 | 22,484 | 1,397 | 0.00 |
-| 2027-01-15 | 10 | 19,561 | 795 | 0.00 |
-| 2027-01-16 | 7 | 9,909 | 548 | 0.00 |
-| 2027-01-17 | 2 | 3,968 | 103 | 0.00 |
-| 2027-01-18 | 4 | 5,201 | 292 | 0.00 |
-| 2027-01-19 | 5 | 5,678 | 417 | 0.00 |
-| 2027-01-20 | 10 | 19,314 | 850 | 0.00 |
-| 2027-01-21 | 5 | 7,198 | 310 | 0.00 |
-| 2027-01-22 | 9 | 15,422 | 577 | 0.00 |
-| 2027-01-25 | 2 | 3,655 | 138 | 0.00 |
+| 2027-01-04 | 20 | 16,977 | 3,623 | 0.00 |
+| 2027-01-05 | 17 | 30,401 | 3,384 | 0.00 |
+| 2027-01-06 | 24 | 32,220 | 3,678 | 0.00 |
+| 2027-01-07 | 16 | 33,832 | 2,741 | 0.00 |
+| 2027-01-08 | 7 | 15,952 | 483 | 0.00 |
+| 2027-01-09 | 6 | 13,389 | 422 | 0.00 |
+| 2027-01-10 | 2 | 3,663 | 158 | 0.00 |
+| 2027-01-11 | 19 | 22,351 | 3,244 | 0.00 |
+| 2027-01-12 | 15 | 30,391 | 1,775 | 0.00 |
+| 2027-01-13 | 16 | 30,046 | 1,808 | 0.00 |
+| 2027-01-14 | 13 | 22,921 | 1,397 | 0.00 |
+| 2027-01-15 | 10 | 19,840 | 795 | 0.00 |
+| 2027-01-16 | 7 | 9,962 | 548 | 0.00 |
+| 2027-01-17 | 2 | 3,989 | 103 | 0.00 |
+| 2027-01-18 | 4 | 5,237 | 292 | 0.00 |
+| 2027-01-19 | 5 | 5,663 | 417 | 0.00 |
+| 2027-01-20 | 10 | 19,523 | 850 | 0.00 |
+| 2027-01-21 | 5 | 7,288 | 310 | 0.00 |
+| 2027-01-22 | 9 | 15,631 | 577 | 0.00 |
+| 2027-01-25 | 2 | 3,718 | 138 | 0.00 |
 | 2027-01-26 | 2 | 3,160 | 236 | 0.00 |
 | 2027-01-31 | 1 | 1,176 | 119 | 0.00 |
 
-Check: steps by day add up to 212 and by agent to 212; tokens in 343,415 and 343,415.
+Check: steps by day add up to 212 and by agent to 212; tokens in 347,330 and 347,330.
 
 ## The same month on real free models
 
@@ -207,4 +208,4 @@ These are not the submitted week. Each run used the code of its moment (the file
 
 ## Evals
 
-Version v17: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v17.md`; before and after per interim scenario: FAILURES.md.
+Version v18: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v18.md`; before and after per interim scenario: FAILURES.md.

@@ -35,6 +35,8 @@ def offer(reg: registry.Registry) -> str:
             pl = o["pilot"]
             price += (f"; pilot: {pl['units']} {o['unit']}s for {pl['price']['currency']} {pl['price']['amount']:,}. "
                       f"{pl['terms'].rstrip('.')}")
+            if pl.get("tell_first"):
+                price += f". Said once in every pilot offer, before anybody pays (D97): \"{pl['tell_first'].rstrip()}\""
         out.append(f"**Price.** {price}. Approved discounts: "
                    + ("; ".join(f"{x['percent']}% when {x['condition']}" for x in o["approved_discounts"]) or "none")
                    + ". Any other price or discount waits for the owner (R02 to R04).\n\n")

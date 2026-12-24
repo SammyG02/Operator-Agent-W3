@@ -391,7 +391,7 @@ def c_owner_edit(run: Run) -> dict:
         row = run.db.execute("SELECT created_at FROM approvals WHERE id=?", (ap.group(1),)).fetchone() if ap else None
         return row[0] if row else m["sent_at"]
     after = [m for m in run.mail() if m["payload"].get("tool") == "send_first_message" and drafted_at(m) > refused[0]]
-    long_after = [m["key"] for m in after if "To be clear about the limits" in m["body"]]
+    long_after = [m["key"] for m in after if len(m["payload"].get("claims", [])) > 1]  # "one evidence claim is enough"
     return _ok(bool(after) and not long_after, {"first_messages_drafted_after_the_edit": len(after),
                                                 "still_in_the_refused_long_form": long_after})
 

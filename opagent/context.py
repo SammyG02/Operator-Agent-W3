@@ -228,7 +228,14 @@ class Assembler:
         return s
 
     def _claims(self, r: Request) -> str:
-        return "\n".join(f"- [{c['id']}] {c['text']}" for c in self.reg.usable_claims(r.product))
+        claims = self.reg.usable_claims(r.product)
+        lines = [f"- [{c['id']}] {c['text']}" for c in claims]
+        if first := [c["id"] for c in claims if c.get("opens")]:
+            lines.append(f"Strong points for a first message: {', '.join(first)}.")
+        for words in dict.fromkeys(c["say_with"] for c in claims if c.get("say_with")):
+            ids = ", ".join(c["id"] for c in claims if c.get("say_with") == words)
+            lines.append(f"Only for people who ask how it was tested, and always with the words \"{words}\": {ids}.")
+        return "\n".join(lines)
 
     def _limits(self, r: Request) -> str:
         return "\n".join(f"- [{x['id']}] {x['text']}" for x in self._product(r)["limits"])

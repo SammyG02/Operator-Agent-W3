@@ -20,7 +20,7 @@ What the system does alone, what waits for the owner and what it never does, wit
 | `record_commitment` | prospect | 1 | `mkt-50:prospect:pallet-and-pine` |
 | `record_decline` | prospect | 10 | `mkt-17:prospect:kestrel-pay` |
 | `record_opt_out` | prospect | 3 | `mkt-12:prospect:orchid-health-desk` |
-| `remember` | prospect | 131 | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
+| `remember` | prospect | 132 | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
 | `send_followup` * | prospect | 10 | `fu:meadowlark-meals:1:none:prospect:meadowlark-meals:0:retry:retry` |
 | `write_prospect_record` | research | 30 | `new:basalt-books:research:basalt-books` |
 

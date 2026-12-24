@@ -24,16 +24,18 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v9.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v9.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v9.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v10.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v10.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v10.json`, `opagent/attack.py` |
 
 ## Known gaps
 
 1. **The submitted sales week and every eval run on RuleBrain, a rule-based stand-in, not on a language model** (D43).
    Its keyword rules were written knowing what our own market sends, so those runs show that the system's code (policy,
-   outbox, memory, context, routing) holds, not how a model writes or behaves in a market it has not seen. Real free
-   models are connected (D77) and have answered single hard cases; no full run with one is part of the evidence yet.
+   outbox, memory, context, routing) holds, not how a model writes or behaves in a market it has not seen. Three full
+   months were also run on real free models (RESULTS.md, `evals/runs/real-model/`): one run per seed, each on earlier
+   code than the next, because each run's failures were fixed before the following one (D79, D81 to D83). They are
+   therefore not a pass rate, none of them ran on the final code, and they used our own market, not an unseen one.
 2. **pass^k measures the code and the market's variation, not a model's.** The k runs differ by seed (arrival order,
    reply delays). RuleBrain is deterministic: the same seed gives the same run (`tests/test_salesweek.py`).
 3. **Costs are USD 0.00 and tokens are estimates** (about four characters per token), not a provider's count.
@@ -120,9 +122,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     enters the agents' context as a rule (D74), but code enforces only the entries in `registries/rules/`.
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **Two evals show nothing on one seed each.** The prospect who returns after weeks of silence came back on two of
-    the three seeds, and a customer moved the pilot start on two of three. On the other seed the case passes untested;
-    `evals/results/v9.md` marks it.
+33. **Two evals show nothing on some seeds.** In v10 the prospect who returns after weeks of silence came back on two of
+    the three seeds, and a customer moved the pilot start on only one. On the others the case passes untested;
+    `evals/results/v10.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free

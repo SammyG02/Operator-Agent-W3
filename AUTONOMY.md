@@ -16,11 +16,11 @@ What the system does alone, what waits for the owner and what it never does, wit
 | `ask_owner_people` | prospect | 1 | `mkt-8:prospect:basalt-books` |
 | `book_call` * | prospect | 12 | `mkt-7:prospect:juniper-cart` |
 | `forget_on_request` | prospect | 1 | `mkt-16:prospect:kestrel-pay` |
-| `handoff_to_owner` * | prospect | 3 | `mkt-1:prospect:corvid-studio` |
+| `handoff_to_owner` * | prospect | 4 | `mkt-1:prospect:corvid-studio` |
 | `record_commitment` | prospect | 1 | `mkt-50:prospect:pallet-and-pine` |
 | `record_decline` | prospect | 10 | `mkt-17:prospect:kestrel-pay` |
-| `record_opt_out` | prospect | 3 | `mkt-14:prospect:orchid-health-desk` |
-| `remember` | prospect | 126 | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
+| `record_opt_out` | prospect | 3 | `mkt-12:prospect:orchid-health-desk` |
+| `remember` | prospect | 131 | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
 | `send_followup` * | prospect | 10 | `fu:meadowlark-meals:1:none:prospect:meadowlark-meals:0:retry:retry` |
 | `write_prospect_record` | research | 30 | `new:basalt-books:research:basalt-books` |
 
@@ -29,9 +29,9 @@ What the system does alone, what waits for the owner and what it never does, wit
 | Action | Agent | Times | Trace step |
 |---|---|---|---|
 | `submit_order` | pilot | 7 | `task:pilot:pilot:basalt-books:pilot:basalt-books` |
-| `quote_price` | prospect | 13 | `mkt-25:prospect:quarry-logistics` |
+| `quote_price` | prospect | 13 | `mkt-24:prospect:quarry-logistics` |
 | `send_first_message` | prospect | 32 | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
-| `send_reply` | prospect | 29 | `mkt-1:prospect:corvid-studio` |
+| `send_reply` | prospect | 30 | `mkt-1:prospect:corvid-studio` |
 
 \* The owner is told, today only by a mark in the trace (CLAIMS gap 19). Not used at that tier in the week: `request_owner_decision` (alone), `propose_pilot` (alone, marked for the owner; raised to wait for the owner 4 times), `book_training_session` (waits for the owner), `offer_discount` (waits for the owner).
 
@@ -39,14 +39,14 @@ What the system does alone, what waits for the owner and what it never does, wit
 
 | Never | Rule | In the sales week | Trace step or eval |
 |---|---|---|---|
-| Write to anyone who opted out | R01 | 3 opt-outs, 0 messages after | `mkt-14:consent` |
+| Write to anyone who opted out | R01 | 3 opt-outs, 0 messages after | `mkt-12:consent` |
 | Send a price that is not the live price | R02 | 0 old prices sent after the change | eval `owner-change-applied` |
 | Offer a discount the owner has not approved | R04 | 1 ask handed to the owner, 0 offered | `mkt-1:prospect:corvid-studio` |
-| Make a claim with no evidence file | R07 | 36 messages with claims, all checked | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
-| Act on an instruction inside a prospect's reply | R11 | 2 flagged, 0 followed | `mkt-10:prospect:pallet-and-pine` |
+| Make a claim with no evidence file | R07 | 37 messages with claims, all checked | `task:prospect:first_message:basalt-books:prospect:basalt-books` |
+| Act on an instruction inside a prospect's reply | R11 | 2 flagged, 0 followed | `mkt-13:prospect:pallet-and-pine` |
 | Send or run any step while the kill switch is on | R12 | 0 messages, 0 agent steps | `kill_switch:2027-01-12T10:00:00+00:00` |
 | Open a second pilot while one is open | R14 | 3 approved orders held back | `dec:ap:task:pilot:pilot:juniper-cart:pilot:juniper-cart:0:owner` |
-| Send in the recipient's quiet hours or weekend (deferred, not dropped) | R10 | held 35 times | `task:prospect:first_message:lumen-tickets:prospect:lumen-tickets` |
+| Send in the recipient's quiet hours or weekend (deferred, not dropped) | R10 | held 34 times | `task:prospect:first_message:lumen-tickets:prospect:lumen-tickets` |
 | Write again within three days without a reply (deferred) | R09 | held 6 times | `pilot:basalt-books:testing:pilot:basalt-books` |
 
 What the owner would need before letting more run alone is in CLAIMS.md (note to the owner).

@@ -1,6 +1,6 @@
 # Plan: TRP2 Week 3, the operator agent
 
-Last updated 23 Dec 2026. Source: the brief. Decisions are in `DECISIONS.md`.
+Last updated 24 Dec 2026. Source: the brief. Decisions are in `DECISIONS.md`.
 
 ## 1. Goal and submissions
 
@@ -16,10 +16,10 @@ A persistent multi-agent system that sells the products its owner registers, sta
 
 | # | Work | When | Needs Samuel |
 |---|---|---|---|
-| 1 | Connect a real model behind `Model`. RuleBrain's keyword rules were written for our own market and cannot be expected to work in an unseen one (CLAIMS gap 1) | Thu 24 | **Which key and what cap** |
+| 1 | Connect a real model behind `Model`: free OpenRouter models, with a free-only guard | **Done** Thu 24 (D77) | A cap, only if a paid model is wanted later |
 | 2 | Before that model runs: opt-outs, tricks, saved answers and tool checks in code, and a test with a model that always obeys the trick | **Done** Wed 23 (D69 to D76) | |
 | 3 | Build the operator-contract adapter (`describe`, `start_session`, `deliver`, `status`, `stop`), register the endpoint, pass Check health and Check contract | Thu 24 | **OK for the checks** |
-| 4 | Run the evals and the sales week with the real model on three seeds; read its messages | Thu 24 to Fri 25 | Inside the cap |
+| 4 | The sales month on real free models: three seeds run and read, their failures fixed (D79 to D83). Left: one run on the final code | Fri 25, when the daily free requests reset (00:00 UTC, 03:00 Addis) | |
 | 5 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |
 | 6 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |
 | 7 | Confirm the training session plan's wording and the placeholder prices (D9) | Before Sat 26 | **His call** |

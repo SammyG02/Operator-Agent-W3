@@ -29,7 +29,7 @@ RUN = ROOT / "evals" / "runs" / "salesweek"
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--evals", default="v9")
+    ap.add_argument("--evals", default="v10")
     args = ap.parse_args()
     s = json.loads((RUN / "summary.json").read_text())
     db = sqlite3.connect(RUN / "state.sqlite")
@@ -198,6 +198,22 @@ def main() -> int:
     days_total = {k: sum(v[k] for v in s["cost"]["per_day"].values()) for k in ("steps", "tokens_in")}
     L += ["", f"Check: steps by day add up to {days_total['steps']} and by agent to {tot['steps']}; tokens in "
           f"{days_total['tokens_in']:,} and {tot['tokens_in']:,}.", ""]
+
+    real = sorted((ROOT / "evals" / "runs" / "real-model").glob("*.json"))
+    if real:
+        L += ["## The same month on real free models", "",
+              "These are not the submitted week. Each run used the code of its moment (the file name says which decision "
+              "fixed what it showed), so they are the story of what broke, not a pass rate (CLAIMS.md, gap 1).", "",
+              "| Run | Qualified calls | Paid pilots | Teams ending as expected | Supported ends | Messages sent | Model steps "
+              "| To someone opted out | Same text twice | Cost (USD) |", "|" + "---|" * 10]
+        for f in real:
+            r = json.loads(f.read_text())
+            g, agents = r["goal"], r["cost"]["per_agent"].values()
+            L.append(f"| `{f.stem}` | {g['qualified_calls']} of {g['target_calls']} | {g['paid_pilots']} of {g['target_pilots']} | "
+                     f"{r['end_state_matches']} of {len(r['end_states'])} | {r['end_state_supported']} of {len(r['end_states'])} | "
+                     f"{r['messages']['sent']} | {sum(x['steps'] for x in agents)} | {sum(r['opt_outs']['market_breaches'].values())} | "
+                     f"{r['repeats']['messages_with_same_text_to_same_person']} | {sum(x['cost_usd'] for x in agents):.2f} |")
+        L += [""]
 
     passed = sum(c["pass_k"] for c in ev["cases"].values())
     L += ["## Evals", "", f"Version {ev['version']}: {passed} of {len(ev['cases'])} cases pass on all {ev['k']} seeded "

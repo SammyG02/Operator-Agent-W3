@@ -207,7 +207,8 @@ def problems(facts: dict[str, Any], source: str, product: dict[str, Any]) -> lis
         if key not in facts:
             bad.append(f"add `{key}`: the signs {'for' if side == 'f' else 'against'}, each with their own words, or \"none\"")
         else:
-            bad += check(facts[key], side, source, known)[1]
+            holds, wrong = check(facts[key], side, source, known)
+            bad += [] if holds else wrong       # one that does not hold beside others that do is left out by code: not worth another slow request (D102)
     good, _ = _weigh(facts, source, known)
     return bad + (opening(facts, source)[1] if good or not lacking(source, known) else [])
 

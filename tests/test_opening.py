@@ -166,3 +166,9 @@ def test_a_sign_with_a_choice_or_about_lacking_something_is_left_alone():
 def test_the_same_words_are_not_counted_twice():
     p = {"delivers": {**PLANTS["delivers"], "poor_fit_signs": ["has no office"]}}
     assert fit.settle({"fit_for": "none", "fit_against": 'p1 "no office"', "opening_detail": "none"}, REMOTE, p, {})["fit_score"] == "1"
+
+
+def test_one_sign_that_does_not_hold_beside_a_good_one_is_left_out_without_asking_again():
+    """Two of four real answers named a job title as a third sign; each would have cost another request of up to a minute."""
+    _, _, facts, prompts = research({**GOOD, "fit_for": 'f0 "18 people"; f2 "head of operations"; f3 "90 engineers"'})
+    assert len(prompts) == 1 and facts["fit_for"] == 'f0 "18 people"' and facts["fit_score"] == "3"

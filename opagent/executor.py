@@ -1348,8 +1348,12 @@ class Executor:
             trace["outcome"] = f"unknown approval {ap_id}"
         elif ap["state"] == "approved" and ap["decided_event"] == event_id and json.loads(ap["proposal"])["tool"] in OUTBOX_KIND \
                 and not self.store.db.execute("SELECT 1 FROM traces WHERE step=?", (trace["step_id"],)).fetchone():
-            # The process died between the owner's yes and the end of this step (D99). The key is the same, so nothing is done twice.
-            trace["actions"].append(self._run_approved(ap_id, json.loads(ap["proposal"]), event_id, now))
+            # The process died between the owner's yes and the end of this step (D99). What was claimed is finished by recovery and is not
+            # judged again: it may be done already. What was not claimed is carried out now.
+            a = json.loads(ap["proposal"])
+            row = self.store.outbox_get(self._approved_key(a["tool"], a.get("prospect"), ap_id))
+            trace["actions"].append(self._run_approved(ap_id, a, event_id, now) if row is None else
+                                    {"tool": a["tool"], "approval": ap_id, "outcome": f"{row['state']} before the interruption"})
             trace["outcome"] = "approved; finished after an interruption"
         elif ap["state"] != "waiting":
             trace["outcome"] = f"approval already {ap['state']}"  # a duplicate decision changes nothing
@@ -1493,6 +1497,10 @@ class Executor:
         return [{"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"], "args": {},
                  "outcome": "handed to the owner", "told_owner": True}]
 
+    @staticmethod
+    def _approved_key(tool: str, prospect: str | None, ap_id: str) -> str:
+        return make_key(OUTBOX_KIND.get(tool, tool), prospect or "-", f"approval:{ap_id}")
+
     def _run_approved(self, ap_id: str, proposal: dict[str, Any], event_id: str, now: datetime) -> dict[str, Any]:
         """Carry out exactly the approved action after a fresh policy check (D15). If only timing stops it (quiet
         hours, spacing), it is retried an hour later under the same key; any other refusal marks it stale (S1)."""
@@ -1509,15 +1517,14 @@ class Executor:
         elif action.tool == "submit_order" and decision.allowed_now and (words := self._called_off(action, self.store.approval(ap_id))):
             rec["outcome"] = "not carried out: they wrote since it was queued; " + self._order_back(ap_id, f"they wrote since: \"{words}\"", now)
         elif decision.allowed_now:
-            rec["outcome"] = self._carry_out(action, decision, make_key(OUTBOX_KIND.get(action.tool, action.tool),
-                                             action.prospect or "-", f"approval:{ap_id}"), now,
+            rec["outcome"] = self._carry_out(action, decision, self._approved_key(action.tool, action.prospect, ap_id), now,
                                              source=ap_id, source_kind="owner")
         elif decision.deferred:
             due = self._next_allowed(action, now)
             self.store.add_event(f"{event_id}:retry", "approval_retry", _iso(due), {"approval": ap_id}, _iso(now))
             rec["outcome"] = f"approved but deferred by timing to {due.isoformat()}"
         elif action.tool == "submit_order":
-            rec["outcome"] = "not carried out: the re-check refused it; " + self._order_back(ap_id, "; ".join(decision.blocked), now)
+            rec["outcome"] = "not carried out: the re-check refused it; " + self._order_back(ap_id, "; ".join(decision.blocked or decision.reasons), now)
         else:
             rec["outcome"] = "not carried out: the re-check refused it; marked stale for the owner"
             with self.store.tx("refused_now"):

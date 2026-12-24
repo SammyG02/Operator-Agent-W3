@@ -327,6 +327,24 @@ def test_a_stop_during_the_outage_still_counts(tmp_path, moment, what):
     assert what == "reply" or "was NOT placed" in notices(mem)
 
 
+@pytest.mark.parametrize("recover_first", [True, False])
+@pytest.mark.parametrize("moment", ["after the service", "after it is marked done", "before the trace"])
+def test_an_order_that_was_placed_before_the_crash_is_never_called_not_placed(tmp_path, moment, recover_first):
+    db, svc = str(tmp_path / "s.sqlite"), FakeService()
+    ex, store, mem, svc, ap = queued(db=db, service=svc)
+    ex.receive("dec", "owner_decision", LATER, {"approval": ap, "approved": True, "by": "samuel"}, LATER)
+    MOMENTS[moment](ex, store)
+    with pytest.raises(Crash):
+        ex.run_pending(LATER)
+    store.close()
+    ex, store, mem = restart(db, svc)
+    reply(ex, "m-stop", "Please stop contacting us, remove us from your list.", LATER + timedelta(minutes=5))
+    for go in ((ex.recover, ex.run_pending) if recover_first else (ex.run_pending, ex.recover)):
+        go(LATER + timedelta(hours=1))
+    assert svc.calls == 1 and store.prospect(TEAM)["order_state"] == "placed" and store.approval(ap)["state"] == "approved"
+    assert "NOT placed" not in notices(mem) and not store.approvals_waiting()
+
+
 def test_a_price_change_during_the_outage_brings_the_order_back(tmp_path, regdir):
     svc = FakeService()
     ex, store, mem, svc, ap = queued(regdir, service=svc)

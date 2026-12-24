@@ -456,7 +456,7 @@ class Policy:
             if price in amounts:
                 return None
             if old := [a for a in amounts if a not in live]:
-                return (f"WARNING: {OTHER_PRICE} {', '.join(f'{a:,.0f}' for a in old)}, and the pilot now costs {price:,.0f}. "
+                return (f"OLD PRICE: {OTHER_PRICE} {', '.join(f'{a:,.0f}' for a in old)}, and the pilot now costs {price:,.0f}. "
                         "Refuse, and they are offered the pilot at the new price first; approve only if they agreed to it")
         return None
 

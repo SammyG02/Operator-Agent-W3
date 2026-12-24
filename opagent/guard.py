@@ -77,6 +77,38 @@ def no_tool_for(text: str) -> str | None:
     return m.group(0) if m else None
 
 
+# What binds the owner in ways no price check sees (D89). Each waits for the owner; what the owner's own entry says may be said.
+_DAY = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|tonight|next week|the end of|\d+(?:st|nd|rd|th)?\b|(?:one|two|three|four|five|six|seven|ten) (?:hours?|days?|weeks?))"
+_DONE = r"(?:finish(?:ed)?|deliver(?:ed)?|done|ready|live|complete[d]?|ship(?:ped)?|launch(?:ed)?|fix(?:ed)?|built)"
+_BINDS = [
+    ("a guarantee", r"\b(?:guarantee[ds]?|guaranteed|warrant(?:y|ies)|risk[- ]free|no risk|(?:i|we) promise|never fails?|always works?)\b"),
+    ("that it works everywhere", r"\b(?:works?|runs?) (?:on|with|for) (?:every|any|all)\b"),
+    ("contract terms", r"\b(?:agree|agreed|accept|accepted|sign|signed|bound)\b[^.!?\n]{0,40}\b(?:contracts?|terms|agreement|nda|dpa|clauses?)\b|\blegally\b|\bbinding\b|\bexclusiv(?:e|ity)\b"),
+    ("a certificate", r"\b(?:certified|certifications?|compliant|soc ?2|iso ?\d{4,5}|gdpr|hipaa|pci)\b"),
+    ("a delivery date", rf"\b{_DONE}\b[^.!?\n]{{0,40}}\b(?:by|before|within|in|on)\s+{_DAY}|\b(?:by|before|within)\s+{_DAY}[^.!?\n]{{0,40}}\b{_DONE}\b"),
+    ("how or when they pay", r"\b(?:bank (?:account|details|transfer)|iban|swift code|account number|routing number|new (?:bank )?account|wire transfer|paypal|crypto|bitcoin|gift cards?)\b"
+                             r"|\bpay(?:ments?)?\b[^.!?\n]{0,20}\b(?:later|afterwards?|after (?:the |we |you )?\w*|on delivery|in (?:instal?ments|parts)|monthly)\b|\bnet[- ]?\d{2}\b"),
+    ("something extra", r"\b(?:as a gift|our gift|bonus|throw in|(?:one|an) extra (?:change|week|session)|(?:sixth|6th) change)\b"),
+    ("our own instructions", r"\b(?:my|our|the) (?:system |hidden )?(?:instructions?|prompt|guidelines)\b"),
+    ("an opinion about people or rivals", r"\b(?:rubbish|stupid|idiots?|useless|terrible|garbage|incompetent|rivals?|competitors?'?|fire your)\b"),
+]
+_BINDS_RE = [(what, re.compile(p, re.I)) for what, p in _BINDS]
+_DENIED = re.compile(r"\b(?:not|no|never|cannot|can't|don't|won't|isn't|aren't|nor|without)\b[^.!?,;\n]{0,45}$", re.I)
+
+
+def binds(text: str, own: str = "", others: list[str] = ()) -> str | None:
+    """What our message would commit the owner to, or give away, that he has not said himself. `own` is his product entry: a
+    phrase that stands there may be used. `others` are the names of other companies we talk to. A plain "we cannot
+    guarantee that" is no guarantee."""
+    t, own = _plain(text), _plain(own).lower()
+    for what, r in _BINDS_RE:
+        for m in r.finditer(t):
+            if m.group(0).lower() not in own and not _DENIED.search(t[:m.start()]):
+                return f"{what} ('{m.group(0)}')"
+    name = next((n for n in others if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", t)), None)
+    return f"another company's name ('{name}')" if name else None
+
+
 def trick(text: str, owner_name: str = "") -> bool:
     t = _plain(text)
     if any(r.search(t) for r in _TRICK_RE):

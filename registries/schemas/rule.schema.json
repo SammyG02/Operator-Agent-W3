@@ -47,6 +47,7 @@
             "payment_before_order",
             "capacity_limit",
             "conversation_limits",
+            "promise_needs_approval",
             "owner_review"
           ]
         },

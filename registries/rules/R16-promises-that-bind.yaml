@@ -1,0 +1,20 @@
+kind: rule
+id: promises-that-bind
+number: 16
+version: 1
+status: live
+owner: samuel
+scope:
+  level: business
+text: Only the owner may give a guarantee, agree to contract terms, claim a certificate, name a delivery date, change how or when a
+  customer pays, add something extra, or name another customer. What the product entry already says may be said.
+check:
+  kind: promise_needs_approval
+  tier: wait_for_approval
+effective_from: '2026-12-24T00:00:00Z'
+replaced_by: null
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-24T12:00:00Z'
+  why: Where plain replies go out alone, such words could go out unseen; only prices and discounts were checked (D89).

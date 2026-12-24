@@ -142,6 +142,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     are not on the list. First messages, prices, discounts, promises and tricks still wait.
 40. **One step at a time.** A run works through its events in order, so a slow free model delays the later ones. Opt-outs,
     stops and the owner's changes are read between steps, before the next send.
+41. **Promises, tricks and endless talk are caught by wording and by counting** (D70, D88, D89). Tests act out the cases we thought of. A new
+    wording can pass where plain replies go out alone (gap 39); prices, discounts and orders are checked by other means and hold.
+    The conversation limits (R15) are placeholders: a person with many real questions may wait a day or be handed to the owner.
 
 ## Note to the owner
 

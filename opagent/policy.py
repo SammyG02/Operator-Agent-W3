@@ -301,6 +301,14 @@ class Policy:
         if action.tool in SENDS and (promised := guard.no_tool_for(text)):
             up("wait_for_approval", f"the message promises something no agent can do ('{promised}')")
 
+        # What binds the owner beyond the price: guarantees, contracts, dates, payment, other companies (R16, D89).
+        if action.tool in SENDS and text:
+            own = json.dumps([product["offer"], product["limits"], product["delivers"], product.get("objections", []),
+                              [c["text"] for c in product["claims"] if c.get("usable")]], ensure_ascii=False) if product else ""
+            others = [p["company"] for p in self.store.pipeline() if p["prospect"] != action.prospect]
+            if bound := guard.binds(text, own, others):
+                up("wait_for_approval", f"the message speaks of {bound}; only the owner may", "promise_needs_approval")
+
         # 7. New wording (R05).
         approved_templates = set(owner.get("approved_templates", []))
         if action.tool in SENDS and not alone and action.template not in approved_templates \

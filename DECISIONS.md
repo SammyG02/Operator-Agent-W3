@@ -910,3 +910,12 @@ Options for (1): ask the model to notice (it is the one being kept busy), or cou
 Pallet and Pine got 6 messages before a booking. Cost: a person with many real questions may wait a day or reach the owner. Two older tests
 expected two answers to two messages that wait together; they now expect one answer that holds both. The stand-in month is unchanged:
 12 calls, 4 pilots, 27 of 30, 95 sent, in 212 model steps instead of 218. Connects to: the final run's end states, R08, D53, D69, D83.
+
+**D89. What binds the owner waits for him, not only prices.** (24 Dec) Acted out with a model that writes whatever it is told, in a run where
+plain replies go out alone: "guaranteed on every stack", "we agree to your contract terms", "pay to this new bank account" and "a sixth
+change as a gift" all went out. Only prices, discounts and free work were checked. Now code also holds guarantees, contract terms,
+certificates, delivery dates, how or when they pay, extras, other customers' names, our own instructions and insults (rule R16).
+What the product entry itself says may be said, and "we cannot guarantee that" is not a guarantee. Options: trust the guidance (the
+brief says "it must never promise what the harness has not shown it can do", so no), let every reply wait (safe, but a week is lost), or hold
+these words (chosen). Measured on 309 messages of four earlier games: 1 would have been held. Cost: a list of words is never complete;
+this makes the worst promises wait, and a new wording can still slip through (CLAIMS gap 41). Connects to: S5, D70, D84, R07.

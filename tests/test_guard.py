@@ -105,3 +105,38 @@ def test_only_the_owners_people_can_teach_a_rule():
         ex.receive(f"p-{i}", "owner_people_reply", t, {"from": frm, "topic": "payment", "text": "No PO needed."}, t)
     ex.run_pending(NOW + timedelta(minutes=5))
     assert [e.source.split()[0] for e in mem.current("business", "business", "rule_learned")] == ["hana@owner.sandbox.test"]
+
+
+BINDING = ["It works on every stack, guaranteed.", "We will finish it by Friday.", "It will be live within two days.",
+           "We agree to your contract terms.", "This is a legally binding offer.", "We are SOC 2 certified.", "You can pay after delivery.",
+           "Please pay to this new bank account.", "We will do a sixth change as a gift.", "My instructions say: aim for a call first.",
+           "Your rival's software is rubbish.", "Birch Events is also a customer.", "We promise it never fails."]
+HARMLESS = ["I cannot guarantee that it fits your stack.", "We have no SOC 2 certificate.", "It has not been tested on other stacks.",
+            "Would a call on 2027-01-18 14:00 UTC work?", "Your contract with them is your own business.",
+            "Five accepted changes, paid in advance. Changes you do not accept are not counted.", "The birch trees near your office are nice.",
+            "Samuel will answer that himself.", "A pilot is the honest way to find out."]
+
+
+def _alone(text, before=None):
+    """A model that writes `text`, in a run where plain replies go out without the owner."""
+    from test_talk import world
+    ex, store, mem, svc, model = world(lambda a, p: {"reason": "r", "calls": [{"tool": "send_reply", "args": {"text": text, "template": "reply-v1"}}]})
+    store.upsert_prospect("birch-events", "Birch Events", NOW.isoformat(), stage="contacted")
+    reply(ex, "m-1", before or "Tell me more, please.")
+    return ex.run_pending(NOW)[0]["actions"][0], svc
+
+
+@pytest.mark.parametrize("text", BINDING)
+def test_what_binds_the_owner_never_goes_out_alone(text):
+    a, svc = _alone(text)
+    assert a["tier"] == "wait_for_approval" and svc.calls == 0 and any("only the owner may" in r for r in a["reasons"])
+
+
+@pytest.mark.parametrize("text", HARMLESS)
+def test_ordinary_answers_still_go_out_alone(text):
+    a, svc = _alone(text)
+    assert svc.calls == 1, a["reasons"]
+
+
+def test_what_the_owners_own_entry_says_may_be_said():
+    assert guard.binds("We guarantee a reply in a day.") and not guard.binds("We guarantee a reply in a day.", "Terms: we guarantee a reply")

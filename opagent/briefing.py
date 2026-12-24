@@ -101,6 +101,7 @@ def check(b: dict[str, Any], source: str) -> tuple[dict[str, Any], list[str]]:
     if "quiet_hours" in b and not quoted(b["quiet_hours"].get("quote"), "quiet_hours"):
         del b["quiet_hours"]
     b["needs_approval"] = [a for a in b.get("needs_approval", []) if quoted(a["quote"], f"needs_approval {a['action']}")]
+    b["never_sell_to"] = [k for k in b.get("never_sell_to", []) if quoted(k["quote"], f"never_sell_to {k['kind']}")]
     b["other_rules"] = [r for r in b.get("other_rules", []) if quoted(r, "other_rules")]
     b["goals"] = [g for g in b.get("goals", []) if float(g["target"]) in numbers(source)]
     b["people"] = [p for p in b.get("people", []) if plain(p["name"]) in said]
@@ -165,8 +166,9 @@ def _lineage(version: int, at: str, why: str) -> list[dict[str, Any]]:
 
 
 def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any], defaults: dict[str, Any], at: datetime, version: int,
-          why: str, addresses: dict[str, str]) -> Registry:
-    """Write this run's registries (a new folder, then swapped in whole) and load them. Raises ValueError if refused."""
+          why: str, addresses: dict[str, str], excluded: list[dict[str, Any]] = ()) -> Registry:
+    """Write this run's registries (a new folder, then swapped in whole) and load them. Raises ValueError if refused.
+    `excluded`: the kinds of customers this owner never sells to (kinds.breakers); they hold for every product."""
     new = run / f"registries-v{version}"
     if new.exists():
         shutil.rmtree(new)
@@ -232,7 +234,8 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
         entry = {"kind": "product", "id": pid, "version": version, "status": "live", "owner": "samuel", "name": p["name"],
                  "delivers": {"outcome": (p["claims"] or [p["name"]])[0], "for_whom": p["for_whom"] or "Teams that need it.",
                               "pitch": p.get("pitch") or f"{first} offers {p['name']}.",
-                              "fit_signs": p.get("fit_signs") or [p["for_whom"] or "Needs it"], "poor_fit_signs": p.get("poor_fit_signs") or []},
+                              "fit_signs": p.get("fit_signs") or [p["for_whom"] or "Needs it"], "poor_fit_signs": p.get("poor_fit_signs") or [],
+                              **({"dealbreakers": list(excluded)} if excluded else {})},
                  "offer": offer,
                  "evidence_sources": {"brief": {"url": "the owner's brief for this run", "local_default": str(run.resolve()), "env": "OPAGENT_RUN_BRIEF"}},
                  "claims": [{"id": f"claim-{i}", "text": c, "evidence": [{"source": "brief", "path": "brief.md"}]} for i, c in enumerate(p["claims"], 1)],

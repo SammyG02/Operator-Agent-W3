@@ -271,6 +271,9 @@ class Policy:
                 up("never", why)
             elif action.tool in SENDS and _OFFERS.search(action.text or ""):
                 up("wait_for_approval", why)
+        if action.tool == "send_first_message" and action.prospect:      # not clear enough to stop: the owner reads their words beside the message (D100)
+            for kind, words in fit.perhaps_excluded(self.store, action.prospect):
+                up("wait_for_approval", f"you never sell to {kind}, and their profile mentions it: \"{words}\"; approve only if they are not one")
         # 2c. The customer hears about a failed order in words the owner has read (D98).
         if action.tool == "send_customer_update" and action.prospect and (row := self.store.prospect(action.prospect)) is not None \
                 and row["order_state"] in FAILED:

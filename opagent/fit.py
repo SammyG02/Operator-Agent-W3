@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from . import kinds
 from .guard import trick
 
 START = 2
@@ -58,8 +59,11 @@ def dealbreakers(reg: Any) -> dict[str, dict[str, Any]]:
     return {d["id"]: d for p in reg.products.values() if p.data["status"] == "live" for d in p.data["delivers"].get("dealbreakers", [])}
 
 
-def reads(text: str, breaker: dict[str, Any]) -> tuple[str, str] | None:
-    """("yes", their words) when the text clearly says it, ("maybe", their words) when it only hints at it, else None."""
+def reads(text: str, breaker: dict[str, Any], *, letter: bool = True) -> tuple[str, str] | None:
+    """("yes", their words) when the text clearly says it, ("maybe", their words) when it only hints at it, else None. `letter`: they
+    wrote it to us; a public profile is read differently for a kind of customer the owner never sells to (D100)."""
+    if "kind" in breaker:
+        return kinds.reads(text if letter else _ADDRESS.sub(" ", text), breaker["kind"], letter=letter)
     lines = [x for x in text.splitlines() if not x.lstrip().startswith(">")]    # our own question, quoted back
     maybe = None
     for sentence in re.split(r"(?<=[.!?;])\s+|\n+", "\n".join(lines)):
@@ -139,7 +143,7 @@ def settle(facts: dict[str, Any], source: str, product: dict[str, Any], breakers
     if person := re.search(r"([^.;:\n<>]+, [^.;:\n<>]+ <[^<>\s]+@[^<>\s]+>)", source):
         out["contact"] = person.group(1).strip()
     for i, b in breakers.items():
-        clear = reads(source, b)
+        clear = reads(source, b, letter=False)
         theirs = re.search(r"\"([^\"]{4,200})\"", str(facts.get(f"dealbreaker:{i}", "")).replace("\u201c", '"').replace("\u201d", '"'))
         said_yes = str(facts.get(f"dealbreaker:{i}", "")).strip().lower().startswith(("yes", "maybe"))
         if clear:
@@ -175,7 +179,16 @@ def rank(store: Any, prospect: str) -> int:
 
 
 def to_ask(store: Any, prospect: str) -> list[str]:
-    return [k.split(":", 1)[1] for k, v in record(store, prospect).items() if k.startswith("dealbreaker:") and v.startswith("maybe")]
+    """Hints to ask the company about. A kind the owner never sells to is not among them: that question is the owner's (D100)."""
+    return [i for i, _ in _maybe(store, prospect) if not i.startswith(kinds.PREFIX)]
+
+
+def perhaps_excluded(store: Any, prospect: str) -> list[tuple[str, str]]:
+    return [(i[len(kinds.PREFIX):].replace("-", " "), words) for i, words in _maybe(store, prospect) if i.startswith(kinds.PREFIX)]
+
+
+def _maybe(store: Any, prospect: str) -> list[tuple[str, str]]:
+    return [(k.split(":", 1)[1], v.split(": ", 1)[-1].strip('"')) for k, v in record(store, prospect).items() if k.startswith("dealbreaker:") and v.startswith("maybe")]
 
 
 def qualified(store: Any, teams: set[str]) -> list[str]:

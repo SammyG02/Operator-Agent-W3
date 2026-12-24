@@ -46,6 +46,7 @@
         "followup_limit": {"$ref": "#/counted"}, "days_between_messages": {"$ref": "#/counted"}, "call_lead_days": {"$ref": "#/counted"},
         "quiet_hours": {"type": "object", "required": ["start", "end", "quote"], "properties": {"start": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"}, "end": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"}, "weekends": {"type": "boolean"}, "quote": {"$ref": "#/quote"}}},
         "never_contact": {"type": "array", "items": {"type": "string"}, "description": "Companies or addresses the brief says not to write to."},
+        "never_sell_to": {"type": "array", "description": "Kinds of customers the brief says not to sell to, such as 'supermarkets'. One entry for each kind; companies with a name go in never_contact.", "items": {"type": "object", "required": ["kind", "quote"], "properties": {"kind": {"type": "string", "minLength": 3, "maxLength": 80, "description": "The kind in the brief's own words."}, "quote": {"$ref": "#/quote"}}}},
         "other_rules": {"type": "array", "items": {"$ref": "#/quote"}, "description": "Every other rule or condition in the brief."}}}},
     "handoff_to_owner": {"description": "Give this team to the owner, with the reason.",
       "parameters": {"required": ["reason"], "properties": {"reason": {"type": "string", "minLength": 1}}}},

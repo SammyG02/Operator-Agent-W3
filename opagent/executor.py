@@ -166,6 +166,27 @@ class Executor:
         self._ask_owner(f"fit:{pr}:{breaker}", Action(tool="sell_anyway", agent="system", prospect=pr, product=product), [], [
             f"{b['question']} They say: \"{words}\" ({source}). Nothing more is offered to them. Approve: we go on anyway. Refuse: we leave them."], now)
 
+    def check_kinds(self, now: datetime) -> None:
+        """A new kind of customer the owner never sells to counts for the companies we already know, from their profile and what they
+        wrote (D100). One that is a customer already, or that the owner decided on, is left as it is."""
+        for p in self.store.pipeline():
+            pr = p["prospect"]
+            if p["stage"] in ("new", "pilot_ordered") + CLOSED or self.store.contact_hold(pr):
+                continue        # a new one is read when it is researched
+            held = fit.record(self.store, pr)
+            for i, b in fit.dealbreakers(self.reg).items():
+                if "kind" not in b or not held.get(f"dealbreaker:{i}", "unknown").startswith(("unknown", "maybe")):
+                    continue
+                found = [r for r in (fit.reads(self._profile(pr), b, letter=False), *(fit.reads(t, b) for t in self.store.messages_from(pr))) if r]
+                best = next((r for r in found if r[0] == "yes"), found[0] if found else None)
+                if best is None or (best[0] == "maybe" and f"dealbreaker:{i}" in held and held[f"dealbreaker:{i}"].startswith("maybe")):
+                    continue
+                self.mem.write("prospect", pr, "fact", f"dealbreaker:{i}", f'{best[0]}: "{best[1]}"', source="their own words", source_kind="prospect_text", at=_iso(now))
+                if best[0] == "yes":
+                    self._stop_selling(pr, p["product"], i, b, best[1], "their own words", now)
+                    if p["stage"] not in ("call_booked", "pilot_proposed", "pilot_approved"):
+                        self.store.set_stage(pr, "handed_to_owner", _iso(now), reason=f"a dealbreaker ({i}): {best[1]}"[:300])
+
     def _decide_fit(self, ap_id: str, approved: bool, now: datetime) -> dict[str, Any]:
         """The owner's word on a dealbreaker. Yes: it is overruled, the score is added up again and the work goes on where it stopped."""
         _, pr, breaker = ap_id.split(":", 2)

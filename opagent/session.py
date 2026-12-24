@@ -17,7 +17,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import briefing, fit, inbox, registry as registry_mod
+from . import briefing, fit, inbox, kinds, registry as registry_mod
 from .context import Assembler
 from .executor import Executor
 from .mcpclient import McpClient
@@ -62,6 +62,7 @@ class Session:
         self.ready, self.stuck = False, False       # stuck: the world or the brief could not be read yet
         self.parked: dict[str, int] = {}            # event -> how many events had come when its reading failed
         self.held, self.recovered_at = False, None
+        self.kinds_refused: set[str] | None = None
         self.client = client
         self.store = RunStore(folder / "state.sqlite")
         self.store.stop_flag = self.stopped
@@ -193,7 +194,7 @@ class Session:
                 self.world.know(p.get("address") or p["name"], p["name"], p.get("role", ""), side="owner")
         horizon = max(1, (self.deadline - self.day0).days) if self.deadline else self.cfg["defaults"]["horizon_days"]
         owner = records.get("owner_name") or self.start.get("client_name") or "Owner"
-        reg = briefing.write(self.dir, records, owner_name=owner, goal=self.start.get("goal") or {}, at=self.clock, version=version,
+        reg = briefing.write(self.dir, records, owner_name=owner, goal=self.start.get("goal") or {}, at=self.clock, version=version, excluded=self._excluded(records),
                              defaults={**self.cfg["defaults"], "horizon_days": horizon}, why=why, addresses=addresses)
         self.business = {"version": version, "records": records, "owner": owner}
         tmp = self.dir / "business.tmp"
@@ -202,6 +203,29 @@ class Session:
         if not reg.products:
             self._notice("no-product", "Your brief gives no price I can find word for word, so nothing is offered. Please state one.")
         return reg
+
+    def _said(self) -> list[str]:
+        """What the owner's side has told us so far: the brief with every change, and the rules from their people."""
+        return [(self.dir / "brief.md").read_text()] + [e.value for e in self.mem.current("business", "business", "rule_learned")]
+
+    def _excluded(self, records: dict[str, Any]) -> list[dict[str, Any]]:
+        return kinds.breakers(self._said(), records.get("never_sell_to", []))
+
+    def _keep_kinds_out(self) -> None:
+        """A kind of customer that anybody on the owner's side excludes, at any time, becomes a check for every company (D100)."""
+        live = {i for i in fit.dealbreakers(self.reg) if i.startswith(kinds.PREFIX)}
+        want = self._excluded(self.business["records"])
+        ids = {b["id"] for b in want}
+        if self.reg.products and ids != live and ids != self.kinds_refused:
+            try:
+                reg = self._write(self.business["records"], self.business["version"] + 1, "Kinds of customers the owner's side does not sell to")
+            except ValueError as e:
+                self.kinds_refused = ids        # told once, and the work goes on with the entry that is live
+                self._notice("kinds", f"The kinds of customers you never sell to could not be made a check ({e}); the agents follow them as a rule.")
+                return
+            self.reg = self.ex.reg = self.assembler.reg = self.policy.reg = reg
+            self.ex.check_kinds(self.clock)
+            self._log(f"never sold to: {', '.join(b['kind'] for b in want) or 'no kind any more'}")
 
     def _boot(self, reg: Any) -> None:
         self.reg = reg
@@ -290,7 +314,7 @@ class Session:
         """Companies the owner's side says to leave alone, read by code. Named in the brief's own list: never contacted. In a
         sentence about not contacting them: paused, and the owner decides."""
         never = [n.lower() for n in self.business["records"].get("never_contact", [])]
-        texts = [(self.dir / "brief.md").read_text()] + [e.value for e in self.mem.current("business", "business", "rule_learned")]
+        texts = self._said()
         said = [s for t in texts for s in re.split(r"(?<=[.!?;])\s+|\n+", t) if _LEAVE.search(s)]
         at = self.clock.isoformat()
         for p in self.store.pipeline():
@@ -563,6 +587,7 @@ class Session:
             self._notice(f"change:{text[:40]}", f"Your change was not applied: {e}. The entry before it stays live.")
             return "refused; the entry stays as it was"
         self.reg = self.ex.reg = self.assembler.reg = self.policy.reg = reg
+        self.ex.check_kinds(self.clock)
         return f"owner and product entries are now version {self.business['version']} ({how})"
 
     def _call(self, eid: str, p: dict[str, Any]) -> bool:
@@ -614,6 +639,7 @@ class Session:
             self.held, self.recovered_at = False, now
             done = self.ex.recover(now)
             self._trace(now, f"outbox-retry:{now.isoformat()}", "; ".join(f"{o.key}: {o.status}" for o in done))
+        self._keep_kinds_out()
         ran = bool(self.ex.run_pending(now, limit=1)) or bool(self.store.pending_events(now.isoformat()) and not self.store.killed())
         self._ask_approvals()
         self._sync()

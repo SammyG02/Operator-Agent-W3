@@ -265,3 +265,25 @@ def test_a_model_that_keeps_failing_rests_longer_each_time(tmp_path):
     f.answers, f.t = [OK], f.t + 200
     m.complete(**ASK)
     assert m.cfg["profiles"]["mid"][0] not in m.misses
+
+
+def test_a_model_that_is_mostly_busy_goes_to_the_back_and_returns_when_it_recovers(tmp_path):
+    """24 Dec: the first model in line refused two tries out of three, and each refusal used a request (D86)."""
+    f, m = client(tmp_path, OK)
+    first, second = m.cfg["profiles"]["mid"][:2]
+    busy = {"on": True}
+
+    def send(url, key, b, timeout):
+        f.seen.append(b["model"])
+        if b["model"] == first and busy["on"]:
+            raise Failed("HTTP 429", 45)
+        return OK
+    m.send = send
+    for i in range(20):
+        m.complete(**{**ASK, "prompt": str(i)})
+        f.t += 300                      # every rest is over before the next step
+    assert f.seen.count(first) == 3 and f.seen.count(second) == 20
+    busy["on"] = False
+    m.recent[first] += [True, True, True]
+    m.complete(**ASK)
+    assert f.seen[-1] == first

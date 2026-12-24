@@ -868,3 +868,15 @@ only asks for an answer, so it passed; in a real run a "no" ends the run at once
 (4) After a restart an open run always carries on; `expires_at` may be virtual time, so it is not compared with our clock.
 Options for (1): refuse clearly, or accept and wait. Accepting costs nothing when the start is really broken, and saves the run when only
 our reading of it is. Lesson: a passed check is not proof, so read what was sent. Connects to: S2, S5, CLAIMS gap 37.
+
+**D86. More than half of our free model requests were wasted; the order of the models was wrong.** (24 Dec)
+Samuel noticed that Week 2 never ran into the daily limit and asked for a check. Our four real-model months took 1,494 tries for 657
+answers, 2.3 each. The first model in line, particle-1, refused 556 times (HTTP 429, busy) and answered 277. A refused request still
+counts towards the day. The probe that put it first had tried each model on one prompt only.
+(1) nemotron-3.5-super-vl and nemotron-3-nano-omni now go first: 249 answers to 90 failed tries, and 113 to 26.
+(2) A model that failed more than half of its last 8 tries is asked after the others, whatever the list says.
+(3) Room for thinking goes from 2,000 to 4,000 tokens: 92 answers came back empty or cut off, and each cost a request.
+Week 2 made 1,447 free calls over three days, led by nemotron models, and 8,987 calls on paid ones, which have no daily limit.
+Expected: about 1.3 tries per answer, so a month near 220 requests. That is a calculation from the logs, not yet measured. Options were a
+paid model (no spending has been approved) or fewer steps (they are the work itself). Cost: the new first model is slower, about 20
+seconds against 10 to 14. Connects to: D77, D81, CLAIMS gap 36.

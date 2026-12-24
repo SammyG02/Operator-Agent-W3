@@ -133,6 +133,7 @@ class OpenRouter:
         self.send, self.clock, self.sleep = send, clock, sleep
         self.resting: dict[str, float] = {}
         self.misses: dict[str, int] = {}  # failures in a row, per model
+        self.recent: dict[str, list[bool]] = {}   # the last tries of each model, newest last
         self.sent = 0
         self.stopped: str | None = None
         self.log: list[dict[str, Any]] = []   # every attempt: model, seconds, result
@@ -192,6 +193,14 @@ class OpenRouter:
             raise ModelUnavailable("no model answered in time: " + ("; ".join(tried) or "waiting for a free slot"))
         self.sleep(seconds)
 
+    def _tried(self, model: str, ok: bool) -> None:
+        self.recent[model] = [*self.recent.get(model, []), ok][-8:]
+
+    def _unreliable(self, model: str) -> bool:
+        """More than half of its last tries failed: asked only after the others, since every failed try costs a request (D86)."""
+        last = self.recent.get(model, [])
+        return len(last) >= 3 and sum(last) * 2 < len(last)
+
     def complete(self, **kw: Any) -> ModelReply:
         try:
             return self._complete(**kw)
@@ -216,7 +225,7 @@ class OpenRouter:
         while len(tried) < self.limits["attempts_per_call"]:
             if self.stopped:
                 raise ModelLimit(self.stopped)
-            model = next((m for m in chain if self.resting.get(m, 0) <= self.clock()), None)
+            model = next((m for m in sorted(chain, key=self._unreliable) if self.resting.get(m, 0) <= self.clock()), None)
             if model is None:  # all are resting: wait for the first to be ready again
                 self._wait(min(self.resting[m] for m in chain) - self.clock() + 0.1, end, tried)
                 continue
@@ -233,6 +242,7 @@ class OpenRouter:
             except Failed as f:
                 # Each failure in a row doubles the rest, so a busy model stops eating the day's requests (D81). The cap
                 # stays under the deadline: a step still waits for a model before it gives up.
+                self._tried(model, False)
                 self.misses[model] = self.misses.get(model, 0) + 1
                 self.resting[model] = self.clock() + max(f.rest, min(f.rest * 2 ** (self.misses[model] - 1), 120))
                 tried.append(f"{model}: {f}")
@@ -241,6 +251,7 @@ class OpenRouter:
             took = round(self.clock() - t0, 1)
             self.log.append({"model": model, "agent": agent, "s": took, "result": "ok"})
             self.misses.pop(model, None)
+            self._tried(model, True)
             reply.meta.update({"seconds": took, "attempts": len(tried) + 1, "failed": tried})
             if saved and reply.cost_usd is not None:
                 saved.parent.mkdir(parents=True, exist_ok=True)

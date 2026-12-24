@@ -49,6 +49,7 @@ RESERVED = {"to", "text", "claims", "template", "tool", "prospect", "refs", "age
 MODEL_RETRIES = (timedelta(minutes=10), timedelta(hours=1), timedelta(hours=4))
 # Stages after which a deferred message is no longer wanted.
 CLOSED = ("declined", "opted_out", "handed_to_owner")
+CONFIRMS = "it may confirm a call that still waits for you"     # on a message that was written together with a booking that waits
 _NUMBER = {"no": "0", "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"}
 
 
@@ -556,7 +557,7 @@ class Executor:
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
                                               prospect, context.refs, now, waits if call.tool in SENDS else None))
             if call.tool == "book_call" and trace["actions"][-1].get("approval"):
-                waits = "it may confirm a call that still waits for you"   # D96
+                waits = CONFIRMS   # D96
             unbooked = unbooked or (call.tool == "book_call" and "not booked:" in str(trace["actions"][-1]["outcome"]))
         unusable = trace.get("unanswered") or (
             trace.get("invalid_calls") and all(a["outcome"].startswith("refused") for a in trace["actions"]))
@@ -1256,7 +1257,11 @@ class Executor:
                 # They said yes to this time and wait for a word (D95): their message is answered once more with other
                 # times to offer; when that was already the second answer, the owner has it.
                 why = f"the call was NOT booked: {result.get('reason', 'the calendar refused')}. Say sorry and offer one other time from the list"
-                if ":event:redraft:" in key:
+                if self.store.prospect(pr)["stage"] == "handed_to_owner":     # no agent writes to them now, so the owner must hear of it (D106)
+                    self.mem.write("work", "owner", "owner_notice", f"not_booked:{key}", f"The call with {pr} at {a.get('slot', '?')} was NOT booked: "
+                                   f"{result.get('reason', 'the calendar refused')}. They said yes to that time and wait for another one.",
+                                   source="executor", source_kind="system", at=at)
+                elif ":event:redraft:" in key:
                     self._to_owner(pr, at, f"two times for a call could not be booked; {why}"[:300])
                 else:
                     self._write_again(Action(tool="send_reply", agent="prospect", prospect=pr, source_is_prospect_text=True), why,
@@ -1563,6 +1568,16 @@ class Executor:
             with self.store.tx("too_late"):
                 self.store.mark_approval_stale(ap_id, _iso(now), f"it speaks of {gone}, which has passed")
                 self._write_again(action, f"it spoke of {gone}, which has passed", now)
+        elif action.tool in SENDS and (booking := self._its_booking(ap_id)) != "booked":
+            if booking == "open":
+                due = now + timedelta(hours=1)
+                self.store.add_event(f"{event_id}:retry", "approval_retry", _iso(due), {"approval": ap_id}, _iso(now))
+                rec["outcome"] = "approved but deferred: the call it speaks of is not booked yet"
+            else:
+                rec["outcome"] = "not sent: the call it speaks of was not booked"
+                with self.store.tx("not_booked"):
+                    self.store.mark_approval_stale(ap_id, _iso(now), "the call it speaks of was not booked")
+                    self._write_again(action, "the call was NOT booked. Say sorry and offer one other time from the list", now)
         elif action.tool == "submit_order" and decision.allowed_now and (words := self._called_off(action, self.store.approval(ap_id))):
             rec["outcome"] = "not carried out: they wrote since it was queued; " + self._order_back(ap_id, f"they wrote since: \"{words}\"", now)
         elif decision.allowed_now:
@@ -1581,6 +1596,23 @@ class Executor:
                 if self._old_prices(action.tool, action.prospect, action.text):
                     self._price_moved(action.tool, action.prospect, ap_id, now)
         return rec
+
+    def _its_booking(self, ap_id: str) -> str:
+        """A message that waited because it may confirm a call goes out only when that call is booked (D106). The hour may be gone by the
+        time the owner says yes, or the owner may say yes to the message first. Every other message counts as "booked": nothing to wait for."""
+        if CONFIRMS not in json.loads(self.store.approval(ap_id)["reasons"]):
+            return "booked"
+        step = ap_id.rsplit(":", 1)[0]
+        state = "not booked"
+        for ap in self.store.db.execute("SELECT id, state, proposal FROM approvals WHERE json_extract(proposal,'$.tool')='book_call' AND substr(id,1,?)=?",
+                                        (len(step) + 1, step + ":")).fetchall():
+            row = self.store.outbox_get(self._approved_key("book_call", json.loads(ap["proposal"]).get("prospect"), ap["id"]))
+            if row is not None and row["state"] == "done":
+                if json.loads(row["result"] or "{}").get("booked", True):
+                    return "booked"
+            elif ap["state"] == "waiting" or (ap["state"] == "approved" and (row is None or row["state"] != "failed")):
+                state = "open"
+        return state
 
     def retry_approved(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
         ap_id = data["approval"]

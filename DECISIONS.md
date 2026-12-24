@@ -1151,3 +1151,11 @@ Connects to: S5, D87, D94, D99, D101, CLAIMS gaps 48 and 49.
 *Later the same night:* Samuel preferred one mixed story over separate cases, played on the LangGraph branch, so that our rules and the thinking for several customers at once are tried together. `tools/rehearse_mixed.py` has five customers and two busy moments:
 five mails at once, then six things at once with a stop and a new price among them. With fixed answers, one at a time and four at once ended the same and sent the same texts (18 of 21 prepared answers were used).
 It also shows, one at a time as well, that an hour offered to one customer goes to another who says yes to it first. Nobody is booked twice. The tutors recommended LangGraph; the branch is kept as an option we can switch to, and main stays as it is until Samuel chooses.
+
+**D106. Two faults the first real run on LangGraph led to.** (24 Dec)
+The run ended with one order instead of two, and it showed a case the mixed story did not have. Both faults are in our own steps, not in LangGraph.
+1. The customer agreed and the owner approved, but the pilot agent wrote "I need the run_id" and made no call. The order was lost in silence. Now it is asked once more, and told that code fills in the ids. If it still orders nothing, the owner is told.
+2. A team that is with the owner says yes to a time. The booking and "I've booked our call" both wait. Another customer takes the hour, the owner approves both, and the message went out although there was no call. Now that message goes out only when its booking is done, in whatever order the owner decides. If the hour is gone, the owner is told.
+Options for 2: trust the owner to notice, or let code check the calendar's answer (chosen: the owner can not see that the hour has gone).
+Cost: one more model question when an order is missing; a confirmation may go out an hour later than the yes.
+Connects to: S5, D82, D88, D95, D96, D99.

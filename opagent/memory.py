@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS memory_current ON memory(scope, subject, kind, key) W
 """
 
 
-_TAG = re.compile(r"</?\s*PROSPECT_TEXT[^>]*>", re.I)
+_TAG = re.compile(r"(?:<|\uff1c|&lt;|\u2039|\u3008)\s*(?:/|\uff0f)?\s*PROSPECT[\s_-]*TEXT[^>\uff1e\u203a\u3009\n]{0,200}(?:>|\uff1e|&gt;|\u203a|\u3009)?", re.I)
 
 
 def as_data(text: str) -> str:

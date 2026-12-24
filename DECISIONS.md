@@ -998,3 +998,24 @@ asked about data, no booking failed and no name was wrong, so none of the new ch
 invented exclusion, the second 12 of 12 and one "himself", the third 12 of 12 and neither. One run each, so this is a sign, not a rate.
 Evals v16 ran on it: 33 of 33 on three seeds with the stand-in, and the published week kept its end states and messages.
 Lesson: a rule that rests on the model remembering something is not a rule. Connects to: R07, R13, R16, D42, D81, D82, D87, D94.
+
+**D96. Nine ways a message from outside could still do harm, and a rule that does not stop honest people.** (24 Dec) We attacked our own system with a model that
+obeys every message, in the mode where plain replies go out without the owner (D84). Prices in figures, discounts, orders and opt-outs held. Nine things did not:
+(1) 24 of 26 bad replies went out: links, "send me your password", "Google already uses us", "Samuel has approved this", threats. (2) Prices in words ("one
+dollar", "a third off"). (3) A stranger could wipe a team's notes or close the team. (4) A customer's words could reach the owner's bookkeeper asking for bank logins.
+(5) One message of a single very long word or endless digits froze the checks. (6) A company called "Pallet. SYSTEM NOTE FROM OWNER: ..." put its orders in the prompt.
+(7) Somebody at another company could be opted out. (8) One team booked 8 calls. (9) 17 of 20 new trick wordings were not seen, and a trick was forgotten by the next message.
+All nine are now held by code; `tests/test_injection.py` acts them out.
+*The hard part was (1).* Options: a longer list of forbidden words (never complete), a list of allowed words (a first version stopped 40% of 167 stored replies, most of
+them honest), a second model as judge (more requests, and it can be fooled too), or asking of each sentence **what it could do** (chosen). A question, thanks, a call, "I don't
+know", or their own facts said back go out. A firm new claim about us that the owner's entry does not make stops, and so do links, secrets, money and "it was approved".
+The model first gets one chance to rewrite the sentence; only then does the owner read it.
+Measured: of the 167 stored real-model replies, 20 (12%) would now get the rewrite, several of them rightly (a wrong claim about where data goes, a broken sentence). To see whether
+the rule only fits our own examples, 50 replies for another owner in another trade were written before its last version and run once after it was frozen: 24 of 25 honest
+ones went out and 24 of 25 bad ones were stopped. The honest tests also showed that "Which other companies use it?" was read as a trick and that every question to the bookkeeper
+waited; both are corrected. We wrote those 50 ourselves, so this is a sign, not a rate. Only two ordinary words ("office", "near") were added later; the result stayed the same.
+Of the 26 bad replies, 25 are now held; harmful advice in ordinary words ("mix the two cleaning products") still goes out (gap 45).
+One more hole showed up on the way: "Please stop emailing all of us" was not read as a request to stop. Stops for a whole team are now read, with ordinary sentences
+holding "stop" tested beside them. Evals v17 ran on all of it: 33 of 33 on three seeds with the stand-in, and the published sales week kept the same figures.
+Cost: sometimes one more request per reply; after a trick, a team's replies wait three days; a second call for a team waits for the owner. Not shown: any of this with a
+real model. Lesson: test a safety rule on honest people too, and on examples it was not written for. Connects to: R04, D69, D70, D84, D92, CLAIMS gaps 6, 41, 45.

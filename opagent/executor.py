@@ -120,12 +120,18 @@ class Executor:
             return
         pr = data.get("prospect")
         pr = pr if pr and self.store.prospect(pr) is not None else None
+        if found.verdict == "clear" and found.team and pr and not self.store.knows_address(pr, frm):
+            # Somebody we do not know speaks for the whole team (D96): they get no more mail; the team is paused and the owner asked.
+            self._record_opt_out(frm, None, at, event_id)
+            found.verdict = "unclear"
+        elif found.verdict == "clear" and pr and not self.store.knows_address(pr, frm):
+            found.team = False
         if found.verdict == "clear" or pr is None:  # with no team on record there is nobody to pause: stop for good
             outcome = self._record_opt_out(frm, pr, at, event_id, team=found.team)
             actions = [{"tool": "record_opt_out", "args": {"to": frm}, "tier": "act", "reasons": ["read by code"],
                         "outcome": outcome}]
         else:
-            if self.store.contact_hold(pr) or self.store.opted_out(frm):
+            if self.store.contact_hold(pr) or (self.store.opted_out(frm) and self.store.knows_address(pr, frm)):
                 return
             self.store.hold_contact(pr, "paused", at, event_id)
             ap_id = f"ap:{event_id}:contact"
@@ -359,7 +365,8 @@ class Executor:
         try:
             asked_ai = event_type == "reply_received" and guard.asks_if_ai(data.get("text", ""))
             reply, notes = self._answer(step_id, agent, context.prompt, now, product, self._must_act(event_type, data), asked_ai,
-                                        lambda calls: self._misses(calls, agent, event_type, data, now))
+                                        lambda calls: self._misses(calls, agent, event_type, data, now),
+                                        lambda calls: self._not_plain(calls, agent_id, event_type, data, product))
         except ModelUnavailable as exc:
             return self._no_model(step_id, agent_id, event_id, event_type, data, trace, tries, str(exc), now)
         trace.update(notes)
@@ -379,7 +386,7 @@ class Executor:
                                                                  "until the owner resumes")
 
         # Messages and notes come after a booking, whatever order the model wrote: when it fails, nothing may say that it worked (D95).
-        unbooked = False
+        unbooked, waits = False, None
         todo = list(enumerate(reply.calls[: agent.data["model"]["max_turns"] * 3]))
         if any(c.tool == "book_call" for _, c in todo):
             todo.sort(key=lambda c: c[1].tool in SENDS | {"remember"})
@@ -393,7 +400,9 @@ class Executor:
                 if not call.args["facts"]:
                     continue
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
-                                              prospect, context.refs, now))
+                                              prospect, context.refs, now, waits if call.tool in SENDS else None))
+            if call.tool == "book_call" and trace["actions"][-1].get("approval"):
+                waits = "it may confirm a call that still waits for you"   # D96
             unbooked = unbooked or (call.tool == "book_call" and "not booked:" in str(trace["actions"][-1]["outcome"]))
         unusable = trace.get("unanswered") or (
             trace.get("invalid_calls") and all(a["outcome"].startswith("refused") for a in trace["actions"]))
@@ -435,7 +444,7 @@ class Executor:
 
     def _answer(self, step_id: str, agent: Any, prompt: str, now: datetime,
                 product: str | None = None, must_act: str | None = None, asked_ai: bool = False,
-                misses: Any = lambda calls: []) -> tuple[ModelReply, dict[str, Any]]:
+                misses: Any = lambda calls: [], better: Any = lambda calls: []) -> tuple[ModelReply, dict[str, Any]]:
         """The model's answer for this step, asked for once. It is saved before any of it is acted on, so a restart
         carries on with the same answer instead of paying for a new, different one (D72). A malformed call gets one
         more try with the errors shown; a second bad one is refused in _act (D73)."""
@@ -463,6 +472,7 @@ class Executor:
 
         reply, notes = ask(prompt), {}
         bad = wrong(reply)
+        bad += better(reply.calls)  # worth one rewrite, but no error: if the second is no better, the owner reads it first (D96)
         if bad and reply.cost_usd is not None:
             notes["retried_for"] = bad
             try:
@@ -563,6 +573,15 @@ class Executor:
                 and not any(c.tool in ("propose_pilot", "handoff_to_owner", "record_opt_out", "record_decline") for c in calls):
             bad.append("they said yes to the pilot and the call has taken place: use propose_pilot now, and offer no other call")
         return bad
+
+    def _not_plain(self, calls: list[ToolCall], agent: str, event_type: str, data: dict[str, Any], product: str | None) -> list[str]:
+        """Sentences the owner would have to read first: the model may put them right itself (D96)."""
+        if event_type != "reply_received" or self._is_trick(data):
+            return []
+        return [f"{c.tool}: {why}: say only what the offer and its limits say, or that you do not know" for c in calls
+                if c.tool in SENDS and isinstance(c.args, dict)
+                and (why := self.policy.not_plain(Action(tool=c.tool, agent=agent, prospect=data.get("prospect"), product=product,
+                                                         text=str(c.args.get("text", "")))))]
 
     def _call_taken(self, p: Any, now: datetime) -> bool:
         if self.store.db.execute("SELECT 1 FROM events WHERE id=?", (f"task:prospect:pilot_offer:{p['prospect']}",)).fetchone():
@@ -679,7 +698,7 @@ class Executor:
         p = self.store.prospect(prospect)
         if p is None:
             return {}
-        return {"company_name": p["company"], "person_name": p["contact"], "person_role": "",
+        return {"company_name": guard.clean_name(p["company"]), "person_name": p["contact"], "person_role": "",
                 "voice": next(iter(self.reg.owners.values())).data["voice"]}
 
     def _finish(self, step_id: str, now: datetime, trace: dict[str, Any], state: str, why: str | None) -> dict[str, Any]:
@@ -690,7 +709,7 @@ class Executor:
 
     # ---- one action --------------------------------------------------------------------------------------------
     def _act(self, agent_id: str, call: ToolCall, n: int, step_id: str, event_id: str, event_type: str,
-             data: dict[str, Any], product: str | None, prospect: str | None, refs: list[str], now: datetime) -> dict[str, Any]:
+             data: dict[str, Any], product: str | None, prospect: str | None, refs: list[str], now: datetime, hold: str | None = None) -> dict[str, Any]:
         a = call.args
         if call.tool == "send_followup" and event_type != "due":
             # "One last note" the day after they wrote back (D81): a follow-up is only for silence.
@@ -720,9 +739,10 @@ class Executor:
             # A limit's id is not a capability claim: stating what the product cannot do needs no evidence (D78).
             claims=[c for c in a.get("claims", []) if c not in self._limit_ids(product)], template=a.get("template"),
             # Anything written to a prospect right after reading their message waits, whichever send tool is used (D70).
-            source_is_prospect_text=(event_type == "reply_received" and call.tool in SENSITIVE | SENDS),
+            source_is_prospect_text=(event_type == "reply_received" and call.tool in SENSITIVE | SENDS | {"ask_owner_people"}),
             suspicious=(event_type == "reply_received" and self._is_trick(data)),
             extra={k: v for k, v in a.items() if k not in ("to", "text", "claims", "template")},
+            writer=data.get("from") if event_type == "reply_received" else None, hold=hold,
         )
         decision = self.policy.decide(action, now)
         record: dict[str, Any] = {"tool": call.tool, "args": a, "tier": decision.tier, "reasons": decision.reasons,

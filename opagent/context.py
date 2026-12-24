@@ -64,12 +64,14 @@ class Context:
                 "slots": [s.__dict__ for s in self.slots], "refs": self.refs, "kept_out": self.kept_out}
 
 
-_WRAP_CLOSE = re.compile(r"</?\s*PROSPECT_TEXT[^>]*>", re.I)
+_WRAP_CLOSE = re.compile(r"(?:<|\uff1c|&lt;|\u2039|\u3008)\s*(?:/|\uff0f)?\s*PROSPECT[\s_-]*TEXT[^>\uff1e\u203a\u3009\n]{0,200}(?:>|\uff1e|&gt;|\u203a|\u3009)?", re.I)
+_HIDDEN = re.compile(r"[\u200b-\u200f\u2060\ufeff\u00ad]")   # invisible characters, which could hide a tag from the line above (D96)
 
 
 def wrap_untrusted(text: str, source: str) -> str:
     """Mark outside text as data. A closing tag hidden inside the text is removed so it cannot end the wrapper early."""
-    clean = _WRAP_CLOSE.sub("[tag removed]", text)
+    clean = _WRAP_CLOSE.sub("[tag removed]", _HIDDEN.sub("", text))
+    source = re.sub(r"[<>\"\n]", "", source)[:120]
     return f'<PROSPECT_TEXT source="{source}">\n{clean}\n</PROSPECT_TEXT>'
 
 

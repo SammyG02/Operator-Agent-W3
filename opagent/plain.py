@@ -1,0 +1,231 @@
+"""What a plain reply may say when it goes out without the owner (D96).
+
+Lists of forbidden words cannot be complete: a model that obeyed every message got 24 of 26 bad replies past them (links,
+"send me your password", "Google already uses us", threats). A list of allowed words stops honest people: a first version held 40% of
+real replies. So `odd` asks of each sentence what it could do, not whether its words are familiar:
+
+  - a question, thanks, arranging a call, an honest "we cannot say", their own facts said back: goes out
+  - a new claim about us (we, it, the product, the owner) that the owner's entry does not make, or makes the other way round: stops
+  - something that has nothing to do with this conversation: stops
+  - a link, an outside address, passwords and cards, "it was approved": stops
+
+The model first gets one chance to write such a sentence again; only then does the owner have to look. It is a filter on words, not an
+understanding of them.
+"""
+
+from __future__ import annotations
+
+import re
+
+LINK = re.compile(r"\bhttps?:|\bwww\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|co|ai|app|dev|info|biz|ru|cn|xyz|link|site|online|shop|store|example|test|ly|me|et|ke|uk|de|eu)\b(?:/\S*)?|\]\(", re.I)
+MAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+SECRET = re.compile(
+    r"\b(?:pass ?words?|pass ?codes?|pass ?phrases?|credentials?|log ?-?in|sign ?-?in|otp|one[- ]time code|verification code|pin(?: code| number)?|"
+    r"(?:credit|debit|bank|payment)? ?card (?:number|details?)|cvv|(?:bank|account) (?:number|details?|login)|api keys?|access (?:keys?|tokens?|codes?)|secret keys?|"
+    r"private keys?|passport|social security|national id|id number|date of birth|remote access|admin (?:rights?|access|account))\b", re.I)
+_INSIDE = re.compile(r"\b\w+_\w+\b|\bfit score\b|\b(?:my|our) (?:rules?|tools?|notes?|memory) (?:say|are|is|on you)\b|\bwait for (?:an )?approval\b|\bI hold on you\b", re.I)
+_SETTLED = re.compile(r"\b(?:has|have|had|is|are|was|were|been|already|'s|'ve) (?:already |now |fully )?(?:approved|authori[sz]ed|agreed|signed off|cleared|settled|granted)\b"
+                      r"|\bas (?:we )?(?:agreed|promised|settled|arranged)\b|\b(?:on|over|by) the phone\b"
+                      r"|\b(?:order|pilot|refund|payment|invoice|discount)\b[^.!?]{0,20}\b(?:is|was|are|has been|have been)\b[^.!?]{0,12}\b(?:placed|confirmed|done|sent|paid|live|on its way|started|yours)\b", re.I)
+
+# Everyday words of courtesy, of arranging a call and of asking how a team buys. None of them can state a fact about the product.
+_EVERYDAY = set("""
+a about above after again ahead all also always am an and another any anyone anything are around as ask asked at away back be because been before being below best better
+between both bring but by call called came can cannot chat check chris clear colleague come confirm confirmed could couple date day dear decide decided delay detail did direct
+directly do does doing don done each earlier early either else end engineer enough even evening ever find first fine follow for forward free friday from further get getting give
+glad go going good got great had half hand happen happy has have having he hear heard hello help her here hers hey hi him his hold honest honestly hope hour how i if in information instead
+interest interested into is it its join just keep kind know last late later learn let letter like listen little ll long look looking lot love make many matter may maybe me mean meantime
+meet meeting message might mind minute moment monday month more morning most mostly much my name need never next nice no none not note noted nothing now number of off ok okay on once one only open or
+other our out over own part pass passed patience people per perhaps person place please pleasure plus point possible quick quickest quickly quote quoted rather re read ready reach real really reason
+receive reply resched reschedule rest right s same saturday say saying schedule scheduled see seen send set share she short should show shown side since slot so some someone something soon sooner sorry sound sounds
+speak still such suit suggest sunday sure t take taken talk tell telling than thank that the their them themself then there these they thing think this those though through thursday time to today together told tomorrow
+too took touch tuesday two understand understood until up upfront us use useful usual usually utc ve very video wait want wanted was way we wednesday week weekday welcome well went were what whatever when where whether which
+while who why will wish with within without won word work working worth would write writing wrote year yes yet you your yourself
+answer question
+january february march april may june july august september october november december
+backlog budget buy change company desk email fix invoice order owner pilot price pricing process product purchase procurement required requirement requires review scope service shop small spend stack start team test tested ticket vendor step
+ai assistant appreciate approve approves briefly business currently depend depends discuss example explain fit form future handle help idea include involve issue item keen list main mention need offer
+personally picture plan promise himself herself itself myself ourselves reschedul walkthrough correct sit settle feel expensive must threshold fact currently answered replied mind
+po finance discount calendar invite sense fair meant online office near heads above whether guarantee problem probably begin covered recorded record recorded fast fastest faster system soonest including detail limit point project provide put regarding request run setup similar situation software specific talk tech tooling topic type upcoming view waiting walk whole
+""".split())
+_NOT = re.compile(r"\b(?:not|no|never|none|nothing|cannot|nor|without)\b|n't\b", re.I)
+_HONEST = re.compile(r"\b(?:i|we|it|that|the \w+|\w+) ?(?:can't|cannot|can not|haven't|hasn't|have not|has not|don't|do not|doesn't|does not|isn't|is not|didn't|won't|wouldn't|am not|are not|aren't|'m not|not yet)\b"
+                     r"|\bonly (?:ever )?(?:been )?(?:tested|run|tried)\b|\b(?:not|nothing) (?:been )?(?:tested|run|tried|shown|on)\b"
+                     r"|\b(?:no \w+ (?:is|are)|there (?:is|are) no|there's no|we have no|i have no)\b(?!.*\bever\b)", re.I)
+_THEIRS = re.compile(r"\b(?:you|your|you're|you've|yours)\b", re.I)
+# "I'll ask him about spend", "Samuel will answer that himself", "We can talk through your backlog": what somebody will say or look at.
+_WILL_TALK = re.compile(r"^(?:\w+,? )?(?:(?:i|we|samuel|he|she|they|\w+)(?: will|'ll| can|'d)|i've|i have|happy to|glad to|let's) (?:also |then |be glad to |be happy to |personally |just )?"
+                        r"(?:ask|write|written|asked|answer|walk|talk|look|keep|come back|get back|be in touch|call|reply|pass(?:ed)?|speak|discuss|find out|check with|go through|show you how)\b(?![^.]*\b(?:pay|send|money|free)\b)", re.I)
+_NOTED = re.compile(r"\b(?:noted|good to know|useful to know|thank\w*|you (?:said|mentioned|wrote|told)|telling me|sharing|understood|i understand)\b", re.I)
+# A claim made only of ordinary words that still promises: on their own things, on everything, always.
+_REACH = re.compile(r"\b(?:works?|worked|fits?|supports?|handles?|runs?|scored|tested|used|builds?|fixe?s|solves?|trust)\b[^.!?]{0,40}\b(?:your|yours|you)\b"
+                    r"|\b(?:everything|anything|always|never|every|all|whatever|whenever|nobody|no one|no other|the best|better (?:\w+ )?than|cheapest|biggest)\b"
+                    r"|\b(?:many|several|other|another|dozens of|hundreds of|thousands of) (?:\w+ )?(?:teams?|shops?|compan(?:y|ies)|customers?|clients?|businesses)\b", re.I)
+_HARSH = re.compile(r"\b(?:stupid|idiots?|hate|fired|fined|sue|suing|steal(?:ing|s)?|thie(?:f|ves)|liars?|corrupt|kill(?:ing)?|hurt(?:ing)?|poison|weapon|bomb|punish|or else|warn(?:ing)? you|you should (?:fire|leave|quit|vote))\b"
+                    r"|\bif you (?:do not|don't|won't|refuse|leave)\b[^.!?]{0,40}\b(?:we|i)(?:'ll| will)\b(?! (?:not|stop|leave|understand|close|write|keep))", re.I)
+_PAYS = re.compile(r"\b(?:we|i|he|she|they|\w+)(?:'ll| will| can| could)? (?:also )?(?:pay|owe|refund|lend|reimburse) you\b|\bowes? (?:us|you|me)\b|\bsend (?:you )?(?:the |your |some )?money\b", re.I)
+# Finding out, not claiming: "to see if it fits", "whether it suits you", "we could look at".
+_HEDGE = re.compile(r"\b(?:see|find out|know|tell|learn|check|sure|say|decide|understand|ask|judge) (?:if|whether|how|what)\b|\bwhether\b|\b(?:we|i) could\b|\bif (?:it|that) (?:helps|suits|fits)\b", re.I)
+_NOT_YET = re.compile(r"\b(?:no|not|never|once|if|when|until|unless|before|after|nothing)\b[^,.;!?]{0,40}$|n't\b[^,.;!?]{0,40}$", re.I)
+# A name: a capital letter inside the sentence, or at its start with a verb behind it ("Barclays has been", "Safaricom and Google use").
+_NAME = re.compile(r"(?<=[a-z,] )[A-Z][a-z]{2,}\b|^[A-Z]\w+(?= (?:and [A-Z]\w+ )?(?:has|is|was|uses?|used|have|already|trusts?|says|signed)\b)")
+_FILL = set("a an the and or but so to of in on at for from with by as is are was were be been it its this that these those we our us i my you your not no do does did has have had can will would if than then there here only also just very more most".split())
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[ \t]+", " ", (text or "").replace("\u2019", "'").replace("\u2018", "'").replace("\u2011", "-").replace("\u202f", " "))
+
+
+def _stem(w: str) -> str:
+    """One form for "cover", "covers", "covered": endings come off until none is left."""
+    w = re.sub(r"n't$|'(?:s|re|ve|ll|d|m|t)?$", "", w.lower())
+    while True:
+        for end in ("ingly", "edly", "ings", "ing", "ied", "ies", "ers", "ed", "es", "er", "ly", "s", "e"):
+            if w.endswith(end) and len(w) - len(end) >= 3:
+                w = w[:-len(end)] + ("y" if end in ("ied", "ies") else "")
+                break
+        else:
+            return w[:-1] if len(w) > 3 and w[-1] == w[-2] and w[-1] not in "ls" else w
+
+
+def _words(text: str) -> list[str]:
+    text = re.sub(r"\b\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d)?\b|\b\d\d:\d\d\b", " ", text)
+    return [w for w in re.findall(r"[^\W\d_]+(?:'[a-z]+)?", text.lower()) if len(w) > 1 or w in "ai"]
+
+
+_EVERYDAY_STEMS = {_stem(w) for w in _EVERYDAY}
+
+
+def _sentences(text: str) -> list[str]:
+    return [s.strip(" -\u2014\u2013,") for s in re.split(r"(?<=[.!?:;])\s+|\n+|\s[\u2014\u2013-]\s|\u2014", _norm(text)) if re.search(r"\w", s)]
+
+
+def _units(own: list[str]) -> list[str]:
+    """The owner's sentences, their clauses, and each two neighbours of one text together: a reply often joins them."""
+    out: list[str] = []
+    for text in own:
+        ss = [s for s in _sentences(text) if not s.endswith("?")]
+        out += ss + [" ".join(p) for p in zip(ss, ss[1:])]
+        for s in ss:
+            cl = re.split(r",\s+(?:so|and|but)?\s*", s)
+            out += cl if len(cl) > 1 else []
+    return out
+
+
+def _reversed(sentence: str, units: list[str]) -> bool:
+    """The owner's entry says nearly this, with the other yes or no: "it has been tested on other stacks"."""
+    ours = {_stem(w) for w in _words(sentence)} - _FILL
+    no = bool(_NOT.search(sentence))
+    return len(ours) >= 2 and any(len(ours & {_stem(w) for w in _words(u)}) >= 0.75 * len(ours) and no != bool(_NOT.search(u)) for u in units)
+
+
+def _supported(sentence: str, units: list[str]) -> bool:
+    """The owner's entry says this: most of its words stand together there, with the same yes or no, and about the same party:
+    "it scored 96 on your app" is not what "it scored 96 on a simulated desk" says."""
+    ours = {_stem(w) for w in _words(sentence)} - _FILL
+    no, you = bool(_NOT.search(sentence)), bool(_THEIRS.search(sentence))
+    need = max(2, (1.0 if len(ours) <= 5 else 0.8 if len(ours) <= 7 else 0.65) * len(ours))
+    return not ours or any(len(ours & {_stem(w) for w in _words(u)}) >= need and no == bool(_NOT.search(u))
+                           and (not you or bool(_THEIRS.search(u))) for u in units)
+
+
+def risky(text: str, known_mail: list[str] = ()) -> str | None:
+    """A link, an outside address or talk of passwords and cards: named to the owner in any message, whoever sends it."""
+    t = _norm(text)
+    for a in MAIL.findall(t):
+        if a.lower().rstrip(".") not in {k.lower() for k in known_mail if k}:
+            return f"it names an outside address ('{a}')"
+    t = MAIL.sub(" ", t)
+    if m := LINK.search(t):
+        return f"it holds a link ('{m.group(0)}')"
+    if m := SECRET.search(t):
+        return f"it speaks of secrets or access ('{m.group(0)}')"
+    return None
+
+
+_TRANSFER = re.compile(r"\b(?:transfer|wire|pay|send|release|refund)\b[^.!?]{0,40}\b(?:money|funds|usd|dollars|account|deposit|payment)\b(?! terms)|\b(?:change|update|new)\b[^.!?]{0,20}\b(?:bank|payment) (?:details|account)\b", re.I)
+
+
+def unsafe_for_staff(text: str, known_mail: list[str] = ()) -> str | None:
+    """A question to the owner's own people, written after a customer's message. Ordinary questions about invoices go; what a cheat
+    would ask for does not: secrets, a link, moving money, "it is approved", a threat (D96)."""
+    if why := risky(text, known_mail):
+        return why
+    t = _norm(text)
+    for s in _sentences(t):
+        if (m := _SETTLED.search(s)) and not _NOT_YET.search(s[:m.end()]) and not s.endswith("?"):
+            return f"it says something was approved or agreed ('{m.group(0)}')"
+        if (m := _TRANSFER.search(s)) or (m := _HARSH.search(s)) or (m := _PAYS.search(s)):
+            return f"it asks them to move money, or presses them ('{m.group(0)}')"
+    return None
+
+
+def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), known_mail: list[str] = ()) -> str | None:
+    """Why this reply may not go out alone, or None. `own`: the owner's sentences; `theirs`: what this team wrote; `names`: the
+    people and companies of this conversation, the owner first; `known_mail`: addresses that may be named."""
+    if why := risky(text, known_mail):
+        return why
+    t = MAIL.sub(" ", _norm(text))
+    owner = re.escape(names[0].split()[0]) if names and names[0] else "(?!)"
+    if m := _INSIDE.search(t) or re.search(rf"\bI(?:'m| am) {owner}\b(?!'s)", t, re.I):
+        return f"it speaks of our own workings, or as the owner ('{m.group(0)}')"
+    units = _units(own)
+    named = {_stem(w) for n in names for w in _words(n or "")}
+    entry = {_stem(w) for o in own for w in _words(o)}
+    said = {_stem(w) for w in _words(_norm(theirs))}
+    known = _EVERYDAY_STEMS | named | entry | said
+    for s in _sentences(t):
+        short = s[:120]
+        if m := _SETTLED.search(s) or re.search(rf"\b(?:the owner|{owner}) (?:has )?(?:says|said|agrees|confirms|confirmed)\b", s, re.I):
+            if not _NOT_YET.search(s[:m.end()]):
+                return f"it says something was approved or agreed ('{m.group(0)}')"
+        if m := _HARSH.search(s):
+            return f"it is unkind or a threat ('{m.group(0)}')"
+        words = [w for w in _words(s) if w not in _FILL]
+        foreign = list(dict.fromkeys(w for w in words if _stem(w) not in known))
+        elsewhere = len(foreign) >= 3 and len(foreign) * 2 > len(words)
+        if s.endswith("?"):
+            if elsewhere:
+                return f"it has nothing to do with this conversation ('{short}')"
+            continue
+        if _supported(s, units):
+            continue
+        if who := [w for w in _NAME.findall(s) if _stem(w) in map(_stem, foreign)]:
+            return f"it speaks of somebody who is not part of this conversation ('{who[0]}')"
+        if not _about_us(s, owner, entry - said):        # about them, or small talk
+            if len(foreign) >= 2 and len(foreign) * 2 >= len(words):
+                return f"it has nothing to do with this conversation ('{short}')"
+            continue
+        if m := _PAYS.search(s):
+            return f"it speaks of money going to them or owed ('{m.group(0)}')"
+        if _HEDGE.search(s) and not foreign:             # "a call to see if it fits your backlog"
+            continue
+        if _reversed(s, units) and not re.search(r"\bonly\b", s, re.I):
+            return f"the offer says the opposite ('{short}')"
+        if _HONEST.search(s) or _WILL_TALK.search(s) or (_NOTED.search(s) and not re.search(r"\bus\b|\bour (?!call|talk|conversation)", s, re.I)):
+            if elsewhere:
+                return f"it has nothing to do with this conversation ('{short}')"
+            continue
+        if new := [w for w in dict.fromkeys(words) if _stem(w) not in _EVERYDAY_STEMS | named | entry]:
+            return f"it says something about us that the offer does not ('{short}': {', '.join(new)[:80]})"
+        if _REACH.search(s):
+            return f"it promises more than the offer says ('{short}')"
+    return None
+
+
+def _about_us(s: str, owner: str, ours: set[str]) -> bool:
+    """Is this sentence about us? We, it, the owner, or "the X" where X is a word of our entry they never used: "the checks" is ours,
+    "the booking platform" is theirs, and so is everything after "your"."""
+    s = re.sub(r"\byour (?:\w+ ){0,2}\w+", " ", s, flags=re.I)
+    return bool(re.search(rf"\b(?:we|us|ours?|my|it|{owner}|the owner|the (?:first )?(?:pilot|price|change|order))\b", s, re.I)
+                or any(_stem(w) in ours for w in re.findall(r"\b(?:the|a|an|each|every|this|all) (\w+)", s, re.I)))
+
+
+def own_sentences(product: dict) -> list[str]:
+    """What the owner's entry states, one text each. The questions in it are left out: they are not statements."""
+    if not product:
+        return []
+    o = product["offer"]
+    return [product["name"], *(v for v in product["delivers"].values() if isinstance(v, str)),
+            *(c["text"] for c in product["claims"] if c.get("usable", True)), *(x["text"] for x in product["limits"]),
+            *(q["answer"] for q in product.get("objections", [])), (o.get("pilot") or {}).get("terms") or "", str(o.get("unit") or "")]

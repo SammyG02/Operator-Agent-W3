@@ -186,9 +186,24 @@ class Store:
             (direction, address.lower(), prospect_id, at, outbox_key, body, json.dumps(refs or [])),
         )
 
-    def messages_from(self, prospect: str) -> list[str]:
+    def messages_from(self, prospect: str, since: str = "") -> list[str]:
         """The texts this team has written to us."""
-        return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='in' AND prospect_id=?", (prospect,))]
+        return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='in' AND prospect_id=? AND at>=?", (prospect, since))]
+
+    def addresses(self, prospect: str) -> list[str]:
+        """Everybody at this team we wrote to or heard from, the main contact first."""
+        p = self.prospect(prospect)
+        seen = [r["address"] for r in self.db.execute("SELECT DISTINCT address FROM messages WHERE prospect_id=?", (prospect,))]
+        return list(dict.fromkeys([a.lower() for a in [(p["contact"] if p else None), *seen] if a]))
+
+    def call_ahead(self, prospect: str, now: str) -> str | None:
+        """The time of a call this team has booked and not had yet."""
+        for r in self.db.execute("SELECT payload, result FROM outbox WHERE kind='book_call' AND state='done' AND json_extract(payload,'$.prospect')=?", (prospect,)):
+            res = json.loads(r["result"] or "{}")
+            slot = str(res.get("slot") or json.loads(r["payload"]).get("slot") or "")
+            if res.get("booked", True) and slot[:16].replace(" ", "T") > now[:16]:
+                return slot
+        return None
 
     def messages_with(self, address: str) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM messages WHERE address=? ORDER BY at, id", (address.lower(),)).fetchall()

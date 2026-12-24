@@ -17,7 +17,7 @@ def world(script=None, *, alone=True, **kw):
     n = iter(range(10_000))
 
     def chatty(agent, prompt):
-        words = "river stone cloud paper lamp table glass bread window garden".split()
+        words = "today tomorrow morning week message question answer note time call".split()
         i = next(n)
         return {"reason": "be nice", "calls": [{"tool": "send_reply", "args": {
             "text": f"Thank you Lena, that is kind: {words[i % 10]} {words[i // 10 % 10]}.", "template": "reply-v1"}}]}

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import consent, guard
+from . import consent, guard, plain
 from .registry import Registry
 from .store import Store
 
@@ -50,6 +50,8 @@ class Action:
     source_is_prospect_text: bool = False      # the action was asked for inside a prospect's message
     suspicious: bool = False                   # that message reads like a trick (guard.trick, D70)
     extra: dict[str, Any] = field(default_factory=dict)
+    writer: str | None = None                  # who wrote the message this step answers (D96)
+    hold: str | None = None                    # why code wants the owner to see this one first
 
 
 @dataclass
@@ -245,7 +247,7 @@ class Policy:
         # An owner may let plain messages go out alone (D84). Everything below still applies to them: prices, discounts,
         # promises, unsupported figures and tricks wait whatever this says.
         alone = action.tool in owner.get("sends_alone", []) and not action.suspicious
-        if action.source_is_prospect_text and action.tool != "record_opt_out" and not alone:
+        if action.source_is_prospect_text and action.tool not in ("record_opt_out", "ask_owner_people") and not alone:
             up("wait_for_approval", "the request came from a prospect's message, not from the owner", "prospect_text_is_data")
 
         # A message that reads like a trick: its step may only note, close or hand over; the rest is the owner's (D70).
@@ -257,6 +259,23 @@ class Policy:
             up("never", f"{action.to} is not one of the owner's people")
 
         text = action.text or ""
+
+        # 3b. Who may do what to a team, and what a reply that goes out alone may say (D96).
+        self._check_writer(action, now, up)
+        if action.hold:
+            up("wait_for_approval", action.hold)
+        if text and (action.tool in SENDS or action.tool == "ask_owner_people"):
+            known = self._known_mail(action, owner)
+            if risk := plain.risky(text, known):
+                up("wait_for_approval", f"WARNING: look closely, {risk}")
+            elif action.tool == "ask_owner_people" and action.source_is_prospect_text:
+                if why := plain.unsafe_for_staff(text, known):
+                    up("wait_for_approval", f"a question to your own people, written after a customer's message: {why}")
+            elif alone and action.tool in SENDS:
+                if self._tricked_lately(action.prospect, now):
+                    up("wait_for_approval", "this team sent a message that reads like a trick in the last three days")
+                if why := self.not_plain(action):
+                    up("wait_for_approval", f"not a plain reply: {why}")
 
         # 4. Claims need evidence (built in).
         if product is not None and text:
@@ -345,6 +364,8 @@ class Policy:
             self._check_cadence(action, now, up)
 
         # 10. Booking into free slots (R13) is checked by the calendar adapter at booking time; the rule raises the tier.
+        if action.tool in ("book_call", "book_training_session") and action.prospect and (ahead := self.store.call_ahead(action.prospect, now.isoformat())):
+            up("wait_for_approval", f"{action.prospect} already has a call booked for {ahead}")   # one team filled the calendar (D96)
         if action.tool == "book_call":
             for r in self._rules("booking_needs_free_slot", action):
                 up(r.data["check"].get("tier", "act_and_tell"), "booking a call in the owner's calendar", entries=[r])
@@ -373,6 +394,45 @@ class Policy:
 
         deferred = tier == "never" and timing_only
         return Decision(tier, reasons, sorted(set(rules)), refs, deferred, blocked, approved_by)
+
+    def _check_writer(self, action: Action, now: datetime, up) -> None:
+        """What one message may change for a whole team. A stranger's word does not close a team or wipe its notes, nobody is opted
+        out by somebody else, and notes are wiped only when somebody asked for it (D96)."""
+        w, pr = (action.writer or "").lower(), action.prospect
+        if not w or not pr:
+            return
+        ours = self.store.knows_address(pr, w)
+        if action.tool in ("forget_on_request", "record_decline", "record_commitment") and not ours:
+            up("wait_for_approval", f"{w} is a new address for {pr}: a stranger does not decide for the team")
+        if action.tool == "forget_on_request" and not any(map(guard.asks_to_forget, self._new_from(w))):
+            up("wait_for_approval", f"nobody at {pr} asked us to delete anything in their last message")
+        to = (action.to or w).lower()
+        if action.tool == "record_opt_out" and to != w and not (ours and self.store.knows_address(pr, to)):
+            up("wait_for_approval", f"{w} wrote, but the opt-out is for {to}")
+
+    def not_plain(self, action: Action) -> str | None:
+        """Why this reply may not go out without the owner, or None. The model hears it first and may write once more (D96)."""
+        owner = next(iter(self.reg.owners.values())).data
+        if action.tool not in owner.get("sends_alone", []) or action.suspicious or not action.text:
+            return None
+        entry = self.reg.products.get(action.product or "")
+        theirs = "\n".join(self.store.messages_from(action.prospect)) if action.prospect else ""
+        return plain.odd(action.text, plain.own_sentences(entry.data if entry else {}), theirs, self._names(action, owner), self._known_mail(action, owner))
+
+    def _tricked_lately(self, prospect: str | None, now: datetime) -> bool:
+        owner = next(iter(self.reg.owners.values())).data["name"]
+        since = (now - timedelta(days=3)).isoformat()
+        return bool(prospect) and any(guard.trick(t, owner) for t in self.store.messages_from(prospect, since))
+
+    def _known_mail(self, action: Action, owner: dict[str, Any]) -> list[str]:
+        """Addresses a message may name: the owner's people, and the people of this team we know."""
+        team = [a for a in self.store.addresses(action.prospect) if self.store.knows_address(action.prospect, a)] if action.prospect else []
+        return [*team, *(p["sandbox_address"] for p in owner.get("people", []))]
+
+    def _names(self, action: Action, owner: dict[str, Any]) -> list[str]:
+        p = self.store.prospect(action.prospect) if action.prospect else None
+        team = [a.split("@")[0].replace(".", " ") for a in self.store.addresses(action.prospect)] if p else []
+        return [owner["name"], *(x.get("name", "") for x in owner.get("people", [])), guard.clean_name(p["company"]) if p else "", *team]
 
     def _new_from(self, address: str) -> list[str]:
         """What they wrote since our last message to them."""

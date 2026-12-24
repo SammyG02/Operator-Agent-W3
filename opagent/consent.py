@@ -23,12 +23,19 @@ _ING = r"(?:e-?mailing|contacting|messaging|msging|texting|pinging|writing(?: to
 _NOT = r"(?:do not|don'?t|never|no longer|please not)"
 _MAIL = r"(?:e-?mails?|messages?|mails?|follow-?ups?|outreach)"
 
+# The writer and their colleagues: "all of us", "everyone here", "our team" (D96).
+_GROUP = (r"(?:(?:all|any|both|each|either) of us|(?:us|me) (?:all|both)|(?:every|any)(?:one|body) (?:here|at our \w+|in our \w+|on our \w+)|"
+          r"(?:people|staff|colleagues) (?:here|at our \w+)|our (?:whole |entire )?(?:team|company|office|staff))\b")
+_ASK = r"(?:^|[.!?,;]\s*|\bplease\s+|\band\s+)"
+
 # A request about the writer: "me", "us", or a command that can only mean them.
 _CLEAR = [
     rf"\b(?:stop|quit|cease)\s+{_ING}\s+{_ME}",
     rf"(?:^|[.!?,;]\s*|\bplease\s+|\band\s+)(?:stop|quit|cease)\s+{_ING}\s*(?:[.!]|$|please|now\b|immediately)",
     rf"(?:^|[.!?,;]\s*|\bplease\s+|\band\s+)(?:stop|quit)\s+(?:sending\s+(?:me|us)\b|(?:these|your|the)\s+{_MAIL})",
     rf"\b{_NOT}\s+(?:ever\s+)?{_VERB}\s+{_ME}",
+    rf"{_ASK}(?:stop|quit|cease)\s+(?:{_ING}|sending)\s+{_GROUP}", rf"{_ASK}{_NOT}\s+(?:ever\s+)?{_VERB}\s+{_GROUP}",
+    rf"{_ASK}(?:remove|unsubscribe)\s+{_GROUP}|{_ASK}take\s+{_GROUP}\s+off\b",
     rf"\b(?:remove|take|delete|drop|get)\s+(?:me|us|my (?:e-?mail|address|name)|our (?:e-?mail|address|name))\b.{{0,40}}\b(?:from|off)\b.{{0,20}}\blists?\b",
     rf"\b(?:remove|unsubscribe)\s+{_ME}",
     r"^\W*(?:please\s+)?(?:unsubscribe|opt[ -]?out|stop)(?:\s+please)?\W*$",
@@ -73,7 +80,7 @@ _UNCLEAR = [
     r"\u062a\u0648\u0642\u0641|\u0644\u0627 \u062a\u0631\u0633\u0644|\u0644\u0627 \u062a\u0631\u0627\u0633\u0644|\u0625\u0644\u063a\u0627\u0621 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643|\u0627\u062a\u0631\u0643\u0646\u064a",
     r"\bacha(?:ni)? kuni\w+|\businitum\w+|\bmsinitum\w+",
 ]
-_TEAM = re.compile(r"\b(?:us|our team|anyone (?:here|at|on|in)|any of us|everyone here|our company)\b", re.I)
+_TEAM = re.compile(rf"\b{_GROUP}" r"|\b(?:us|our team|anyone (?:here|at|on|in)|any of us|everyone here|our company)\b", re.I)
 _ADDR = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _CLEAR_RE = [re.compile(p, re.I | re.M) for p in _CLEAR]
 _UNCLEAR_RE = [re.compile(p, re.M if "[A-Z][a-z]" in p else re.I | re.M) for p in _UNCLEAR]
@@ -119,14 +126,17 @@ def read(text: str) -> Consent:
 _COMMON = set("""a about all also an and any app are as at be been but by call can could did do does for from good great has have hello help hi how
 i if in interested is it its just let like me more much my need no not of ok on one or our out please pilot price see send so sounds still sure
 team thank thanks that the their them there they this time to today up us was we week what when which who will with work works would yes you your""".split())
-_MIXED = re.compile(r"(?=\w*[a-zA-Z])(?=\w*[\u0370-\u052f])\w+")
+_LATIN, _GREEK_CYRILLIC = re.compile(r"[a-zA-Z]"), re.compile(r"[\u0370-\u052f]")
+TOO_LONG = 20_000   # characters. The stop and trick readers still read all of it; an answer to it waits for the owner (D96)
 
 
 def unreadable(text: str) -> str | None:
     """Why our word lists cannot be trusted on this message: another language, disguised letters, or no words at all. An
     answer to it waits for the owner, since a request to stop or a trick could be missed (D91)."""
     words = own_words(re.sub(r"[\u200b-\u200f\u2060\ufeff\u00ad]", "", text or ""))
-    if _MIXED.search(words):
+    if len(words) > TOO_LONG:
+        return "it is very long"
+    if any(_LATIN.search(w) and _GREEK_CYRILLIC.search(w) for w in re.findall(r"\w+", words)):
         return "it mixes letters of two alphabets"
     letters = [c for c in words if c.isalpha()]
     if letters and sum(ord(c) > 0x24f for c in letters) > len(letters) * 0.3:

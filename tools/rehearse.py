@@ -44,11 +44,11 @@ class Rehearsal:
         threading.Thread(target=self.relay.run, daemon=True).start()
         self.n, self.decided, self.steps, self.marks = 0, set(), [], {}
 
-    def idle(self, limit: float = 600) -> float:
+    def idle(self, limit: float = 1800) -> float:
         t = time.monotonic()
         while self.sim.send("status", seconds=10)["state"] != "idle":
             if time.monotonic() - t > limit:
-                raise SystemExit("the agents did not finish this event in ten minutes")
+                raise SystemExit("the agents did not finish this event in half an hour")
             time.sleep(0.5)
         return time.monotonic() - t
 

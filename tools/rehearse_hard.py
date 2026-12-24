@@ -178,7 +178,7 @@ class Hard(Rehearsal):
         traces = [json.loads(r["trace"]) for r in s.store.db.execute("SELECT * FROM traces")] if "trace" in [r[1] for r in s.store.db.execute("PRAGMA table_info(traces)")] else []
         rep = {"checks": checks, "stages": {p["company"]: [p["stage"], p["reason"]] for p in s.store.pipeline()}, "fit": rank, "facts": facts,
                "requests": len(log), "fixed_answers": len(getattr(self.model, "asked", [])), "answers": len([e for e in log if e["result"] == "ok"]), "failed": [f"{e['model']}: {e['result']}" for e in log if e["result"] != "ok"],
-               "steps": self.steps, "mail": w.mail, "approvals": w.approvals, "booked": w.booked, "orders": w.orders, "asked": w.asked, "traces": traces,
+               "calls": [{k: e.get(k) for k in e if k not in ("prompt", "messages", "text")} for e in log], "steps": self.steps, "mail": w.mail, "approvals": w.approvals, "booked": w.booked, "orders": w.orders, "asked": w.asked, "traces": traces,
                "notices": [r["value"] for r in s.store.db.execute("SELECT value FROM memory WHERE kind='owner_notice' ORDER BY id")]}
         (self.out / "report.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False, default=str))
         return rep

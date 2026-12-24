@@ -177,6 +177,12 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
     ours = yaml.safe_load((DEFAULT_REGISTRY_DIR / "owners" / "samuel.yaml").read_text())
     for f in (new / "skills").glob("*.yaml"):
         f.write_text(f.read_text().replace("Samuel", first))
+    # Words that fit only our own product are taken out of the prospect agent's guidance; its history stays as it is (D94).
+    ap = new / "agents" / "prospect.yaml"
+    guidance, mark, rest = ap.read_text().partition("\nlineage:")
+    for old, fits in (("Samuel", first), ("what is waiting in their backlog", "what they need"), ("(backlog, ", "(what they need, ")):
+        guidance = guidance.replace(old, fits)
+    ap.write_text(guidance + mark + rest)
     # People in a Sim Hours world are not at sandbox.test. Only this run's copy allows that: its mail can reach only the
     # world, and only people the world itself has shown us (world.Mail).
     sp = new / "schemas" / "owner.schema.json"
@@ -187,7 +193,6 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
     # First messages always wait (new wording). Replies go alone only when the brief lists what waits and leaves them out.
     alone = ["send_reply"] if asks and "reply" not in asks and not waits_all else []
     if alone:
-        ap = new / "agents" / "prospect.yaml"
         ap.write_text(ap.read_text().replace("  send_reply: wait_for_approval", "  send_reply: act_and_tell"))
     goals = b["goals"] or [{"description": goal.get("measure") or goal.get("text") or "Calls booked", "target": 1}]
     statement = goal.get("text") or goals[0]["description"]
@@ -199,7 +204,7 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
              "people": [{"name": p["name"], "role": p.get("role") or "colleague", "sandbox_address": addresses[p["name"]],
                          "ask_about": p.get("ask_about") or ["how the business works"]} for p in b["people"] if p["name"] in addresses],
              "approved_templates": ours["approved_templates"],
-             "template_wording": json.loads(json.dumps(ours["template_wording"]).replace("Samuel", first)),
+             "template_wording": {t: [w.replace("Samuel", first) for w in ws if "backlog" not in w] for t, ws in ours["template_wording"].items()},
              "voice": f"Plain, short and friendly; one idea per paragraph; no hype words; says what the product has not shown it can "
                       f"do when that matters; signs as \"{first}\".",
              "lineage": _lineage(version, iso, why)}

@@ -57,6 +57,16 @@ def test_the_entries_pass_our_schemas_and_our_own_stay_untouched(tmp_path):
     assert not registry.load(DEFAULT_REGISTRY_DIR).errors
 
 
+def test_another_owners_messages_carry_none_of_our_own_words(tmp_path):
+    """D94: follow-ups go out without approval, and "a paid pilot on your backlog" means nothing to a spice shop."""
+    reg = make(tmp_path)
+    wording = reg.owners["samuel"].data["template_wording"]
+    assert wording["followup-v1"] and len(wording["followup-v1"]) == 2      # a first and a last follow-up are left
+    assert "backlog" not in json.dumps(wording) and "Samuel" not in json.dumps(wording)
+    p = reg.runnable_agents()["prospect"].data
+    assert "I'm Marta's AI assistant" in p["guidance"] and "Samuel" not in p["guidance"] and "backlog" not in p["guidance"]
+
+
 def test_replies_go_alone_only_when_the_brief_lists_what_waits_and_prices_still_wait(tmp_path):
     reg = make(tmp_path)
     store = Store()

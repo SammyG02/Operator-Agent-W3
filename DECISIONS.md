@@ -992,6 +992,9 @@ had answered would now be answered and change every later prompt.
 Options for (1) to (4): more guidance (the guidance already says most of it, and the model still did it), let every message wait (not possible when
 the brief lets replies go alone), or check in code (chosen). Measured: on 348 messages of earlier months the checks of (1) and the prices stop the three wrong ones and no
 right one, after a first version also stopped three right ones; on 457 stored messages the name check finds only Felix's. Cost: a correction is
-one more request, and word lists miss new wordings (CLAIMS gap 44). Not shown: a real model on the fixed code.
+one more request, and word lists miss new wordings (CLAIMS gap 44). Not shown: these fixes stopping
+a real model's mistake. A third rehearsal ran on the fixed code: 12 of 12 checks, no fault found in its 11 messages, no failed try; but nobody
+asked about data, no booking failed and no name was wrong, so none of the new checks had to act. Side by side (`evals/runs/rehearsals/`): the first had 10 of 10 checks and one
+invented exclusion, the second 12 of 12 and one "himself", the third 12 of 12 and neither. One run each, so this is a sign, not a rate.
 Evals v16 ran on it: 33 of 33 on three seeds with the stand-in, and the published week kept its end states and messages.
 Lesson: a rule that rests on the model remembering something is not a rule. Connects to: R07, R13, R16, D42, D81, D82, D87, D94.

@@ -36,7 +36,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
    outbox, memory, context, routing) holds, not how a model writes or behaves in a market it has not seen. Four full
    months were also run on real free models (RESULTS.md, `evals/runs/real-model/`): one run per seed, each on earlier
    code than the next, because each run's failures were fixed before the following one (D79, D81 to D83, D95). They are
-   therefore not a pass rate, none of them ran on the final code (the fixes the fourth led to are tested only with scripted
+   therefore not a pass rate, none of them ran on the final code (the fixes the fourth led to were run with a real model only in one short rehearsal, which did not call on them; they are tested with scripted
    answers and the stand-in), and they used our own market, not an unseen one. Seed 3 did a little worse the second time:
    7 qualified calls in place of 10, and 21 of 30 teams ending as expected in place of 23.
 2. **pass^k measures the code and the market's variation, not a model's.** The k runs differ by seed (arrival order,
@@ -135,8 +135,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
 37. **The Sim Hours connection has passed the real health and contract checks (24 Dec, D85) but has met no real market.** The
     checks open no world. The five tools, repeats, a stop, an outage, a lost answer
-    and a restart are tested over local HTTP (`tests/test_simhours.py`), and two short rehearsals ran
-    against that fake with a real free model (D94), before the fixes of D95. But the world's real tool names and event fields
+    and a restart are tested over local HTTP (`tests/test_simhours.py`), and three short rehearsals ran
+    against that fake with a real free model (D94, D95; `evals/runs/rehearsals/`), the last on the code of D95. But the world's real tool names and event fields
     were not published when it was written. It finds tools by the shape of their names (`registries/simhours.yaml`) and
     tells the owner about anything it cannot read.
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word

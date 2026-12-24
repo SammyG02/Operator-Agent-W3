@@ -968,4 +968,6 @@ owner. `--graded` takes them away for that run only; free models only, as always
 Cost: one more thing to remember on the day, so the start prints which limits are in force.
 (5) *Speed.* An answer took about 16 seconds (median) and a morning with several teams nearly two minutes, so some events are answered
 "accepted" and finished later. If the market moves faster than that, answers come late; only the practice market can show it.
+Evals v13 ran on (4) alone and v14 on all of it: 33 of 33 each, on three seeds with the stand-in. The sales week was published again on
+v14's code: the same end states and messages, slightly more prompt tokens from the longer skill.
 Lesson: passed checks only cover what we thought of; read the messages. Connects to: R07, R16, D84, D85, CLAIMS gaps 16, 37 and 40.

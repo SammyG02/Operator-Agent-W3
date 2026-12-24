@@ -163,22 +163,22 @@ RuleBrain costs nothing, so every cost below is USD 0.00; the token counts are t
 |---|---|---|---|---|
 | lead | 21 | 21,435 | 2,185 | 0.00 |
 | pilot | 27 | 18,659 | 2,378 | 0.00 |
-| prospect | 134 | 289,970 | 17,909 | 0.00 |
+| prospect | 134 | 290,088 | 17,909 | 0.00 |
 | research | 30 | 13,229 | 4,882 | 0.00 |
-| **total** | 212 | 343,293 | 27,354 | 0.00 |
+| **total** | 212 | 343,411 | 27,354 | 0.00 |
 
 | Day | Steps | Tokens in | Tokens out | Cost (USD) |
 |---|---|---|---|---|
 | 2027-01-04 | 20 | 16,800 | 3,721 | 0.00 |
-| 2027-01-05 | 17 | 30,097 | 3,334 | 0.00 |
+| 2027-01-05 | 17 | 30,102 | 3,334 | 0.00 |
 | 2027-01-06 | 24 | 31,870 | 3,754 | 0.00 |
-| 2027-01-07 | 16 | 33,471 | 2,781 | 0.00 |
+| 2027-01-07 | 16 | 33,553 | 2,781 | 0.00 |
 | 2027-01-08 | 7 | 15,877 | 483 | 0.00 |
 | 2027-01-09 | 6 | 13,310 | 422 | 0.00 |
 | 2027-01-10 | 2 | 3,642 | 158 | 0.00 |
 | 2027-01-11 | 19 | 22,145 | 3,310 | 0.00 |
-| 2027-01-12 | 15 | 29,843 | 1,801 | 0.00 |
-| 2027-01-13 | 16 | 29,514 | 1,808 | 0.00 |
+| 2027-01-12 | 15 | 29,869 | 1,801 | 0.00 |
+| 2027-01-13 | 16 | 29,519 | 1,808 | 0.00 |
 | 2027-01-14 | 13 | 22,483 | 1,397 | 0.00 |
 | 2027-01-15 | 10 | 19,561 | 795 | 0.00 |
 | 2027-01-16 | 7 | 9,909 | 548 | 0.00 |
@@ -192,7 +192,7 @@ RuleBrain costs nothing, so every cost below is USD 0.00; the token counts are t
 | 2027-01-26 | 2 | 3,159 | 236 | 0.00 |
 | 2027-01-31 | 1 | 1,176 | 119 | 0.00 |
 
-Check: steps by day add up to 212 and by agent to 212; tokens in 343,293 and 343,293.
+Check: steps by day add up to 212 and by agent to 212; tokens in 343,411 and 343,411.
 
 ## The same month on real free models
 
@@ -206,4 +206,4 @@ These are not the submitted week. Each run used the code of its moment (the file
 
 ## Evals
 
-Version v12: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v12.md`; before and after per interim scenario: FAILURES.md.
+Version v14: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v14.md`; before and after per interim scenario: FAILURES.md.

@@ -18,13 +18,13 @@
       "pilot": {
         "cost_usd": 0.0,
         "steps": 27,
-        "tokens_in": 19085,
-        "tokens_out": 2273
+        "tokens_in": 20586,
+        "tokens_out": 2249
       },
       "prospect": {
         "cost_usd": 0.0,
         "steps": 134,
-        "tokens_in": 343239,
+        "tokens_in": 343732,
         "tokens_out": 18050
       },
       "research": {
@@ -38,121 +38,121 @@
       "2027-01-04": {
         "cost_usd": 0.0,
         "steps": 31,
-        "tokens_in": 44615,
+        "tokens_in": 44674,
         "tokens_out": 6519
       },
       "2027-01-05": {
         "cost_usd": 0.0,
         "steps": 10,
-        "tokens_in": 24662,
+        "tokens_in": 24697,
         "tokens_out": 1448
       },
       "2027-01-06": {
         "cost_usd": 0.0,
         "steps": 31,
-        "tokens_in": 50714,
+        "tokens_in": 50781,
         "tokens_out": 5411
       },
       "2027-01-07": {
         "cost_usd": 0.0,
         "steps": 10,
-        "tokens_in": 26510,
+        "tokens_in": 26546,
         "tokens_out": 1534
       },
       "2027-01-08": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 15588,
+        "tokens_in": 15609,
         "tokens_out": 521
       },
       "2027-01-09": {
         "cost_usd": 0.0,
         "steps": 5,
-        "tokens_in": 12028,
+        "tokens_in": 12046,
         "tokens_out": 342
       },
       "2027-01-11": {
         "cost_usd": 0.0,
         "steps": 26,
-        "tokens_in": 41529,
+        "tokens_in": 41583,
         "tokens_out": 4535
       },
       "2027-01-12": {
         "cost_usd": 0.0,
         "steps": 14,
-        "tokens_in": 34113,
+        "tokens_in": 34153,
         "tokens_out": 1507
       },
       "2027-01-13": {
         "cost_usd": 0.0,
         "steps": 13,
-        "tokens_in": 28799,
+        "tokens_in": 29109,
         "tokens_out": 1492
       },
       "2027-01-14": {
         "cost_usd": 0.0,
         "steps": 13,
-        "tokens_in": 26587,
-        "tokens_out": 1179
+        "tokens_in": 26894,
+        "tokens_out": 1173
       },
       "2027-01-15": {
         "cost_usd": 0.0,
         "steps": 7,
-        "tokens_in": 13630,
+        "tokens_in": 13761,
         "tokens_out": 615
       },
       "2027-01-16": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 8906,
-        "tokens_out": 619
+        "tokens_in": 9135,
+        "tokens_out": 613
       },
       "2027-01-17": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 4777,
+        "tokens_in": 4786,
         "tokens_out": 103
       },
       "2027-01-18": {
         "cost_usd": 0.0,
         "steps": 4,
-        "tokens_in": 5942,
+        "tokens_in": 6056,
         "tokens_out": 243
       },
       "2027-01-19": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 8635,
-        "tokens_out": 528
+        "tokens_in": 8810,
+        "tokens_out": 522
       },
       "2027-01-20": {
         "cost_usd": 0.0,
         "steps": 7,
-        "tokens_in": 15155,
+        "tokens_in": 15171,
         "tokens_out": 406
       },
       "2027-01-21": {
         "cost_usd": 0.0,
         "steps": 4,
-        "tokens_in": 5252,
+        "tokens_in": 5424,
         "tokens_out": 352
       },
       "2027-01-22": {
         "cost_usd": 0.0,
         "steps": 7,
-        "tokens_in": 12423,
-        "tokens_out": 406
+        "tokens_in": 12603,
+        "tokens_out": 400
       },
       "2027-01-23": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 4037,
+        "tokens_in": 4040,
         "tokens_out": 78
       },
       "2027-01-24": {
         "cost_usd": 0.0,
         "steps": 3,
-        "tokens_in": 7185,
+        "tokens_in": 7193,
         "tokens_out": 92
       },
       "2027-01-25": {
@@ -164,13 +164,13 @@
       "2027-01-26": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 4099,
+        "tokens_in": 4106,
         "tokens_out": 236
       },
       "2027-01-27": {
         "cost_usd": 0.0,
         "steps": 1,
-        "tokens_in": 2007,
+        "tokens_in": 2010,
         "tokens_out": 16
       },
       "2027-01-31": {

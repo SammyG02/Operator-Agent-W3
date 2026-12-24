@@ -1126,6 +1126,7 @@ Then we read the messages, and four things were wrong that no check looked for.
 (4) "Hello lea", and "it is now at the 'live' stage. It is live": the name now comes from the profile, and the approved wording says it once (a placeholder Samuel can change).
 Options for (2): block an order without a written price (but the price may have been said in the call), or warn the owner and make the offer first (chosen).
 Measured: on 485 different messages we had kept, the new wording rule holds 8, and all 8 are such faults.
+Evals v25 ran on it: 33 of 33 on three seeds with the stand-in, and the result table is the same as v24's line for line.
 Not shown: a real model has not run with these four changes yet.
 Cost: one more request when a message has such a sentence, and one more thing for the owner to read.
 Lesson: a passed check only says that what we thought of did not go wrong. Read the words. Connects to: R03, R16, D84, D96, D98, D99, D102, CLAIMS gaps 48, 53, 54.

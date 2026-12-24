@@ -91,17 +91,18 @@ From proposal to sent, for each action that waits for the owner. Each approval i
 | book_call | 1 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 13 |
 | propose_pilot | 4 | 0 | 4 | 0 | 0 | 0 | 4 | 0 | 0 | 0 | - |
 | quote_price | 8 | 0 | 8 | 0 | 0 | 0 | 7 | 0 | 1 | 0 | 8 |
-| sell_anyway | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | - |
+| sell_anyway | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | - |
 | send_first_message | 32 | 0 | 31 | 1 | 0 | 0 | 31 | 0 | 0 | 0 | 31 |
 | send_reply | 30 | 0 | 30 | 0 | 0 | 0 | 29 | 0 | 1 | 0 | 30 |
 | submit_order | 7 | 0 | 4 | 0 | 3 | 0 | 4 | 0 | 0 | 0 | 4 |
 
-Each row: queued = approved + refused + stale + waiting at the end; approved = done + dropped + finished after a crash + still deferred. **They do not all hold in this run: check the generator.** An external action the service holds was approved and then done or finished after a crash; `-` marks an internal action, which no service holds.
+Each row: queued = approved + refused + stale + waiting at the end; approved = done + dropped + finished after a crash + still deferred. Both hold for every row in this run. An external action the service holds was approved and then done or finished after a crash; `-` marks an internal action, which no service holds.
 
 What happened to each proposed action (from the traces; external = mail, calendar, orders; internal = notes, records, tasks):
 
 | Outcome | external | internal |
 |---|---|---|
+| claimed, interrupted, finished by recovery | 2 | 0 |
 | crash recovery: finished | 2 | 0 |
 | deferred by a timing rule (quiet hours, spacing) | 57 | 0 |
 | done after the owner approved | 75 | 5 |
@@ -212,4 +213,4 @@ These are not the submitted week. Each run used the code of its moment (the file
 
 ## Evals
 
-Version v19: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v19.md`; before and after per interim scenario: FAILURES.md.
+Version v20: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v20.md`; before and after per interim scenario: FAILURES.md.

@@ -1053,3 +1053,20 @@ Evals v19 failed one case at first: a first message that waited for quiet hours 
 it show. Such a message is now written again with the owner's note in view; the case was not changed.
 Cost: up to one more request when a reason is not in the profile or the order of teams is wrong; the owner gets one more kind of question. Not shown: any of this with a real model. Evals v19 ran on
 it: 33 of 33 on three seeds with the stand-in. Lesson: let the model point at the evidence and let code do the counting. Connects to: R06, R11, D4, D42, D61, D82, CLAIMS gaps 13, 47, 48.
+
+
+**D99. An approved order can still be wrong a minute later.** (24 Dec, Samuel approved fixing the four gaps) We compared the system with a checklist of 103 situations and tried the first 17 with a scripted model. Messages held.
+Pilot orders did not: (1) an order was placed after the team had said stop or cancelled, because the opt-out check covered messages and calls only; (2) an order written at USD 1,500 was placed at 1,500 after the price had
+gone to 1,700, and when it went the other way nobody told the owner that the team had said yes to another price; (3) a crash right after the owner's yes lost the approved order or answer without a word; (4) a report could say "We have booked 4 calls" with none
+booked, because 4 is the target, and a cancelled call still counted.
+What changed: (1) An opt-out or a recorded no ends a waiting order. When the agent misses the no, code looks for words that take the yes back, and the owner sees them before anything is placed. (2) An order goes out only on the live terms;
+the owner is warned when the last price the team was told is another one, and refusing offers them the new price first. (3) The owner's yes is saved with the event that brought it, so after a crash the same event finishes the work, under the same key.
+(4) The target counts as right only when the sentence calls it the target. A cancelled or missed call counts for nothing until it has a new time.
+Options for an order that may not go out as it is: drop it (safe, but the owner believes it was placed), change it and place it (nobody approved the new text), or give it back to the owner rewritten, with the reason (chosen). When it may not be placed at all, the owner is told.
+Options for the crash: put the yes and the order in one transaction (not possible, the order leaves our database), or keep the yes and let its event finish (chosen).
+Measured: the process dies at 10 moments, for an order and for a reply, recovered in both orders: 40 of 40 end in exactly one action. The words that take a yes back were tried on sentences written after its last version: 8 of 8 cancellations seen, 1 of 8 ordinary
+sentences held for a second look, and none of 2,779 stored customer messages. Report sentences written afterwards: 0 of 14 honest ones cut, 4 of 13 false ones missed at first, 3 after one more pattern. We wrote them ourselves, so this is a sign, not a rate.
+Evals v20 ran on it: 33 of 33 on three seeds with the stand-in, with the same end states, calls and number of pilots as v19. On one seed the old code had placed an order at 1,500 five hours after the price rose to 1,800; now that
+team hears the new price first and orders two days later. That run also showed two faults in the first version of these fixes, both corrected: the simulated owner took the price warning for a trick, and after a crash an order that had been placed could be reported as not placed.
+Cost: sometimes one more approval for the same order. Found in the same comparison and not corrected yet: short or invented answers where replies go out alone (gap 51) and a kind of customer a new owner excludes (gap 52).
+Lesson: an approval is for what was true when it was given; check again at the last step, and never drop anything silently. Connects to: R01, R02, R06, D15, D53, D69, D84, D98, CLAIMS gaps 9, 49, 50, 51, 52.

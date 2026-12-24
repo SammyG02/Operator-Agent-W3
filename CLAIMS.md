@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v19.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v19.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v19.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v19.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v20.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v20.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v20.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v20.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -60,7 +60,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
    "next in line" note through the owner's approval; the pilot is offered again when the open order goes live or
    fails (D53). The note names no date, because the system cannot know when the open pilot ends.
 9. **Recovery re-checks the hard stops and the price** (kill switch, opt-out, live prices; D84) before finishing a claimed
-   action. The other rules, such as quiet hours, were checked when the action was claimed and are not checked again.
+   action. The other rules, such as quiet hours, were checked when the action was claimed and are not checked again. An
+   approved pilot order is the exception: it is checked again in full (D99).
 10. **The S4 fix stops the whole system** when a model's usage report cannot be read (D49): safe, but one provider
     change halts all work until the owner resumes.
 11. **Forgetting wipes memory, not the logs.** In the sales week one team asks to be forgotten (D60) and its memory
@@ -125,8 +126,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     enters the agents' context as a rule (D74), but code enforces only the entries in `registries/rules/`.
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v19 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v19.md` marks it.
+33. **One eval shows nothing on one seed.** In v20 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v20.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
@@ -168,6 +169,16 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     apart from the companies the brief says not to contact: other poor-fit signs only lower the score.
 48. **The new rules for research, the lead and the pilot have not met a real model** (D98). The real-model months and rehearsals ran before them. Whether a free model writes the signs in the form we ask for is
     not known; when it does not, after one more try the company gets the middle score and is still written to.
+49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
+    that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. A stop
+    request ends the order in any wording that is read as a stop (gap 43).
+50. **The lead's sentences under the numbers of a report are checked by wording** (D99). The numbers are counted by code. A false sentence in an unusual form still gets through ("Our first
+    customer has signed", "I got two teams to book a call"), and opinions ("everything is going well") are not checked. A missed call counts as no call, like a cancelled one.
+51. **Where plain replies go out alone, short or invented answers can get through** (D99, more examples of gap 45; found and not yet corrected). A reply is judged without the question it answers, so "Yes, it
+    is" to "Are you GDPR compliant?" and "Sure, no problem" to a 90-day guarantee went out, as did "Your code is never used to train any model" and "Backups run every night": 8 of 16
+    invented answers in our own test. One of 12 discounts in unusual words did too ("Pay for four and get five"). In our own sales month every reply waits for the owner.
+52. **A kind of customer that a new owner excludes is not blocked by code** (D99, not yet corrected). Companies the brief names are left alone by code, but "we never sell to supermarkets" is
+    only shown to the agents as a rule (gap 31).
 
 ## Note to the owner
 

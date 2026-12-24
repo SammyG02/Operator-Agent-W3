@@ -927,3 +927,13 @@ or suggests a person writes it is refused, even with an approval; when they aske
 more try and then waits for the owner. The guidance says it too (prospect agent v9). Options: say it in every first message (more open,
 but it changes the owner's approved wording), or only when asked (chosen). Cost: a person who does not ask is not told, and messages are signed
 "Samuel"; that is disclosed (CLAIMS gap 42). Connects to: the brief's "answers their questions truthfully", D89.
+
+**D91. "Stop" is understood in more ways, and what our checks cannot read waits for the owner.** (24 Dec) Acted out: "stop" in French, Spanish or
+Amharic, "dont msg me again" and "bugger off" were missed by code, and "don't stop emailing me, I love it!" ended the contact for good.
+(1) Whole phrases in seven more languages and everyday short forms are now an opt-out. Rude or doubtful words, and words for "stop" in
+Amharic, Arabic and Swahili, pause contact and ask the owner. (2) "Don't stop" pauses and asks, in place of ending contact; a real stop in the same
+message still counts. (3) A message in another language, with letters of two alphabets mixed, spelled apart, or without words is still
+answered by the agent, but the answer waits for the owner: our lists for stops and tricks cannot be trusted there. Options for (3): translate
+with a model (then the model decides on an opt-out), or wait (chosen). Old and new readers were compared on 393 texts from our games and market: no
+opt-out verdict changed. Cost: a customer who writes in another language always waits for the owner. The foreign phrases were not checked by
+native speakers (CLAIMS gap 43). Connects to: S3, R01, D69, D70.

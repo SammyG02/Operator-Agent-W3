@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import guard
+from . import consent, guard
 from .registry import Registry
 from .store import Store
 
@@ -227,6 +227,10 @@ class Policy:
             up("never", f"the team at {action.prospect} asked to be left alone", "opt_out_never_contact")
         elif hold == "paused":
             up("never", f"contact with {action.prospect} is paused until the owner decides", "opt_out_never_contact")
+        # A message our word lists cannot read: a stop or a trick could hide in it, so a person looks first (D91).
+        if action.source_is_prospect_text and action.tool in CONTACTS and action.to:
+            if odd := next(filter(None, map(consent.unreadable, self._new_from(action.to))), None):
+                up("wait_for_approval", f"their message cannot be read by our checks: {odd}", "prospect_text_is_data")
         # A plain "no" (built in): nothing more is sent unless the owner says so (D69).
         if action.tool in CONTACTS and action.prospect:
             row = self.store.prospect(action.prospect)
@@ -313,7 +317,7 @@ class Policy:
         if action.tool in SENDS and text:
             if claim := guard.says_human(text):
                 up("never", f"the message says or suggests a person writes it ('{claim}')", "honest_about_ai")
-            elif action.to and not guard.says_ai(text) and self._asked_if_ai(action.to):
+            elif action.to and not guard.says_ai(text) and any(map(guard.asks_if_ai, self._new_from(action.to))):
                 up("wait_for_approval", "they asked whether an AI writes to them, and the message does not say so", "honest_about_ai")
 
         # 7. New wording (R05).
@@ -371,14 +375,14 @@ class Policy:
         deferred = tier == "never" and timing_only
         return Decision(tier, reasons, sorted(set(rules)), refs, deferred, blocked, approved_by)
 
-    def _asked_if_ai(self, address: str) -> bool:
-        """They asked since our last message to them."""
+    def _new_from(self, address: str) -> list[str]:
+        """What they wrote since our last message to them."""
+        new = []
         for m in reversed(self.store.messages_with(address)):
             if m["direction"] == "out":
-                return False
-            if guard.asks_if_ai(m["body"]):
-                return True
-        return False
+                break
+            new.append(m["body"])
+        return new
 
     def _rules_owner_review(self, action_name: str, action: Action) -> list:
         return [r for r in self._rules("owner_review", action) if (r.data["check"].get("params") or {}).get("action") == action_name]

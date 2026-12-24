@@ -147,6 +147,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     The conversation limits (R15) are placeholders: a person with many real questions may wait a day or be handed to the owner.
 42. **People are told that an AI writes to them only when they ask** (D90). Messages are written in the owner's name and signed "Samuel". An AI
     is never denied (R17). Whether to say it in every first message is the owner's choice, and in some countries a legal question.
+43. **Code reads opt-outs best in English** (D91). Whole phrases in seven other languages are known, and a few words in Amharic, Arabic and
+    Swahili; no native speaker has checked them. In any other language the answer waits for the owner, when the message is five words or more.
 
 ## Note to the owner
 

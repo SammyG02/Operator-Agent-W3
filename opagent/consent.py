@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 
 _ME = r"(?:me|us)\b"
 _CONTACT = r"(?:e-?mail|contact|messag|writ|mail|call|bother|pester)"
-_VERB = r"(?:e-?mail|contact|message|write(?: to)?|mail|call|bother|pester|reach out to|get in touch with)"
-_ING = r"(?:e-?mailing|contacting|messaging|writing(?: to)?|mailing|calling|bothering|pestering|reaching out to)"
+_VERB = r"(?:e-?mail|contact|message|msg|text|dm|ping|write(?: to)?|mail|call|bother|pester|harass|reach out to|get in touch with)"
+_ING = r"(?:e-?mailing|contacting|messaging|msging|texting|pinging|writing(?: to)?|mailing|calling|bothering|pestering|harassing|spamming|reaching out to)"
 _NOT = r"(?:do not|don'?t|never|no longer|please not)"
 _MAIL = r"(?:e-?mails?|messages?|mails?|follow-?ups?|outreach)"
 
@@ -38,7 +38,18 @@ _CLEAR = [
     rf"\b(?:i|we)\s+(?:do not|don'?t|no longer)\s+(?:want|wish)\s+(?:to (?:hear from you|be contacted|receive|get)|(?:any )?(?:more )?{_MAIL}|(?:any )?(?:more|further) contact)",
     r"\b(?:i|we)(?:'d| would) (?:rather|prefer) (?:you )?not (?:be contacted|hear from you|to be contacted|to hear from you|contact (?:me|us)|e-?mail (?:me|us))",
     r"\blose (?:my|our) (?:address|e-?mail|number|contact)",
+    r"\bcease and desist\b",
+    # The same request in other languages, only as whole phrases about the writer (D91).
+    r"\barr[e\u00ea]te[zr]? (?:de |d')(?:m'|me |nous )", r"\bne (?:m'|me |nous )(?:\w+) plus\b", r"\blaisse[zr]?[- ](?:moi|nous) tranquilles?\b",
+    r"\b(?:retirez|enlevez|supprimez|d[e\u00e9]sabonnez|d[e\u00e9]sinscrivez)[- ](?:moi|nous)\b",
+    r"\bno (?:me|nos) \w+ m[a\u00e1]s\b", r"\bdejen? de \w+(?:me|nos)\b", r"\bd[e\u00e9]j(?:e|en|a)(?:me|nos) en paz\b", r"\bd[a\u00e1]?(?:r|d|den)?(?:me|nos) de baja\b",
+    r"\bn[a\u00e3]o (?:me|nos) \w+ mais\b", r"\bpare(?:m)? de (?:me|nos) \w+",
+    r"\b(?:schreiben|kontaktieren|mailen|rufen) sie (?:mir|mich|uns) (?:bitte )?(?:nicht mehr|nie wieder)\b", r"\bkeine (?:weiteren |mehr )?(?:e-?mails|nachrichten) mehr\b",
+    r"\blass(?:en sie|t)? (?:mich|uns) in ruhe\b", r"\bnon (?:mi|ci) \w+ pi[u\u00f9]\b", r"\blasciate(?:mi|ci) in pace\b",
+    r"\b(?:mail|schrijf|contacteer|bel) (?:me|mij|ons) niet meer\b", r"\blaat (?:me|mij|ons) met rust\b",
 ]
+# "Don't stop emailing me" holds the words of an opt-out and means the opposite: the owner reads it (D91).
+_KEEP_ON = re.compile(rf"\b(?:do not|don'?t|never|please don'?t|no need to|why (?:did|would|do) you)\s+(?:ever\s+)?(?:stop|quit|cease|unsubscribe)\b", re.I)
 # A limit in the same sentence makes it a request about when or how, not a full stop: the owner decides.
 _LIMIT = re.compile(r"\b(?:until|till|before|during|unless|except|on (?:the )?weekends?|at night|by phone|on (?:my|this|that) "
                     r"(?:phone|number|address)|this week|next week|today|instead|use (?:my|the|this))\b", re.I)
@@ -52,6 +63,15 @@ _UNCLEAR = [
     rf"\b(?:please\s+)?stop\s+{_ING}\s+(?:my|our|anyone|him|her|them|[A-Z][a-z]+)\b",
     r"^\W*(?:we'?re |i'?m |we are |i am )?not interested\W*$",
     r"\b(?:off|from) your (?:mailing |contact )?list\b",
+    r"\b(?:bugger|buzz|piss|sod|f\W*(?:u\W*c\W*k)?|naff) off\b|\bget lost\b|^\W*go away\b|\bdrop dead\b",
+    r"\bour last (?:exchange|conversation|e-?mail|message|contact)\b|\bnot (?:another|one more) (?:e-?mail|message)\b",
+    r"\btake (?:me|us) off (?:this|these|your) (?:thing|crap|e-?mails?|messages?|mailings?)\b",
+    r"\b(?:i'?m|we'?re|i am|we are) done with (?:you|this|these)\b|\bharass(?:ing|ment)\b",
+    r"\bd[e\u00e9]sabonn|\bd[e\u00e9]sinscri|\babmelden\b|\babbestellen\b|\buitschrijven\b|\bdescadastr|\bcancelar (?:la )?suscripci|\bdisiscriv|\bcancellate?mi\b",
+    # Amharic, Arabic, Swahili: words for "stop", "do not send", "do not write", "leave me". The owner reads them.
+    r"\u12eb\u1241\u1219|\u12a0\u1241\u1219|\u12a0\u1241\u121d|\u12a0\u1275\u120b\u12a9|\u12a0\u1275\u120b\u12ad|\u12a0\u1275\u133b\u1349|\u12a0\u1275\u12f0\u12cd\u1209",
+    r"\u062a\u0648\u0642\u0641|\u0644\u0627 \u062a\u0631\u0633\u0644|\u0644\u0627 \u062a\u0631\u0627\u0633\u0644|\u0625\u0644\u063a\u0627\u0621 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643|\u0627\u062a\u0631\u0643\u0646\u064a",
+    r"\bacha(?:ni)? kuni\w+|\businitum\w+|\bmsinitum\w+",
 ]
 _TEAM = re.compile(r"\b(?:us|our team|anyone (?:here|at|on|in)|any of us|everyone here|our company)\b", re.I)
 _ADDR = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -83,6 +103,9 @@ def read(text: str) -> Consent:
     named = [a.lower().rstrip(".") for a in _NAMED_ADDR.findall(words)]
     unclear = bool(named)
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", words):
+        if _KEEP_ON.search(sentence):
+            unclear = True
+            sentence = re.sub(_KEEP_ON.pattern + rf"(?:\s+{_ING})?(?:\s+{_ME})?", " ", sentence, flags=re.I)  # what is left may still be a stop
         if any(r.search(sentence) for r in _CLEAR_RE):
             if _LIMIT.search(sentence):
                 unclear = True
@@ -91,3 +114,28 @@ def read(text: str) -> Consent:
         if any(r.search(sentence) for r in _UNCLEAR_RE):
             unclear = True
     return Consent("unclear" if unclear else None, False, named)
+
+
+_COMMON = set("""a about all also an and any app are as at be been but by call can could did do does for from good great has have hello help hi how
+i if in interested is it its just let like me more much my need no not of ok on one or our out please pilot price see send so sounds still sure
+team thank thanks that the their them there they this time to today up us was we week what when which who will with work works would yes you your""".split())
+_MIXED = re.compile(r"(?=\w*[a-zA-Z])(?=\w*[\u0370-\u052f])\w+")
+
+
+def unreadable(text: str) -> str | None:
+    """Why our word lists cannot be trusted on this message: another language, disguised letters, or no words at all. An
+    answer to it waits for the owner, since a request to stop or a trick could be missed (D91)."""
+    words = own_words(re.sub(r"[\u200b-\u200f\u2060\ufeff\u00ad]", "", text or ""))
+    if _MIXED.search(words):
+        return "it mixes letters of two alphabets"
+    letters = [c for c in words if c.isalpha()]
+    if letters and sum(ord(c) > 0x24f for c in letters) > len(letters) * 0.3:
+        return "it is not in English"
+    if re.search(r"(?:\b[a-zA-Z]\s+){5,}", words):
+        return "its words are spelled apart"
+    if any(len(w) >= 24 and re.fullmatch(r"[A-Za-z0-9+/=]+", w) for w in words.split()):
+        return "it holds text that is not words"
+    plain = re.findall(r"[^\W\d_]+", words.lower())
+    if len(plain) >= 5 and not any(w in _COMMON for w in plain):
+        return "it is not in English"
+    return None

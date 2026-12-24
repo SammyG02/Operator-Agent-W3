@@ -27,7 +27,7 @@ from .outbox import Outbox, TransientError, make_key
 from .policy import Action, Policy, money_in
 from .registry import DEFAULT_REGISTRY_DIR
 from .schedule import follow_ups
-from .store import Store
+from .store import PUBLIC_MAIL, Store
 from .world import SETTINGS, Calendar, Delivery, Mail, Refused, RunOver, World, company_of, pick, rows, when, working_days_ahead
 
 # A sentence that names a company beside words like these is about leaving it alone: contact waits for the owner.
@@ -497,7 +497,7 @@ class Session:
             if row:
                 return row["prospect"]
             domain = person.lower().partition("@")[2]
-            if domain and domain not in ("gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me"):
+            if domain and domain not in PUBLIC_MAIL:
                 teams = {r["prospect"] for r in self.store.db.execute(
                     "SELECT prospect FROM sim_people WHERE prospect IS NOT NULL AND lower(theirs) LIKE ?", (f"%@{domain}",))}
                 if len(teams) == 1:

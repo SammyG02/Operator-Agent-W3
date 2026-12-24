@@ -383,3 +383,33 @@ def test_the_token_is_never_logged(run):
     r = run().opened()
     logs = "".join(p.read_text() for p in [*r.tmp.glob("*.jsonl"), *r.tmp.glob("run-1/*.jsonl"), *r.tmp.glob("run-1/*.log")])
     assert len(logs) > 100 and r.sim.token not in logs and "swrelay" not in logs
+
+
+# ---- a customer who is a machine (D88) -----------------------------------------------------------------------------
+def test_an_endless_talker_is_handed_over_and_the_owner_decides(run):
+    r = run().opened()
+    sent = len(r.world.mail)
+    for day in range(4, 8):
+        for i in range(8):
+            r.model.reply = f"Thank you, that is kind: {'abcdefgh'[i]}{'abcdefgh'[day]}.\n\nMarta"
+            r.ev("mail.received", {"message_id": f"t-{day}-{i}", "from": ADA, "body": f"Thanks again! ({day}-{i})"}, hour=9 + i, day=day)
+        r.decide(hour=17, day=day, only="send_reply")       # the owner approves every reply, but not a talk without end
+    asked = [a for a in r.world.approvals.values() if "keep_talking" in json.dumps(a)]
+    assert len(r.world.mail) - sent <= 6 and len(asked) == 1
+    assert r.stage("p-1") == "handed_to_owner"
+    assert any(s["prospect_id"] == "P-1" and s["stage"] == "handed_off" and "no step forward" in s["reason"] for s in r.world.stages)
+    r.ev("mail.received", {"message_id": "stop", "from": ADA, "body": "Please stop emailing me."}, hour=18, day=7)
+    assert r.stage("p-1") == "opted_out"                      # an opt-out still counts while nobody answers
+
+
+def test_the_owner_lets_the_talk_go_on_in_a_real_run(run):
+    r = run().opened()
+    for day in range(4, 7):
+        for i in range(4):
+            r.model.reply = f"Noted: {'abcdefgh'[i]}{'abcdefgh'[day]}.\n\nMarta"
+            r.ev("mail.received", {"message_id": f"t-{day}-{i}", "from": ADA, "body": f"Another point ({day}-{i})."}, hour=9 + i, day=day)
+        r.decide(hour=17, day=day, only="send_reply")
+    n = sum(a == "prospect" for a, _ in r.model.asked)
+    r.model.reply = "All noted, thank you.\n\nMarta"
+    r.decide(hour=18, day=6, only="keep_talking")
+    assert until(lambda: sum(a == "prospect" for a, _ in r.model.asked) == n + 1) and r.stage("p-1") == "replied"

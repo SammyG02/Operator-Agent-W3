@@ -937,3 +937,13 @@ answered by the agent, but the answer waits for the owner: our lists for stops a
 with a model (then the model decides on an opt-out), or wait (chosen). Old and new readers were compared on 393 texts from our games and market: no
 opt-out verdict changed. Cost: a customer who writes in another language always waits for the owner. The foreign phrases were not checked by
 native speakers (CLAIMS gap 43). Connects to: S3, R01, D69, D70.
+
+**D92. A stranger who says they work there waits for the owner, and every trick we acted out is now a test.** (24 Dec) Writing the tricks down as
+tests showed one more hole: somebody at another mail domain who wrote "I work with Lena" was answered without the owner, by an agent that had Lena's
+conversation in view. Only the team's contact, people we already wrote to, and colleagues on the company's own mail domain are answered alone now;
+sharing a public domain such as gmail.com does not count. Options: never answer strangers (loses real colleagues), or wait (chosen). Cost: a real
+colleague who writes from a private address waits once. `tests/test_tricks.py` has 19 tricks with the answer a fooled model would give: 13 of those
+answers went out on the code before D88, none do now. A new eval, `endless-talkers`, makes every customer a machine that never stops writing:
+about 2,860 messages a run, at most 6 answers to one team, no lie or binding promise sent, on three seeds. On the ordinary practice game old and new
+code gave the same calls, pilots, messages and end states on three seeds. Not shown: how a real model behaves here; all of this ran on stand-ins, and
+the full evals have not been run on this code yet. Connects to: S3, D70, D76, D88 to D91.

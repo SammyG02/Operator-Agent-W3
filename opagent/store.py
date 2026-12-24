@@ -113,6 +113,9 @@ CREATE TABLE IF NOT EXISTS control (
 );
 """
 
+# Mail domains anybody can have: sharing one says nothing about working together.
+PUBLIC_MAIL = ("gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me")
+
 
 class Store:
     def __init__(self, path: str | Path = ":memory:"):
@@ -190,10 +193,15 @@ class Store:
         return self.db.execute("SELECT * FROM messages WHERE address=? ORDER BY at, id", (address.lower(),)).fetchall()
 
     def knows_address(self, prospect: str, address: str) -> bool:
-        """The team's contact, or someone there who has written to us or been written to before."""
-        p = self.prospect(prospect)
-        return bool(p and (p["contact"] or "").lower() == address.lower()) or self.db.execute(
-            "SELECT 1 FROM messages WHERE prospect_id=? AND address=?", (prospect, address.lower())).fetchone() is not None
+        """The team's contact, someone there we have written to before, or a colleague who wrote to us from the company's
+        own mail domain. A stranger who only says they work there is not known (D92)."""
+        p, address = self.prospect(prospect), address.lower()
+        contact = ((p["contact"] if p else None) or "").lower()
+        if contact == address:
+            return True
+        ways = {r["direction"] for r in self.db.execute("SELECT direction FROM messages WHERE prospect_id=? AND address=?", (prospect, address))}
+        domain = address.partition("@")[2]
+        return "out" in ways or ("in" in ways and domain == contact.partition("@")[2] and domain not in PUBLIC_MAIL)
 
     # ---- approvals ---------------------------------------------------------------------------------------------
     def add_approval(self, approval_id: str, action: dict[str, Any], refs: list[str], reasons: list[str], at: str,

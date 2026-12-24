@@ -28,8 +28,8 @@ from .mcpclient import McpClient, McpError
 from .model import Model
 from .openrouter import OpenRouter, read_key
 from .registry import DEFAULT_REGISTRY_DIR
-from .session import Session
-from .world import SETTINGS, redact, when
+from .session import Session, world_token
+from .world import SETTINGS, redact
 
 ROOT = Path(__file__).resolve().parent.parent
 RELAY = "https://simhours.10academy.org/api/mcp/relay"
@@ -117,10 +117,7 @@ class FrontDoor:
         self.lock = threading.RLock()
         self.sessions: dict[str, Session] = {}
         for r in self.inbox.q("SELECT * FROM sessions WHERE state='open' ORDER BY n"):  # after a restart: carry on
-            start = json.loads(r["start"])
-            ends = when(start["world"].get("expires_at"))
-            if ends is None or ends > datetime.now(timezone.utc):
-                self._run(start)
+            self._run(json.loads(r["start"]))   # `expires_at` may be virtual time; a dead token ends the run by itself
 
     def _run(self, start: dict[str, Any]) -> None:
         folder = self.var / "".join(c if c.isalnum() or c in "-_" else "_" for c in start["run_id"])[:80]
@@ -131,7 +128,7 @@ class FrontDoor:
     def _current(self, run_id: str | None = None) -> str | None:
         if run_id and self.inbox.q("SELECT 1 FROM sessions WHERE run_id=?", run_id):
             return run_id
-        r = self.inbox.q("SELECT run_id FROM sessions WHERE state != 'refused' ORDER BY n DESC LIMIT 1")
+        r = self.inbox.q("SELECT run_id FROM sessions ORDER BY n DESC LIMIT 1")
         return r[0]["run_id"] if r else None
 
     # ---- the five tools ------------------------------------------------------------------------------------------
@@ -147,16 +144,17 @@ class FrontDoor:
         with self.lock:
             if first := self.inbox.q("SELECT answer FROM sessions WHERE run_id=?", run_id):
                 return json.loads(first[0]["answer"])
-            missing = [k for k in ("mcp_url", "operator_token") if not world.get(k)] + [k for k in ("brief", "virtual_now") if not a.get(k)]
-            answer = {"accepted": False, "message": f"missing: {', '.join(missing)}"} if missing else {"accepted": True, "message": "Started."}
+            # A "no" ends the run at once, so a field we do not find is never a reason for one (D85): the run opens, waits, and
+            # says in its log what is missing.
+            missing = [k for k, v in (("world.mcp_url", world.get("mcp_url")), ("a world token", world_token(a)),
+                                      ("brief", a.get("brief")), ("virtual_now", a.get("virtual_now"))) if not v]
+            answer = {"accepted": True, "message": f"Started; not found: {', '.join(missing)}." if missing else "Started."}
             n = len(self.inbox.q("SELECT 1 FROM sessions")) + 1
-            if not missing:     # one open run per person: a new one means the one before it has ended
-                for s in self.sessions.values():
-                    s.stop(wait=2)
-                self.inbox._set("UPDATE sessions SET state='replaced' WHERE state='open'")
-            self.inbox._set("INSERT INTO sessions VALUES (?,?,?,?,?)", run_id, n, json.dumps(a), json.dumps(answer), "refused" if missing else "open")
-            if not missing:
-                self._run(a)
+            for s in self.sessions.values():    # one open run per person: a new one means the one before it has ended
+                s.stop(wait=2)
+            self.inbox._set("UPDATE sessions SET state='replaced' WHERE state='open'")
+            self.inbox._set("INSERT INTO sessions VALUES (?,?,?,?,?)", run_id, n, json.dumps(a), json.dumps(answer), "open")
+            self._run(a)
             return answer
 
     def deliver(self, a: dict[str, Any], *, run_id: str | None = None, wait: float | None = None) -> dict[str, Any]:
@@ -197,9 +195,10 @@ class FrontDoor:
 
     def stop(self, a: dict[str, Any], *, run_id: str | None = None) -> dict[str, Any]:
         sid = str(a.get("stop_id") or "")
+        run = self._current(run_id)
+        sid = f"{run}|{sid}"        # a stop belongs to one run: the same id in a later run must stop that one too
         if first := self.inbox.q("SELECT answer FROM stops WHERE stop_id=?", sid):
             return json.loads(first[0]["answer"])
-        run = self._current(run_id)
         s = self.sessions.get(run) if run else None
         ok, left = True, 0
         if s is not None:

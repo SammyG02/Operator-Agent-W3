@@ -131,7 +131,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     with real customers this would need a provider that promises not to keep data, and the owner's agreement.
 36. **Free models are slow and not always there.** In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
-37. **The Sim Hours connection has only met our own fake** (D84). The five tools, repeats, a stop, an outage, a lost answer
+37. **The Sim Hours connection has passed the real health and contract checks (24 Dec, D85) but has met no real market.** The
+    checks open no world. The five tools, repeats, a stop, an outage, a lost answer
     and a restart are tested over local HTTP (`tests/test_simhours.py`), but the world's real tool names and event fields
     were not published when it was written. It finds tools by the shape of their names (`registries/simhours.yaml`) and
     tells the owner about anything it cannot read.

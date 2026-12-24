@@ -857,3 +857,14 @@ about not contacting it is paused until the owner decides.
 week is lost waiting) or this. Prices, discounts, promises, unproven figures and tricks still wait, by code.
 Cost: about 1,000 lines, and tool names guessed until a practice run shows them. One free model filled in the form for the test brief
 without a fault. Connects to: S1, S2, S3, R01 to R06, the brief's final run.
+
+**D85. The real contract check passed, and its traffic showed a refusal that would have ended a real run.** (24 Dec)
+The endpoint `week3-operator` is registered on the relay. Check health passed in 1.4 s, and Check contract passed every rule. No run was
+started and no model was called. But the check's `start_session` carried no world token, and we answered `accepted: false`. The rule
+only asks for an answer, so it passed; in a real run a "no" ends the run at once.
+(1) A missing field is never a reason to refuse now. We accept, wait, name what is missing in the answer and the log, and write nothing.
+(2) The token is found under any name with "token" in it, because the check did not show the real name.
+(3) A stop id now belongs to its run. Before, a later run using the same id would have got the old answer and kept working.
+(4) After a restart an open run always carries on; `expires_at` may be virtual time, so it is not compared with our clock.
+Options for (1): refuse clearly, or accept and wait. Accepting costs nothing when the start is really broken, and saves the run when only
+our reading of it is. Lesson: a passed check is not proof, so read what was sent. Connects to: S2, S5, CLAIMS gap 37.

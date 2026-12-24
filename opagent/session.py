@@ -56,18 +56,18 @@ class Session:
         self.run_id = start["run_id"]
         self.cfg = settings or yaml.safe_load((DEFAULT_REGISTRY_DIR / SETTINGS).read_text())
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.day0 = when(start["virtual_now"]) or datetime.now(timezone.utc)
+        self.day0 = when(start.get("virtual_now")) or datetime.now(timezone.utc)
         self.clock = self.day0
         self.deadline = when(start.get("deadline_at"))
         self.stopped, self.over = threading.Event(), threading.Event()
         self.ready, self.stuck = False, False       # stuck: the world or the brief could not be read yet
         self.parked: dict[str, int] = {}            # event -> how many events had come when its reading failed
         self.held, self.recovered_at = False, None
-        w = start["world"]
+        self.client = client
         self.store = RunStore(folder / "state.sqlite")
         self.store.stop_flag = self.stopped
         self.mem = Memory(self.store)
-        self.world = World(client(w["mcp_url"], w["operator_token"]), self.store, self.cfg, log=folder / "world.jsonl",
+        self.world = World(None, self.store, self.cfg, log=folder / "world.jsonl",
                            gate=self._gate, clock=lambda: self.clock, notify=self._notice)
         self.world.link("session", "run_id", self.run_id)
         self.thread = threading.Thread(target=self._work, name=f"run-{self.run_id}", daemon=True)
@@ -144,6 +144,12 @@ class Session:
 
     # ---- opening the run -----------------------------------------------------------------------------------------
     def _open(self) -> None:
+        if self.world.client is None:
+            url, token = (self.start.get("world") or {}).get("mcp_url"), world_token(self.start)
+            if not url or not token or not self.start.get("brief"):
+                raise TransientError(f"the start of the run lacks an address, a token or a brief; it has {sorted(self.start)} and world "
+                                     f"{sorted(self.start.get('world') or {})}")
+            self.world.client = self.client(url, token)
         self.world.connect()
         saved = self.dir / "business.json"
         if saved.exists():      # after a restart: the same business, never read again
@@ -695,6 +701,15 @@ class Session:
     def _trace(self, now: datetime, step: str, what: str) -> None:
         self.store.add_trace(step, now.isoformat(), {"step_id": step, "agent_id": "system", "trigger": {"type": step.split(":")[0]},
                                                      "actions": [], "outcome": what})
+
+
+def world_token(start: dict[str, Any]) -> str | None:
+    """The token for the world, under the contract's name or any other name with "token" in it (D85)."""
+    for d in (start.get("world") or {}, start):
+        names = sorted((k for k in d if "token" in k.lower() and isinstance(d[k], str) and d[k]), key=lambda k: ("operator" not in k, k))
+        if names:
+            return d[names[0]]
+    return None
 
 
 def briefing_tools() -> dict[str, Any]:

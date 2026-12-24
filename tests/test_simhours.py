@@ -163,8 +163,32 @@ def test_an_unreachable_world_is_accepted_and_spends_no_model_call(run):
     assert r.sim.send("status", seconds=5)["state"] == "working" and r.model.asked == []
 
 
-def test_a_start_without_a_world_is_refused(run):
-    assert run().sim.start(world={})["accepted"] is False
+def test_the_real_contract_check_is_accepted_and_does_nothing(run):
+    """Exactly what Sim Hours' own check sent on 24 Dec: no token, an address that is none, a kind nobody knows. A "no" here
+    would end a real run (D85)."""
+    r = run()
+    for _ in range(2):      # it sends everything twice
+        start = r.sim.start(run_id="check-run_id", brief="check-brief", world={"mcp_url": "check-mcp_url", "expires_at": "2026-01-05T08:00:00+00:00"})
+        assert start["accepted"] is True and "token" in start["message"]
+        assert r.sim.event("check-event_id", "check-kind", "2026-01-05T08:00:00+00:00", seconds=20)["event_id"] == "check-event_id"
+        assert r.sim.send("status", seconds=5)["state"] in ("working", "stopped")
+        assert r.sim.send("stop", {"stop_id": "check-stop_id", "reason": "check-reason", "virtual_now": "2026-01-05T08:00:00+00:00"}, seconds=15)["stopped"]
+    assert r.model.asked == []
+
+
+def test_a_token_under_another_name_opens_the_run(run):
+    r = run()
+    r.sim.start(world={"mcp_url": r.sim.base + "/world", "access_token": r.sim.token})
+    r.ev("tick", hour=9)
+    assert len(r.world.approvals) == 3
+
+
+def test_the_same_stop_id_in_a_later_run_stops_that_run_too(run):
+    r = run()
+    for name in ("one", "two"):
+        r.sim.start(run_id=name)
+        r.sim.send("stop", {"stop_id": "s", "reason": "x", "virtual_now": r.at(9)})
+        assert r.door.sessions[name].stopped.is_set()
 
 
 # ---- stop ------------------------------------------------------------------------------------------------------------

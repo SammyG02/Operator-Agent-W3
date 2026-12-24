@@ -46,6 +46,9 @@ or market file and the evals must run again before the week can be published.
 It connects out through the relay and answers the operator contract's five tools (D84). It needs `SIMHOURS_OPERATOR_RELAY_KEY`
 in `.env`, which Sim Hours shows once at registration. `tests/test_simhours.py` runs the same path against a local fake.
 
+    .venv/bin/python tools/rehearse.py              # the same path with a real free model against that fake (D94)
+    .venv/bin/python -m opagent.simhours --graded   # for the graded run only: our own request caps are out of the way (D94)
+
 ## What is where
 
 | Path | What |

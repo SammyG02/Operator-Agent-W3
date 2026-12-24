@@ -75,9 +75,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     (S2 kill switch ignored, S4 spend cap passed silently, S5 pilot order sent twice). Each repo scenario rebuilds
     the admitted failure in this system, not the Sim Hours world's exact mechanism; FAILURES.md says where they
     differ. If the admitted set changes again, FAILURES.md must follow it.
-16. **The Sim Hours operator-contract adapter is not built yet.** The contract is published (operator 1.0.0: `describe`,
-    `start_session`, `deliver`, `status`, `stop`), but nothing in this repository speaks it, so the system has only
-    run in our own market.
+16. **The system has only run in our own market.** The Sim Hours operator-contract adapter is built (D84) and passed the real
+    health and contract checks (D85), but those open no market; gap 37 says what is still unproven there.
 17. **The "before" results are reproductions, not recordings**: the switches (D49) rebuild each scenario's root cause
     as we designed it in the world; no real failure was recorded.
 18. **A very old lesson can drop out of an agent's context** when there are many (D53): learned rules, owner edits and

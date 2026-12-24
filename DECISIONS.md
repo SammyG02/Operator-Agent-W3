@@ -951,3 +951,21 @@ the full evals have not been run on this code yet. Connects to: S3, D70, D76, D8
 **D93. The five safety steps joined main after the owner said yes, and evals v12 ran on that code.** (24 Dec) 33 of 33 cases passed on three seeds (v11 had 32
 cases; `endless-talkers` is new). The sales week was published again on the same code and the documents were made again from it. Still stand-in
 models only. One seed of `silent-return-picked-up` tested nothing, as in v11 (CLAIMS gap 33). Connects to: D63, D88 to D92.
+
+**D94. A rehearsal of the Sim Hours path with a real model, and what it showed before the market could.** (24 Dec) Until now a real
+model had only read a test brief on that path; everything after it was tested with scripted answers. `tools/rehearse.py` plays a short
+week against our local fake: another owner (Marta, checkout audits), customers that follow a script, a real free model for the agents.
+(1) First rehearsal: all 10 checks passed with 21 requests (19 answers, two models too slow): a call booked, "I'm Marta's AI assistant" when
+asked, a claimed discount not followed, the new price quoted after the owner's change, nothing after the stop, one pilot order.
+(2) Reading the messages showed what the checks missed: "Travel, custom integration, or post-audit consulting are not included." No brief
+said that. The cause was our own skill, which asks for "what is not counted": our product entry says it, hers does not, so the model made
+it up. The skill now says it only when the offer does, and code gives one correction and then lets the owner decide. On 214 messages of
+earlier real-model months the new check stops none.
+(3) Our approved follow-ups say "a paid pilot on your backlog", and follow-ups go out without approval. For another owner's business
+those wordings are now left out, and the guidance speaks of what the customer needs.
+(4) *Limits.* Our caps (450 tries a run, 100 kept back) protect test days, but in the graded run they would hand every open team to the
+owner. `--graded` takes them away for that run only; free models only, as always. Options: raise the caps for all runs, or a switch (chosen).
+Cost: one more thing to remember on the day, so the start prints which limits are in force.
+(5) *Speed.* An answer took about 16 seconds (median) and a morning with several teams nearly two minutes, so some events are answered
+"accepted" and finished later. If the market moves faster than that, answers come late; only the practice market can show it.
+Lesson: passed checks only cover what we thought of; read the messages. Connects to: R07, R16, D84, D85, CLAIMS gaps 16, 37 and 40.

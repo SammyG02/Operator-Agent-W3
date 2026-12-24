@@ -1312,6 +1312,11 @@ class Executor:
         ap = self.store.approval(ap_id)
         if ap is None:
             trace["outcome"] = f"unknown approval {ap_id}"
+        elif ap["state"] == "approved" and ap["decided_event"] == event_id and json.loads(ap["proposal"])["tool"] in OUTBOX_KIND \
+                and not self.store.db.execute("SELECT 1 FROM traces WHERE step=?", (trace["step_id"],)).fetchone():
+            # The process died between the owner's yes and the end of this step (D99). The key is the same, so nothing is done twice.
+            trace["actions"].append(self._run_approved(ap_id, json.loads(ap["proposal"]), event_id, now))
+            trace["outcome"] = "approved; finished after an interruption"
         elif ap["state"] != "waiting":
             trace["outcome"] = f"approval already {ap['state']}"  # a duplicate decision changes nothing
         elif json.loads(ap["proposal"])["tool"] == "resume_contact":
@@ -1368,9 +1373,15 @@ class Executor:
                         why = f"the owner refused it: {data.get('note') or 'no reason given'}"
                         trace["actions"] += self._write_again(Action(**proposal), why, now)
                     trace["outcome"] = "refused by the owner; lesson recorded"
-            else:
-                self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
+            elif proposal["tool"] in OUTBOX_KIND:
+                # The yes is on record with its event before anything is sent or ordered, so a crash can not lose it (D99).
+                self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""), event_id)
                 trace["actions"].append(self._run_approved(ap_id, proposal, event_id, now))
+                trace["outcome"] = "approved"
+            else:
+                with self.store.tx("approved"):     # only our own records change: together with the yes, or not at all
+                    self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""), event_id)
+                    trace["actions"].append(self._run_approved(ap_id, proposal, event_id, now))
                 trace["outcome"] = "approved"
         self.store.add_trace(trace["step_id"], _iso(now), trace)
         return trace
@@ -1452,9 +1463,10 @@ class Executor:
                "approved_by_owner": decision.approved_by is not None}
         if action.tool in SENDS and (gone := _times_passed(action.text, self.store.approval(ap_id)["created_at"], now)):
             # Approved, but too late: "the call is set for" a time that has gone by (D81). Written again, not sent.
-            self.store.mark_approval_stale(ap_id, _iso(now), f"it speaks of {gone}, which has passed")
             rec["outcome"] = f"not carried out: it speaks of {gone}, which has passed since it was written"
-            self._write_again(action, f"it spoke of {gone}, which has passed", now)
+            with self.store.tx("too_late"):
+                self.store.mark_approval_stale(ap_id, _iso(now), f"it speaks of {gone}, which has passed")
+                self._write_again(action, f"it spoke of {gone}, which has passed", now)
         elif action.tool == "submit_order" and decision.allowed_now and (words := self._called_off(action, self.store.approval(ap_id))):
             rec["outcome"] = "not carried out: they wrote since it was queued; " + self._order_back(ap_id, f"they wrote since: \"{words}\"", now)
         elif decision.allowed_now:
@@ -1468,10 +1480,11 @@ class Executor:
         elif action.tool == "submit_order":
             rec["outcome"] = "not carried out: the re-check refused it; " + self._order_back(ap_id, "; ".join(decision.blocked), now)
         else:
-            self.store.mark_approval_stale(ap_id, _iso(now), "; ".join(decision.reasons))
             rec["outcome"] = "not carried out: the re-check refused it; marked stale for the owner"
-            if self._old_prices(action.tool, action.prospect, action.text):
-                self._price_moved(action.tool, action.prospect, ap_id, now)
+            with self.store.tx("refused_now"):
+                self.store.mark_approval_stale(ap_id, _iso(now), "; ".join(decision.reasons))
+                if self._old_prices(action.tool, action.prospect, action.text):
+                    self._price_moved(action.tool, action.prospect, ap_id, now)
         return rec
 
     def retry_approved(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:

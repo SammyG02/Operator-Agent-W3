@@ -207,3 +207,117 @@ def test_words_that_take_a_yes_back(words):
                                    "Do not start the pilot before we send the list.", "We'd like to cancel the old tool once the pilot works."])
 def test_ordinary_words_do_not_take_a_yes_back(words):
     assert guard.calls_off(words) is None
+
+
+# ---- the process dies between the owner's yes and the end ---------------------------------------------------------
+MAIL = "Thank you Lena, Samuel will look into it."
+
+
+def restart(db, svc, script=nothing):
+    """A new process on the same file."""
+    store, reg = Store(db), registry.load()
+    mem = Memory(store)
+    ex = Executor(reg, store, mem, Assembler(reg, store, mem), Policy(reg, store),
+                  Outbox(store, {k: svc for k in ("send_message", "book_call", "submit_order")}), ScriptedModel(script), start=START)
+    resolvers(ex)
+    return ex, store, mem
+
+
+def waiting_reply(db, svc):
+    ex, store, mem, svc, model = build(lambda a, p: {"reason": "r", "calls": [{"tool": "send_reply", "args": {"text": MAIL, "template": "reply-v1"}}]},
+                                       db=db, service=svc)
+    reply(ex, "m-1", "Tell me more.")
+    ex.run_pending(NOW)
+    [ap] = store.approvals_waiting()
+    return ex, store, ap["id"]
+
+
+def dies(*a, **k):
+    raise Crash()
+
+
+def dies_after(f):
+    def g(*a, **k):
+        f(*a, **k)
+        raise Crash()
+    return g
+
+
+MOMENTS = {
+    "before the yes is saved": lambda ex, s: setattr(s, "decide_approval", dies),
+    "right after the yes": lambda ex, s: setattr(s, "decide_approval", dies_after(s.decide_approval)),
+    "before the claim": lambda ex, s: setattr(s, "outbox_claim", dies),
+    "after the claim": lambda ex, s: setattr(s, "outbox_claim", dies_after(s.outbox_claim)),
+    "before the service": lambda ex, s: setattr(s, "outbox_attempt", dies_after(s.outbox_attempt)),
+    "after the service": lambda ex, s: setattr(ex.outbox, "_after_perform", dies),
+    "after it is marked done": lambda ex, s: setattr(s, "outbox_done", dies_after(s.outbox_done)),
+    "during the effects": lambda ex, s: setattr(ex, "_effects", dies_after(ex._effects)),
+    "before the trace": lambda ex, s: setattr(s, "add_trace", dies),
+    "before the event is closed": lambda ex, s: setattr(s, "event_done", dies),
+}
+
+
+@pytest.mark.parametrize("recover_first", [True, False])
+@pytest.mark.parametrize("what", ["order", "reply"])
+@pytest.mark.parametrize("moment", MOMENTS)
+def test_an_approved_action_happens_exactly_once_whenever_the_process_dies(tmp_path, moment, what, recover_first):
+    db, svc = str(tmp_path / "s.sqlite"), FakeService()
+    ex, store, ap = (lambda q: (q[0], q[1], q[4]))(queued(db=db, service=svc)) if what == "order" else waiting_reply(db, svc)
+    ex.receive("dec", "owner_decision", LATER, {"approval": ap, "approved": True, "by": "samuel"}, LATER)
+    MOMENTS[moment](ex, store)
+    with pytest.raises(Crash):
+        ex.run_pending(LATER)
+    store.close()
+    ex, store, mem = restart(db, svc)
+    for h in range(1, 4):
+        for go in ((ex.recover, ex.run_pending) if recover_first else (ex.run_pending, ex.recover)):
+            go(LATER + timedelta(hours=h))
+    assert svc.calls == 1 and store.approval(ap)["state"] == "approved"
+    if what == "order":
+        assert store.prospect(TEAM)["stage"] == "pilot_ordered" and store.prospect(TEAM)["order_state"] == "placed"
+    else:
+        assert sum(m["body"] == MAIL for m in store.messages_with(LENA)) == 1
+
+
+@pytest.mark.parametrize("what", ["order", "reply"])
+@pytest.mark.parametrize("moment", ["right after the yes", "after the claim"])
+def test_a_stop_during_the_outage_still_counts(tmp_path, moment, what):
+    db, svc = str(tmp_path / "s.sqlite"), FakeService()
+    ex, store, ap = (lambda q: (q[0], q[1], q[4]))(queued(db=db, service=svc)) if what == "order" else waiting_reply(db, svc)
+    ex.receive("dec", "owner_decision", LATER, {"approval": ap, "approved": True, "by": "samuel"}, LATER)
+    MOMENTS[moment](ex, store)
+    with pytest.raises(Crash):
+        ex.run_pending(LATER)
+    store.close()
+    ex, store, mem = restart(db, svc)
+    reply(ex, "m-stop", "Please stop contacting us, remove us from your list.", LATER + timedelta(minutes=5))
+    for h in range(1, 4):
+        ex.recover(LATER + timedelta(hours=h))
+        ex.run_pending(LATER + timedelta(hours=h))
+    assert svc.calls == 0 and store.prospect(TEAM)["stage"] == "opted_out"
+    assert what == "reply" or "was NOT placed" in notices(mem)
+
+
+def test_a_price_change_during_the_outage_brings_the_order_back(tmp_path, regdir):
+    svc = FakeService()
+    ex, store, mem, svc, ap = queued(regdir, service=svc)
+    ex.receive("dec", "owner_decision", LATER, {"approval": ap, "approved": True, "by": "samuel"}, LATER)
+    claim = store.outbox_claim
+    store.outbox_claim = dies_after(claim)
+    with pytest.raises(Crash):
+        ex.run_pending(LATER)
+    store.outbox_claim = claim
+    change(ex, store, regdir, False, price=1700)
+    ex.recover(LATER)
+    ex.run_pending(LATER)
+    [again] = store.approvals_waiting()
+    assert svc.calls == 0 and "USD 1,700" in text_of(again)
+    say_yes(ex, again["id"], LATER + timedelta(hours=1), "dec-2")
+    assert svc.calls == 1
+
+
+def test_a_second_decision_after_the_first_is_finished_changes_nothing():
+    ex, store, mem, svc, ap = queued()
+    say_yes(ex, ap)
+    store.db.execute("UPDATE events SET state='new' WHERE id='dec'")     # the same event once more, after it was finished
+    assert ex.run_pending(LATER)[0]["outcome"] == "approval already approved" and svc.calls == 1

@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS approvals (
   decided_at  TEXT,
   decided_by  TEXT,
   note        TEXT,
-  brief       TEXT                        -- JSON: what the owner is shown before deciding (inbox.py, D75)
+  brief       TEXT,                       -- JSON: what the owner is shown before deciding (inbox.py, D75)
+  decided_event TEXT                      -- the event that brought the decision: after a crash it finishes its own work (D99)
 );
 CREATE TABLE IF NOT EXISTS answers (
   step        TEXT PRIMARY KEY,           -- the model's answer, saved before any of it is acted on (D72)
@@ -128,7 +129,7 @@ class Store:
         self.db.executescript(SCHEMA)
         # Columns added after the first schema: add them to a database made before (no data is changed).
         for table, col in (("outbox", "effects_at"), ("pipeline", "order_state"),
-                           ("approvals", "brief")):
+                           ("approvals", "brief"), ("approvals", "decided_event")):
             cols = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
             if col not in cols:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
@@ -261,10 +262,10 @@ class Store:
     def approvals_waiting(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM approvals WHERE state='waiting' ORDER BY created_at").fetchall()
 
-    def decide_approval(self, approval_id: str, approved: bool, at: str, by: str, note: str = "") -> None:
+    def decide_approval(self, approval_id: str, approved: bool, at: str, by: str, note: str = "", event: str | None = None) -> None:
         cur = self.db.execute(
-            "UPDATE approvals SET state=?, decided_at=?, decided_by=?, note=? WHERE id=? AND state='waiting'",
-            ("approved" if approved else "refused", at, by, note, approval_id),
+            "UPDATE approvals SET state=?, decided_at=?, decided_by=?, note=?, decided_event=? WHERE id=? AND state='waiting'",
+            ("approved" if approved else "refused", at, by, note, event, approval_id),
         )
         if cur.rowcount != 1:
             raise ValueError(f"approval {approval_id} is not waiting")

@@ -1353,7 +1353,9 @@ class Executor:
             a = json.loads(ap["proposal"])
             row = self.store.outbox_get(self._approved_key(a["tool"], a.get("prospect"), ap_id))
             trace["actions"].append(self._run_approved(ap_id, a, event_id, now) if row is None else
-                                    {"tool": a["tool"], "approval": ap_id, "outcome": f"{row['state']} before the interruption"})
+                                    {"tool": a["tool"], "tier": "wait_for_approval", "reasons": ["claimed before the interruption"], "approval": ap_id,
+                                     "approved_by_owner": True, "outcome": "failed: before the interruption" if row["state"] == "failed" else
+                                     "in_progress: claimed before the interruption; recovery finishes it"})
             trace["outcome"] = "approved; finished after an interruption"
         elif ap["state"] != "waiting":
             trace["outcome"] = f"approval already {ap['state']}"  # a duplicate decision changes nothing

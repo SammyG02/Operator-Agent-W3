@@ -302,6 +302,8 @@ def test_an_approved_action_happens_exactly_once_whenever_the_process_dies(tmp_p
         for go in ((ex.recover, ex.run_pending) if recover_first else (ex.run_pending, ex.recover)):
             go(LATER + timedelta(hours=h))
     assert svc.calls == 1 and store.approval(ap)["state"] == "approved"
+    told = [a for t in store.traces() if t["agent_id"] == "owner" for a in t["actions"]]
+    assert all(a["tier"] == "wait_for_approval" and a["approved_by_owner"] for a in told)      # never shown as done without the owner
     if what == "order":
         assert store.prospect(TEAM)["stage"] == "pilot_ordered" and store.prospect(TEAM)["order_state"] == "placed"
     else:

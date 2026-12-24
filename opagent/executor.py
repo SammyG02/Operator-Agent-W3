@@ -573,6 +573,9 @@ class Executor:
                                          trace.get("invalid_calls") or sends[-1].get("blocked") or sends[-1]["reasons"][-1:])[:300])
                 trace["actions"].append({"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"],
                                          "args": {}, "outcome": "handed to the owner", "told_owner": True})
+        if event_type == "task" and data.get("task") == "pilot" and prospect and not any(a["tool"] == "submit_order" for a in trace["actions"]) \
+                and self.store.prospect(prospect)["stage"] == "pilot_proposed" and (back := self._took_back(prospect)):
+            self._to_owner(prospect, _iso(now), f"no order was written: they agreed to the pilot, then wrote \"{back}\"")
         if event_type == "reply_received" and prospect and (stop := fit.broken(self.store, prospect)):
             # They had their honest answer; from here the team is the owner's (D98). A team with a call or a pilot keeps its stage.
             p = self.store.prospect(prospect)
@@ -833,8 +836,16 @@ class Executor:
             return "a first message is due and no call sends it: put it in a send_first_message call"
         if event_type == "task" and data.get("task") == "pilot" and (p := self.store.prospect(data.get("prospect") or "")) and p["stage"] == "pilot_proposed":
             # D106: "I need the run_id" and no call: a pilot they had agreed to was lost, and nobody was told.
+            if self._took_back(p["prospect"]):
+                return None         # ordering nothing is right; code tells the owner (step)
             return "they agreed to the pilot and no call orders it: send a submit_order call; code fills in the ids and the terms, and checks the limits"
         return None
+
+    def _took_back(self, prospect: str) -> str | None:
+        """Their words, since the last time they agreed to a pilot, that call it off (D106)."""
+        yes = self.store.db.execute("SELECT MAX(created_at) FROM approvals WHERE json_extract(proposal,'$.tool')='propose_pilot' AND "
+                                    "json_extract(proposal,'$.prospect')=?", (prospect,)).fetchone()[0]
+        return next((w[:200] for m in self.store.messages_from(prospect, yes or "") if (w := guard.calls_off(m))), None)
 
     def _stopped(self, step_id: str, now: datetime, trace: dict[str, Any], why: str, prospect: str | None) -> dict[str, Any]:
         """A step that cannot run is never silent (D82): the team goes to the owner, with the reason."""

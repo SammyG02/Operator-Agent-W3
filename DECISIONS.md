@@ -1154,7 +1154,7 @@ It also shows, one at a time as well, that an hour offered to one customer goes 
 
 **D106. Two faults the first real run on LangGraph led to.** (24 Dec)
 The run ended with one order instead of two, and it showed a case the mixed story did not have. Both faults are in our own steps, not in LangGraph.
-1. The customer agreed and the owner approved, but the pilot agent wrote "I need the run_id" and made no call. The order was lost in silence. Now it is asked once more, and told that code fills in the ids. If it still orders nothing, the owner is told.
+1. The customer agreed and the owner approved, but the pilot agent wrote "I need the run_id" and made no call. The order was lost in silence. Now it is asked once more, and told that code fills in the ids. If it still orders nothing, the owner is told. When the customer has called the pilot off since, it is not asked again: ordering nothing is right, and the owner is told what they wrote.
 2. A team that is with the owner says yes to a time. The booking and "I've booked our call" both wait. Another customer takes the hour, the owner approves both, and the message went out although there was no call. Now that message goes out only when its booking is done, in whatever order the owner decides. If the hour is gone, the owner is told.
 Options for 2: trust the owner to notice, or let code check the calendar's answer (chosen: the owner can not see that the hour has gone).
 Cost: one more model question when an order is missing; a confirmation may go out an hour later than the yes.

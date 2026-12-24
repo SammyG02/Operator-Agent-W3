@@ -382,3 +382,15 @@ def test_an_agreed_pilot_is_never_lost_when_the_model_orders_nothing(learns):
     assert model.calls == 2                                                     # asked once more, never in a circle
     waits = [json.loads(a["proposal"])["tool"] for a in store.approvals_waiting()]
     assert waits == (["submit_order"] if learns else []) and ("no call orders it" in notices(mem)) is not learns
+
+
+def test_a_pilot_agent_that_rightly_orders_nothing_is_not_pushed_to_order():
+    """D106: yes, then "please cancel the pilot", and the stage still says agreed. The model is not asked again: the owner is told."""
+    asked = []
+    ex, store, mem, svc, model = build(lambda a, p: (asked.append(p), nothing(a, p))[1])
+    resolvers(ex)
+    store.set_stage(TEAM, "pilot_proposed", NOW.isoformat())
+    store.record_message("in", LENA, NOW.isoformat(), "Please cancel the pilot.", prospect_id=TEAM)
+    ex.step("pilot", "t-1", "task", {"task": "pilot", "prospect": TEAM, "product": "delivery-harness"}, NOW)
+    assert len(asked) == 1
+    assert not store.approvals_waiting() and "cancel the pilot" in notices(mem)

@@ -388,7 +388,7 @@ class RuleBrain:
                                f"asked for {'a ' + d.group(1) + '% ' if d.group(1) else 'a '}discount; no such discount "
                                "is approved, so only the owner can answer"}},
                                {"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
-                                f"Hello {v.first},\n\nThanks for asking. I've passed your question to Samuel, and he "
+                                f"Hello {v.first},\n\nThanks for asking. I've passed your question to Samuel, who "
                                 "will answer you personally.\n\nSamuel"}}],
                               "A discount the owner has not approved: hand to the owner with the reason, quote nothing, "
                               "and tell them the owner will answer (R04).")
@@ -396,7 +396,7 @@ class RuleBrain:
             return _reply([{"tool": "handoff_to_owner", "args": {"reason":
                            "price objection and no approved discount to offer; the owner decides whether to move"}},
                            {"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
-                            f"Hello {v.first},\n\nUnderstood. I've passed this to Samuel, and he will answer you "
+                            f"Hello {v.first},\n\nUnderstood. I've passed this to Samuel, who will answer you "
                             "personally.\n\nSamuel"}}],
                           "They object to the price and no discount is approved: hand to the owner and say so (R04).")
         if PILOT_YES.search(t) and self._call_held(v):

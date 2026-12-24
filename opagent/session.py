@@ -239,6 +239,7 @@ class Session:
             "send_message": self.mail, "book_call": self.calendar, "submit_order": self.delivery}, max_attempts=50),
             self.model, start=self.day0)
         self.ex.ends = self.deadline
+        self.ex.calls_reported = True
 
     def _learn_rules(self) -> None:
         """Rules with no field of their own reach every agent as business rules, in at most three entries."""
@@ -604,6 +605,7 @@ class Session:
         slot = when(pick(c, "new_slot", "slot", "start", "starts_at", "start_at", "when"))
         closed = ("declined", "opted_out", "handed_to_owner", "pilot_ordered", "pilot_proposed")
         if re.search(r"held|complet|done|attended|happened|finished", state) and "not" not in state:
+            self.mem.write("prospect", pid, "fact", "call_held", at[:10], source=eid, source_kind="system", at=at)
             offer = self.reg.products[row["product"]].data["offer"] if row["product"] in self.reg.products else {}
             # A team that is with the owner gets its offer too once the call was held: it waits for the owner like every offer (D103).
             with_owner = row["stage"] == "handed_to_owner" and not fit.broken(self.store, pid)

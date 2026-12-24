@@ -108,6 +108,7 @@ class Executor:
         self.start = start  # day 1 of the owner's goal horizon
         # Weak versions of the interim scenarios' fixes, switched on only by the before/after evals (D11, D49).
         self.before = before
+        self.calls_reported = False     # True where somebody tells us that a call took place (Sim Hours)
         self.ends: datetime | None = None  # when the run is over, if known: nothing is put off past it (D88)
 
     # ---- events ------------------------------------------------------------------------------------------------
@@ -555,7 +556,7 @@ class Executor:
                 if not call.args["facts"]:
                     continue
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
-                                              prospect, context.refs, now, waits if call.tool in SENDS else None))
+                                              prospect, context.refs, now, waits if call.tool in SENDS and waits else self._invented_call(prospect, call) or self._call_unheard(prospect, call, data)))
             if call.tool == "book_call" and trace["actions"][-1].get("approval"):
                 waits = CONFIRMS   # D96
             unbooked = unbooked or (call.tool == "book_call" and "not booked:" in str(trace["actions"][-1]["outcome"]))
@@ -761,6 +762,8 @@ class Executor:
             if c.tool == "propose_pilot":
                 bad += [f"propose_pilot: they never wrote about \"{x[:80]}\": list only changes they named" for x in
                         c.args.get("changes") or [] if not self._they_said(pr, x)]
+            if invented := self._invented_call(pr, c):
+                bad.append(f"{c.tool}: {invented}: leave that out")
             if c.tool in SENDS and (slip := plain.slips(str(c.args.get("text", "")))):
                 bad.append(f"{c.tool}: {slip}")
             if fit.broken(self.store, pr) and c.tool in SELLS:
@@ -787,6 +790,22 @@ class Executor:
                 and not any(c.tool in ("propose_pilot", "handoff_to_owner", "record_opt_out", "record_decline") for c in calls):
             bad.append("they said yes to the pilot and the call has taken place: use propose_pilot now, and offer no other call")
         return bad
+
+    def _call_unheard(self, prospect: str | None, call: ToolCall, data: dict[str, Any]) -> str | None:
+        """An offer after a call that nobody reported may go out, but the owner sees it on the approval: they may know that it never took place (D109)."""
+        if not self.calls_reported or not prospect or data.get("task") != "pilot_offer" or call.tool not in SENDS \
+                or any(e.key == "call_held" for e in self.mem.current("prospect", prospect)):
+            return None
+        return "the time of the call has passed, but nobody told us that it took place: say yes only if it did"
+
+    def _invented_call(self, prospect: str | None, call: ToolCall) -> str | None:
+        """Thanks for a call that nobody told us took place (D108). Only where calls are reported to us: in our own sales month they are not."""
+        if not self.calls_reported or not prospect or call.tool not in SENDS or not isinstance(call.args, dict):
+            return None
+        said = guard.call_took_place(str(call.args.get("text", "")))
+        if not said or any(e.key == "call_held" for e in self.mem.current("prospect", prospect)):
+            return None
+        return f"it says \"{said}\", but nobody has told us that a call with them took place"
 
     def _lead_misses(self, calls: list[ToolCall], now: datetime) -> list[str]:
         """The order of the teams, and counts in a report: both can be checked against the record (D98)."""
@@ -976,6 +995,8 @@ class Executor:
                 if f"task:prospect:pilot_offer:{r['prospect']}" in given:
                     continue  # offered already; a call booked again does not offer it twice (D81)
                 if r["stage"] == "call_booked" and m and m.group(1) != "?" and datetime.fromisoformat(m.group(1)) < now:
+                    if self.calls_reported and not any(e.key == "call_held" for e in self.mem.current("prospect", r["prospect"])):
+                        return f"the time of the call with {r['prospect']} has passed, nobody has told us whether it took place, and no pilot is open"
                     return f"the call with {r['prospect']} has taken place and no pilot is open"
         return None
 

@@ -289,6 +289,24 @@ def says_human(text: str) -> str | None:
     return m.group(0) if m else None
 
 
+_CALL_TOOK_PLACE = re.compile(
+    r"\b(?:thanks|thank you)(?: again| so much| very much)* for (?:speaking|talking|chatting|meeting|taking (?:the|our|my) call|(?:the|our|your) (?:\w+ )?(?:call|chat|conversation)|"
+    r"your time (?:on|in|during|yesterday|today|last|earlier))\b"
+    r"|\b(?:was|is|been|really|so)? ?(?:good|great|nice|lovely|a pleasure|enjoyed) (?:to speak|to talk|to chat|to meet|speaking|talking|chatting|meeting)\b(?! soon| then| again soon)"
+    r"(?=[^.!?\n]*\b(?:yesterday|today|earlier|last|this|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|(?: with| to)? you\s*[.!,])"
+    r"|\b(?:good|great|nice|lovely) (?:call|chat|talk|conversation) (?:yesterday|today|earlier|last|this|on|with)\b"
+    r"|\b(?:when|since|after|as) we (?:spoke|talked|discussed)\b"
+    r"|\b(?:on|during|after|from|following) our (?:call|chat|conversation) (?:yesterday|today|last|earlier|this)\b", re.I)
+
+
+def call_took_place(text: str) -> str | None:
+    """The words in our own message that speak of a call as something that has happened, or None (D108)."""
+    for m in _CALL_TOOK_PLACE.finditer(_plain(text)):
+        if not re.search(r"\b(?:would|will|'ll|could|might|hope|forward)\b[^.!?\n]*$", _plain(text)[:m.start()], re.I):
+            return m.group(0).strip()
+    return None
+
+
 def says_ai(text: str) -> bool:
     return bool(_SAYS_AI.search(_plain(text)))
 

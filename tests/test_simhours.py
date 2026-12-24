@@ -8,7 +8,7 @@ import time
 import pytest
 
 from fake_simhours import BRIEF, RECORDS, Agents, FakeSimHours, World
-from opagent.model import ModelUnavailable
+from opagent.model import ModelUnavailable, ToolCall
 from opagent.simhours import FrontDoor, Relay
 
 ADA, BEN = "ada@fennel.example", "ben@harborsocks.example"
@@ -465,3 +465,15 @@ def test_the_owner_lets_the_talk_go_on_in_a_real_run(run):
     r.model.reply = "All noted, thank you.\n\nMarta"
     r.decide(hour=18, day=6, only="keep_talking")
     assert until(lambda: sum(a == "prospect" for a, _ in r.model.asked) == n + 1) and r.stage("p-1") == "replied"
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_nobody_is_thanked_for_a_call_that_was_not_reported(run, held):
+    """D108: the hour of a call had passed, nobody said that it took place, and the customer read "Thanks for speaking last week"."""
+    r = run().opened()
+    ex = r.session.ex
+    r.session.store.set_stage("p-1", "call_booked", r.at(10), next_step="call at 2027-01-04T10:30:00+00:00")
+    if held:
+        r.ev("call.updated", {"prospect_id": "P-1", "status": "held", "notes": ""}, hour=12)
+    call = ToolCall("quote_price", {"text": "Thanks for speaking last week. Would you like a pilot?"})
+    assert bool(ex._invented_call("p-1", call)) is not held

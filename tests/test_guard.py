@@ -183,3 +183,17 @@ def test_a_pilot_that_costs_the_same_per_unit_may_say_so():
     offer = {"price": {"amount": 400}, "pilot": {"units": 5, "price": {"amount": 2000}}}
     assert guard.price_slip("The pilot is USD 2,000 (USD 400 per change).", offer) is None
     assert guard.price_slip("A session is USD 600.", {"price": {"amount": 600}}) is None
+
+
+@pytest.mark.parametrize("text", ["Thanks for speaking last week.", "Good to speak with you last week.", "It was great talking to you yesterday.",
+                                  "Thank you for your time on the call.", "Thanks for the call.", "Since we spoke, the price has changed.", "Great chat on Thursday!", "It was good to meet you.", "As we discussed, the pilot is two visits."])
+def test_words_that_say_a_call_took_place(text):
+    assert guard.call_took_place(text)
+
+
+@pytest.mark.parametrize("text", ["I look forward to speaking with you.", "Would a call on 2027-01-08 09:00 UTC work?", "Your call is booked for 2027-01-07 at 09:00 UTC.",
+                                  "Thanks for getting back to me.", "Thanks, our call is set for 2027-01-07 at 13:00 UTC.", "It would be good to speak soon.",
+                                  "Great, talk to you on Thursday.", "Thanks for writing back. Would a call work?", "Happy to go through it on our call.",
+                                  "It would be great to meet you.", "Thanks for the reply about the call.", "Good to hear from you today.", "It will be good to speak with you on Thursday."])
+def test_words_that_do_not(text):
+    assert guard.call_took_place(text) is None

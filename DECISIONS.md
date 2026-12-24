@@ -1159,3 +1159,12 @@ The run ended with one order instead of two, and it showed a case the mixed stor
 Options for 2: trust the owner to notice, or let code check the calendar's answer (chosen: the owner can not see that the hour has gone).
 Cost: one more model question when an order is missing; a confirmation may go out an hour later than the yes.
 Connects to: S5, D82, D88, D95, D96, D99.
+
+**D108. Two untrue sentences in the first mixed run with a real model.** (24 Dec)
+All 13 checks passed, and reading every message still showed two faults. Both are in our own code, not in LangGraph.
+1. The owner changed the pilot from USD 240 to USD 280. The order then said "USD 280. A pilot is two visits for USD 240". Code had changed the amount, but not the sentence of the brief that names it. Now both change together, also when a model read the change.
+2. A customer read "Thanks for speaking last week". The hour of the call had passed, but nobody had told us that it took place. Now the lead is told exactly that, and a message that speaks of such a call is written once more. If the words stay, the owner sees the reason before it goes out.
+Options for 2: no offer until the call is reported (an honest sale is lost when the report never comes), or the offer without the claim (chosen; the offer waits for the owner anyway).
+Cost: a list of phrases, so an unusual one can slip through. In our own sales month nothing changes, because calls are not reported there.
+The rehearsal now checks both. Lesson: a check finds only what it looks for, so somebody still reads the messages.
+Connects to: D82, D99, D103, D105.

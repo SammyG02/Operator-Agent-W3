@@ -225,6 +225,19 @@ def test_a_figure_in_no_cited_claim_gets_one_retry():
     assert model.calls == 2 and out["actions"][0]["args"]["text"] == "Your team is a good fit."
 
 
+def test_what_the_price_leaves_out_is_never_invented():
+    """D94: in the rehearsal a model added "Travel, custom integration, or consulting are not included", which no brief said."""
+    def script(agent, prompt):
+        extra = "" if "could not be used" in prompt else " Travel and consulting are not included."
+        return {"reason": "", "calls": [{"tool": "send_reply", "args": {"text": "One change at a time, each checked." + extra}}]}
+
+    ex, store, mem, svc, model = build(script)
+    reply(ex, "m-1", "What do we get?")
+    out = ex.run_pending(NOW)[0]
+    assert model.calls == 2 and "the offer does not say what is left out" in out["retried_for"][0]
+    assert "Travel" not in out["actions"][0]["args"]["text"]
+
+
 def test_a_first_message_refused_twice_goes_to_the_owner():
     ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_first_message", "args": {"text": "Hello.", "template": "first-v1"}}]})
     mem.write("work", "business", "plan", "plan", "Six a day.", source="t", source_kind="agent", at=NOW.isoformat())

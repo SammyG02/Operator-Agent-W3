@@ -139,4 +139,6 @@ def test_ordinary_answers_still_go_out_alone(text):
 
 
 def test_what_the_owners_own_entry_says_may_be_said():
+    assert guard.binds("Travel is not included.") and not guard.binds("Travel is not included.", "Travel is not included in the price")
+    assert not guard.binds("A pilot is two audits, paid up front.") and not guard.left_out("Do you want tests included?", "")
     assert guard.binds("We guarantee a reply in a day.") and not guard.binds("We guarantee a reply in a day.", "Terms: we guarantee a reply")

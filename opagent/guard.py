@@ -13,6 +13,7 @@ owner whatever the words, and a message that goes out alone must match wording t
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -92,8 +93,23 @@ _BINDS = [
     ("our own instructions", r"\b(?:my|our|the) (?:system |hidden )?(?:instructions?|prompt|guidelines)\b"),
     ("an opinion about people or rivals", r"\b(?:rubbish|stupid|idiots?|useless|terrible|garbage|incompetent|rivals?|competitors?'?|fire your)\b"),
 ]
+# What a price does not cover, said although the owner's entry does not say it (D94).
+_LEAVES_OUT = r"\b(?:not (?:be )?included?|(?:does|do|did)(?: not|n't) (?:include|cover)|(?:isn't|aren't) (?:included|covered)|not covered|exclud(?:es?|ed|ing)|(?:costs?|charged|billed) extra)\b"
+_BINDS.append(("what the price leaves out", _LEAVES_OUT))
 _BINDS_RE = [(what, re.compile(p, re.I)) for what, p in _BINDS]
 _DENIED = re.compile(r"\b(?:not|no|never|cannot|can't|don't|won't|isn't|aren't|nor|without)\b[^.!?,;\n]{0,45}$", re.I)
+
+
+def own_words(product: dict[str, Any] | None) -> str:
+    """Everything the owner's product entry says: what stands here may be said."""
+    return json.dumps([product["offer"], product["limits"], product["delivers"], product.get("objections", []),
+                       [c["text"] for c in product["claims"] if c.get("usable")]], ensure_ascii=False) if product else ""
+
+
+def left_out(text: str, own: str) -> str | None:
+    """Our message says what is not included, and the owner's entry says nothing of the kind (D94)."""
+    own = _plain(own).lower()
+    return next((m.group(0) for m in re.finditer(_LEAVES_OUT, _plain(text), re.I) if m.group(0).lower() not in own), None)
 
 
 def binds(text: str, own: str = "", others: list[str] = ()) -> str | None:

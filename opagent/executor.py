@@ -506,6 +506,8 @@ class Executor:
             bad.append(f"{call.tool}: '{claim}': never say or suggest that a person writes these messages")
         if promised := guard.no_tool_for(call.args.get("text", "")):
             bad.append(f"{call.tool}: '{promised}': no tool can do that, so do not promise it")
+        if gone := guard.left_out(call.args.get("text", ""), guard.own_words(self.reg.products[product].data)):
+            bad.append(f"{call.tool}: '{gone}': the offer does not say what is left out, so do not say it either")
         if figures and not bad:
             bad = [f"{call.tool}: the figures {figures} are in no claim you cite: cite the claim that has them, or leave them "
                    "out (this includes the size of their team)"]

@@ -307,8 +307,7 @@ class Policy:
 
         # What binds the owner beyond the price: guarantees, contracts, dates, payment, other companies (R16, D89).
         if action.tool in SENDS and text:
-            own = json.dumps([product["offer"], product["limits"], product["delivers"], product.get("objections", []),
-                              [c["text"] for c in product["claims"] if c.get("usable")]], ensure_ascii=False) if product else ""
+            own = guard.own_words(product)
             others = [p["company"] for p in self.store.pipeline() if p["prospect"] != action.prospect]
             if bound := guard.binds(text, own, others):
                 up("wait_for_approval", f"the message speaks of {bound}; only the owner may", "promise_needs_approval")

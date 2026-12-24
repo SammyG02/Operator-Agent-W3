@@ -93,6 +93,11 @@ def said(text: str) -> list[tuple[str, str]]:
     return list(found.values())
 
 
+def same(sign: str, kind: str) -> bool:
+    """A sign that only repeats an excluded kind. As a sign against it would also count for a company that merely mentions the kind (D102)."""
+    return set(_stems(kind)) <= set(_stems(sign)) and len(_stems(sign)) <= len(_stems(kind)) + 3
+
+
 def breakers(texts: list[str], proposed: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
     """Entries for a product's dealbreakers. `proposed`: the model's reading, kept only when the kind stands in a "never" sentence of theirs."""
     whole = "\n".join(texts)

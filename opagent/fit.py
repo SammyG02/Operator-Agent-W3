@@ -89,7 +89,11 @@ def signs(product: dict[str, Any]) -> dict[str, str]:
 
 def quoted(value: Any) -> list[tuple[str, str]]:
     """f2 "returns and support desk"; f0 "18 people" -> the pairs."""
-    return re.findall(r"\b([fp]\d{1,2})\b[^\"\n;]*\"([^\"]{2,200})\"", str(value or "").replace("\u201c", '"').replace("\u201d", '"'))
+    text = str(value or "").replace("\u201c", '"').replace("\u201d", '"')
+    pairs = re.findall(r"\b([fp]\d{1,2})\b[^\"\n;]*\"([^\"]{2,200})\"", text)
+    if '"' not in text:     # p4 hospitals: the same thing without the marks; the words are checked against the profile either way (D102)
+        pairs = re.findall(r"(?:^|[;\n])\s*([fp]\d{1,2})\s*[:=-]?\s*([^;\n]{2,200}?)\s*(?=$|[;\n])", text)
+    return pairs
 
 
 def _in(piece: str, source: str) -> bool:
@@ -111,6 +115,31 @@ def check(value: Any, side: str, source: str, known: dict[str, str]) -> tuple[di
     if not good and not bad and not re.fullmatch(r"\W*(?:(?:none|nothing|no|n/?a|unknown)\b.*)?", str(value or "").strip(), re.I | re.S):
         bad.append(f"write each sign as its id and their own words, such as {side}1 \"18 people\", or \"none\"")
     return good, bad
+
+
+_NONE_OF = re.compile(r"\b(?:no|without(?: an?| any)?|(?:do|does)(?: not|n't) have(?: an?| any)?)\s+((?:[a-z][a-z-]*\s+){0,2}?[a-z][a-z-]*)"
+                      r"(?=\s*(?:[.,;!?\n]|$)|\s+(?:and|yet|at all|of their own|of its own)\b)", re.I)
+
+
+def lacking(source: str, known: dict[str, str]) -> dict[str, str]:
+    """Signs for that the text says the company does not have: "They have no office", when a good customer has an office. Each thing they
+    lack counts once, as one sign against (D102). A sign that names a choice, or is itself about lacking something, is left alone."""
+    out: dict[str, str] = {}
+    for m in _NONE_OF.finditer(_ADDRESS.sub(" ", source).replace("\u2019", "'")):
+        thing = set(_words(m.group(1)))
+        hit = [k for k, s in known.items() if k[0] == "f" and any(len(w) > 3 for w in thing) and thing <= set(_words(s))
+               and not _LACKS.search(s) and not re.search(r"\bor\b", s, re.I)]
+        out.update({k: m.group(0) if i == 0 else "" for i, k in enumerate(hit) if k not in out})
+    return out
+
+
+def _weigh(facts: dict[str, Any], source: str, known: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """The signs that hold, for and against, once what the company says it lacks is taken into account."""
+    good, against = check(facts.get("fit_for"), "f", source, known)[0], check(facts.get("fit_against"), "p", source, known)[0]
+    lacks = lacking(source, known)
+    said = {w.lower() for w in against.values()}
+    against.update({k: w for k, w in lacks.items() if w and not any(w.lower() in s or s in w.lower() for s in said)})
+    return {k: v for k, v in good.items() if k not in lacks}, against
 
 
 def score(good: dict[str, str], against: dict[str, str]) -> int:
@@ -179,18 +208,19 @@ def problems(facts: dict[str, Any], source: str, product: dict[str, Any]) -> lis
             bad.append(f"add `{key}`: the signs {'for' if side == 'f' else 'against'}, each with their own words, or \"none\"")
         else:
             bad += check(facts[key], side, source, known)[1]
-    return bad + opening(facts, source)[1]
+    good, _ = _weigh(facts, source, known)
+    return bad + (opening(facts, source)[1] if good or not lacking(source, known) else [])
 
 
 def settle(facts: dict[str, Any], source: str, product: dict[str, Any], breakers: dict[str, dict[str, Any]]) -> dict[str, str]:
     """What is saved, whatever the model wrote: signs whose words are there, the score code adds up, the person exactly as given, and one
     answer for each dealbreaker."""
     known = signs(product)
-    good, against = check(facts.get("fit_for"), "f", source, known)[0], check(facts.get("fit_against"), "p", source, known)[0]
+    good, against = _weigh(facts, source, known)
     out = {k: str(v)[:300] for k, v in facts.items() if not re.match(r"dealbreaker|fit_|contact$|opening_", k) and not trick(str(v))}
     out.update(fit_score=str(score(good, against)), fit_for=shown(good), fit_against=shown(against),
-               fit_reasons="; ".join(f'{known[k].rstrip(".")}: "{v}"' for k, v in {**good, **against}.items()) or "the profile does not show a sign for or against")
-    if found := opening(facts, source)[0]:
+               fit_reasons="; ".join(f'{"they lack this: " if k[0] == "f" and k not in good else ""}{known[k].rstrip(".")}: "{v}"' for k, v in {**good, **against}.items()) or "the profile does not show a sign for or against")
+    if (good or not lacking(source, known)) and (found := opening(facts, source)[0]):    # no question about our product to a team without what it is for
         out.update(zip(OPENING, found))
     if person := re.search(r"([^.;:\n<>]+, [^.;:\n<>]+ <[^<>\s]+@[^<>\s]+>)", source):
         out["contact"] = person.group(1).strip()

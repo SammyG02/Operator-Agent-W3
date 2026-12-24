@@ -164,7 +164,7 @@ class Executor:
         until the owner overrules it."""
         self.mem.write("prospect", pr, "fact", "fit_score", "0", source=source, source_kind="system", at=_iso(now))
         self._ask_owner(f"fit:{pr}:{breaker}", Action(tool="sell_anyway", agent="system", prospect=pr, product=product), [], [
-            f"{b['question']} They say: \"{words}\" ({source}). Nothing more is offered to them. Approve: we go on anyway. Refuse: we leave them."], now)
+            f"{b['question']} They say: \"{words.strip(chr(34))}\" ({source}). Nothing more is offered to them. Approve: we go on anyway. Refuse: we leave them."], now)
 
     def check_kinds(self, now: datetime) -> None:
         """A new kind of customer the owner never sells to counts for the companies we already know, from their profile and what they

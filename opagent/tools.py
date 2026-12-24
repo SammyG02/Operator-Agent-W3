@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -38,13 +39,37 @@ def problems(schemas: dict[str, dict[str, Any]], tool: str, args: Any) -> list[s
     return [f"{tool}: {'/'.join(str(p) for p in e.path) or 'arguments'}: {e.message[:200]}" for e in errors]
 
 
+def _signs(facts: dict[str, Any]) -> dict[str, Any]:
+    """`f0: "18 people"` written as a fact of its own, or fit_for as a table of signs, becomes the one line we ask for (D102)."""
+    out, loose = {}, {"fit_for": [], "fit_against": []}
+    for k, v in facts.items():
+        table = v.items() if k in loose and isinstance(v, dict) else [(k, v)] if re.fullmatch(r"[fp]\d{1,2}", k) else None
+        if table is None:
+            out[k] = v
+            continue
+        for sign, words in table:
+            if isinstance(words, (str, int, float)) and str(words).strip().lower() not in ("", "none", "no", "unknown"):
+                loose["fit_against" if str(sign).startswith("p") else "fit_for"].append(f"{sign} \"" + str(words).strip().strip("\"'") + "\"")
+    for k, signs in loose.items():
+        if signs or isinstance(facts.get(k), dict):
+            had = out.get(k) if isinstance(out.get(k), str) and not re.match(r"\W*none\b", out[k], re.I) else None
+            out[k] = "; ".join([*([had] if had else []), *signs]) or "none"
+    return out
+
+
 def tidy(schemas: dict[str, dict[str, Any]], tool: str, args: Any) -> Any:
     """A list of plain values where one fact is wanted is joined into one text: models often send it so, and asking again
     costs a request (D81)."""
     if tool in schemas and isinstance(args, dict) and isinstance(args.get("facts"), dict):
         plain = (str, int, float, bool)
+        facts = dict(args["facts"])
+        while isinstance(facts.get("facts"), dict):     # a real model put its whole answer one level too deep, twice, and all of it was lost (D102)
+            inner = facts.pop("facts")
+            facts = {**facts, **inner}
+        if tool == "write_prospect_record":
+            facts = _signs(facts)
         return {**args, "facts": {k: "; ".join(map(str, v)) if isinstance(v, list) and v and all(isinstance(x, plain) for x in v) else v
-                                  for k, v in args["facts"].items()}}
+                                  for k, v in facts.items()}}
     return args
 
 

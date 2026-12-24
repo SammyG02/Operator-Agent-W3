@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from . import registry as registry_mod
+from . import kinds, registry as registry_mod
 from .model import Model
 from .policy import money_in
 from .registry import DEFAULT_REGISTRY_DIR, Registry
@@ -234,7 +234,8 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
         entry = {"kind": "product", "id": pid, "version": version, "status": "live", "owner": "samuel", "name": p["name"],
                  "delivers": {"outcome": (p["claims"] or [p["name"]])[0], "for_whom": p["for_whom"] or "Teams that need it.",
                               "pitch": p.get("pitch") or f"{first} offers {p['name']}.",
-                              "fit_signs": p.get("fit_signs") or [p["for_whom"] or "Needs it"], "poor_fit_signs": p.get("poor_fit_signs") or [],
+                              "fit_signs": p.get("fit_signs") or [p["for_whom"] or "Needs it"],
+                              "poor_fit_signs": [x for x in p.get("poor_fit_signs") or [] if not any(kinds.same(x, b["kind"]) for b in excluded)],
                               **({"dealbreakers": list(excluded)} if excluded else {})},
                  "offer": offer,
                  "evidence_sources": {"brief": {"url": "the owner's brief for this run", "local_default": str(run.resolve()), "env": "OPAGENT_RUN_BRIEF"}},

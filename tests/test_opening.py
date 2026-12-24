@@ -2,9 +2,9 @@
 
 import pytest
 
-from opagent import fit
+from opagent import fit, tools
 from test_executor import LENA, NOW
-from test_fit import GOOD, PROFILE, research
+from test_fit import GOOD, PROFILE, REG, research
 from test_talk import TEAM
 
 DETAIL, QUESTION = GOOD["opening_detail"], GOOD["opening_question"]
@@ -108,3 +108,61 @@ def test_a_team_that_said_how_it_buys_is_not_asked():
 def test_a_team_we_asked_in_the_old_way_gets_no_reminder():
     _, store, _, _ = research({**GOOD, "opening_detail": "none"})
     assert not fit.buying_open(store, TEAM)
+
+
+# ---- what a real model really wrote (D102) ---------------------------------------------------------------------------
+NESTED = {"builds": "office above the shop", "facts": {"f0": "18 people", "f2": "returns desk", "fit_against": "p1 Python", "opening_detail": DETAIL,
+                                                       "opening_question": QUESTION}}
+
+
+def test_an_answer_one_level_too_deep_is_read_and_not_asked_again():
+    _, _, facts, prompts = research(NESTED)
+    assert len(prompts) == 1 and facts["fit_for"] == 'f0 "18 people"; f2 "returns desk"' and facts["fit_against"] == 'p1 "Python"'
+    assert facts["opening_question"] == QUESTION and facts["fit_score"] == "3"
+
+
+@pytest.mark.parametrize("facts, want", [
+    ({"fit_for": {"f0": "18 people"}, "fit_against": {}}, ('f0 "18 people"', "none")),
+    ({"fit_for": "none", "f2": '"returns desk"', "p1": "none"}, ('f2 "returns desk"', None)),
+    ({"fit_for": 'f0 "18 people"', "f2": "returns desk", "fit_against": "none"}, ('f0 "18 people"; f2 "returns desk"', "none"))])
+def test_signs_in_other_shapes_become_the_line_we_ask_for(facts, want):
+    out = tools.tidy(REG.tools, "write_prospect_record", {"facts": facts})["facts"]
+    assert (out["fit_for"], out.get("fit_against")) == want
+
+
+def test_signs_without_quotes_are_read_but_their_words_must_still_be_there():
+    assert fit.quoted("f0 18 people; p1: Python") == [("f0", "18 people"), ("p1", "Python")] and fit.quoted("very high") == []
+    good, bad = fit.check("f0 90 people", "f", PROFILE, {"f0": "small"})
+    assert not good and "is not in the text" in bad[0]
+
+
+# ---- a company that says it has not got what the product is for (D102) -------------------------------------------------
+PLANTS = {"delivers": {"for_whom": "Good customers have an office with people in it every day.", "fit_signs": ["has an office with people in it", "somebody looks after the office"],
+                       "poor_fit_signs": ["gardens", "outside the city"], "outcome": "Plants are looked after", "pitch": "p"}}
+REMOTE = "Farstack: Software team of 12 people who all work from home. They have no office. Public contact: Ivo Kern, founder <ivo@farstack.example>."
+
+
+def test_a_company_without_what_the_product_needs_gets_one_sign_against_and_no_odd_question():
+    """A real model wrote "against: none" and asked them how they manage plant care while they work from home."""
+    wrote = {"fit_for": 'f1 "They have no office"', "fit_against": "none", "opening_detail": "Software team of 12 people who all work from home",
+             "opening_question": "How do you manage plant care while your team works from home?"}
+    assert fit.problems(wrote, REMOTE, PLANTS) == []
+    out = fit.settle(wrote, REMOTE, PLANTS, {})
+    assert out["fit_score"] == "1" and out["fit_for"] == "none" and "no office" in out["fit_against"] and "opening_question" not in out
+    assert "they lack this" in out["fit_reasons"]
+
+
+@pytest.mark.parametrize("text", ["A studio of 30 people in one office.", "They have no office in Berlin, but a large one in Vienna.", "No office manager, so the founder does it.",
+                                  "There is no garden, and the office is full of plants.", "They have no trouble with the office.", "An office with no returns."])
+def test_other_things_a_company_lacks_do_not_count(text):
+    assert fit.lacking(text, fit.signs(PLANTS)) == {}
+
+
+def test_a_sign_with_a_choice_or_about_lacking_something_is_left_alone():
+    either = {"f0": "Has a shop or an office", "f1": "Has no office yet", "f2": "Has an office"}
+    assert list(fit.lacking("They have no office.", either)) == ["f2"]
+
+
+def test_the_same_words_are_not_counted_twice():
+    p = {"delivers": {**PLANTS["delivers"], "poor_fit_signs": ["has no office"]}}
+    assert fit.settle({"fit_for": "none", "fit_against": 'p1 "no office"', "opening_detail": "none"}, REMOTE, p, {})["fit_score"] == "1"

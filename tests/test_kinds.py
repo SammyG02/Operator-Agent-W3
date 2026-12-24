@@ -223,3 +223,15 @@ def test_what_they_write_counts_and_a_restart_keeps_it(run):
     r.up()
     r.ev("tick", hour=9, day=6)
     assert len(mails(r, BEN)) == sent and r.stage("p-2") == "handed_to_owner" and r.sim.send("status")["memory_version"] == version
+
+
+def test_an_excluded_kind_is_not_also_a_sign_against_those_who_only_mention_it(tmp_path):
+    """In the rehearsal "hospitals" stood in both lists, so a shop that sells uniforms to hospitals lost a point (D102)."""
+    assert kinds.same("hospitals", "hospitals") and kinds.same("is a hospital", "hospitals") and not kinds.same("outside the city", "hospitals")
+    b = {**RECORDS, "products": [{**RECORDS["products"][0], "poor_fit_signs": ["gambling sites", "sells only in shops"]}]}
+    from test_briefing import DEFAULTS, NOW
+    good, _ = briefing.check(b, BRIEF)
+    (tmp_path / "brief.md").write_text(BRIEF)
+    reg = briefing.write(tmp_path, good, owner_name="Marta Lindqvist", goal={"text": "Book calls"}, defaults=DEFAULTS, at=NOW, version=1, why="t",
+                         addresses={}, excluded=kinds.breakers([BRIEF]))
+    assert reg.products["checkout-audit"].data["delivers"]["poor_fit_signs"] == ["sells only in shops"]

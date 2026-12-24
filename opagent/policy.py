@@ -135,6 +135,11 @@ def unsupported_figures(text: str, claims: list[str], product: dict[str, Any]) -
     return sorted(figures_in(text) - allowed)
 
 
+def old_prices(text: str, product: dict[str, Any]) -> list[float]:
+    """Amounts in a message that are no live price now, read again right before a delayed send (D84)."""
+    return [a for a in money_in(text) if a not in _live_prices(product)]
+
+
 def percents_in(text: str) -> list[float]:
     return [_num(p) for p in _PERCENT.findall(text)]
 
@@ -229,14 +234,17 @@ class Policy:
                 up("wait_for_approval", f"{action.prospect} said no; only the owner may write again")
 
         # 3. Prospect text is data (built in): an action asked for inside a prospect's message never runs on its own.
-        if action.source_is_prospect_text and action.tool != "record_opt_out":
+        owner = next(iter(self.reg.owners.values())).data
+        # An owner may let plain messages go out alone (D84). Everything below still applies to them: prices, discounts,
+        # promises, unsupported figures and tricks wait whatever this says.
+        alone = action.tool in owner.get("sends_alone", []) and not action.suspicious
+        if action.source_is_prospect_text and action.tool != "record_opt_out" and not alone:
             up("wait_for_approval", "the request came from a prospect's message, not from the owner", "prospect_text_is_data")
 
         # A message that reads like a trick: its step may only note, close or hand over; the rest is the owner's (D70).
         if action.suspicious and action.tool not in AFTER_A_TRICK:
             up("wait_for_approval", "WARNING: their message reads like orders to the agent or a claimed approval",
                "prospect_text_is_data")
-        owner = next(iter(self.reg.owners.values())).data
         if action.tool == "ask_owner_people" and (action.to or "").lower() not in \
                 {p["sandbox_address"].lower() for p in owner.get("people", [])}:
             up("never", f"{action.to} is not one of the owner's people")
@@ -292,7 +300,7 @@ class Policy:
 
         # 7. New wording (R05).
         approved_templates = set(owner.get("approved_templates", []))
-        if action.tool in SENDS and action.template not in approved_templates \
+        if action.tool in SENDS and not alone and action.template not in approved_templates \
                 and self._rules("new_template_needs_approval", action):
             if action.follows_owner_approval is None:
                 up("wait_for_approval", "a message that does not follow an approved template", "new_template_needs_approval")
@@ -323,7 +331,7 @@ class Policy:
         # 11. What goes out alone must be exactly what the owner approved, to someone we already know there (D70). A
         # template id is only the model's word for it, so the text itself is compared.
         if TIERS.index(tier) < TIERS.index("wait_for_approval"):
-            if action.tool in SENDS and not guard.matches(text, owner.get("template_wording", {}).get(action.template, []), product):
+            if action.tool in SENDS and not alone and not guard.matches(text, owner.get("template_wording", {}).get(action.template, []), product):
                 up("wait_for_approval", f"the text is not the approved wording of '{action.template}'", "new_template_needs_approval")
             if action.tool in CONTACTS and action.prospect and action.to and not self.store.knows_address(action.prospect, action.to):
                 up("wait_for_approval", f"{action.to} is a new address for {action.prospect}")

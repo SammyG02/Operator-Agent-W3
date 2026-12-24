@@ -11,7 +11,7 @@ from opagent.context import Assembler
 from opagent.executor import Executor
 from opagent.memory import Memory
 from opagent.model import ScriptedModel
-from opagent.outbox import Outbox
+from opagent.outbox import Outbox, TransientError
 from opagent.policy import Policy
 from opagent.registry import DEFAULT_REGISTRY_DIR
 from opagent.store import Store
@@ -192,6 +192,51 @@ def test_price_change_after_approval_is_not_sent(tmp_path):
     assert svc.calls == 0
     assert store.approval(ap)["state"] == "stale"
     assert "stale" in out[0]["actions"][0]["outcome"]
+
+
+def raise_the_price(ex, store, d):
+    p = d / "products" / "delivery-harness.yaml"
+    data = yaml.safe_load(p.read_text())
+    data["version"] += 1
+    data["offer"]["pilot"]["price"]["amount"] = 1700
+    p.write_text(yaml.safe_dump(data, sort_keys=False))
+    ex.reg = registry.load(d)
+    ex.policy = Policy(ex.reg, store)
+
+
+def test_a_price_change_withdraws_a_waiting_message_at_once(tmp_path):
+    d = tmp_path / "r"
+    shutil.copytree(DEFAULT_REGISTRY_DIR, d)
+    ex, store, mem, svc, model = build(answer_with_price, regdir=d)
+    reply(ex, "msg-9", "Price?")
+    ap = ex.run_pending(NOW)[0]["actions"][0]["approval"]
+    raise_the_price(ex, store, d)
+    assert ex.prices_changed(NOW) == [ap] and store.approval(ap)["state"] == "stale"
+    assert [e["id"] for e in store.pending_events(NOW.isoformat())] == ["redraft:msg-9"]
+
+
+def test_recovery_does_not_send_an_old_price(tmp_path):
+    """The send was claimed, the service was down, and the owner changed the price before it came back (D84)."""
+    d = tmp_path / "r"
+    shutil.copytree(DEFAULT_REGISTRY_DIR, d)
+
+    class Down(FakeService):
+        up = False
+
+        def perform(self, kind, key, payload):
+            if not self.up:
+                raise TransientError("down")
+            return super().perform(kind, key, payload)
+    ex, store, mem, svc, model = build(answer_with_price, regdir=d, service=Down())
+    reply(ex, "msg-9", "Price?")
+    ap = ex.run_pending(NOW)[0]["actions"][0]["approval"]
+    ex.receive("dec", "owner_decision", NOW, {"approval": ap, "approved": True, "by": "samuel"}, NOW)
+    ex.run_pending(NOW)
+    assert len(store.outbox_unfinished()) == 1
+    raise_the_price(ex, store, d)
+    svc.up = True
+    assert ex.recover(NOW)[0].status == "refused" and svc.calls == 0
+    assert [e["id"] for e in store.pending_events(NOW.isoformat())] == ["redraft:msg-9"]
 
 
 def test_owner_refusal_becomes_a_lesson():

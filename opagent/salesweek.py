@@ -37,6 +37,7 @@ from .model import Model
 from .outbox import Outbox
 from .policy import Policy
 from .registry import DEFAULT_REGISTRY_DIR
+from .schedule import follow_ups
 from .version import evals_gate
 from .sandbox import CalendarSandbox, DeliverySandbox, MailSandbox
 from .store import Store
@@ -327,29 +328,9 @@ class SalesWeek:
     # ---- the scheduler (when agents wake; never what they say) ----------------------------------------------------
     def _schedule(self, now: datetime) -> None:
         day = (now.date() - self.start.date()).days + 1
+        follow_ups(self.ex, now, self._sys_trace)
         for p in self.store.pipeline():
             pid, stage = p["prospect"], p["stage"]
-            if stage in ("contacted", "replied") and p["contact"]:
-                msgs = self.store.messages_with(p["contact"])
-                outs = [m for m in msgs if m["direction"] == "out"]
-                last_in = max((m["at"] for m in msgs if m["direction"] == "in"), default=None)
-                since = [m for m in outs if last_in is None or m["at"] > last_in]
-                if not since and stage == "replied" and last_in and now - _t(last_in) >= timedelta(days=4) \
-                        and not (p["next_step"] or "").startswith("their word was last"):
-                    # We chose not to answer, so no follow-up is due (that is for silence): the owner hears of it (D83).
-                    self.store.set_next_step(pid, "their word was last; the owner is told", _iso(now))
-                    self.mem.write("work", "owner", "owner_notice", f"left_open:{pid}:{last_in}",
-                                   f"{pid}: their message of {last_in[:16]} had no answer from us, and no call is booked.",
-                                   source="scheduler", source_kind="system", at=_iso(now))
-                if since:
-                    last_out = _t(since[-1]["at"])
-                    n = len(since)  # 1 = only the first message so far
-                    if n <= 2 and now - last_out >= timedelta(days=4):
-                        self.ex.receive(f"fu:{pid}:{n}:{last_in or 'none'}", "due", now,
-                                        {"due": "followup", "number": n, "prospect": pid, "product": p["product"]}, now)
-                    elif n >= 3 and now - last_out >= timedelta(days=5):
-                        self.store.set_stage(pid, "quiet", _iso(now), reason="no reply after two follow-ups (R08)")
-                        self._sys_trace(now, "scheduler", f"{pid} moved to quiet: no reply after two follow-ups (R08)")
             if stage == "pilot_ordered":
                 # Poll order_status and hand the state to the executor, which keeps it, wakes the pilot agent and
                 # frees capacity for a waiting pilot (D53). A brownout just means: ask again next hour.

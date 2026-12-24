@@ -23,7 +23,8 @@ from .context import Assembler, ContextTooLarge, Request, tokens
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
-from .policy import CONTACTS, SENDS, Action, Decision, Policy, action_fingerprint, unsupported_figures
+from .policy import (CONTACTS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, unsupported_figures,
+                     without_their_limits)
 from .registry import Registry
 from .store import Store
 
@@ -179,13 +180,13 @@ class Executor:
             agents = [a for a in agents if a == data["agent"]]
         return sorted(agents)
 
-    def run_pending(self, now: datetime) -> list[dict[str, Any]]:
+    def run_pending(self, now: datetime, *, limit: int | None = None) -> list[dict[str, Any]]:
         """Process every event due by now. With the kill switch on, nothing is processed and nothing changes."""
         s2 = "S2" in self.before  # S2 before: the loop keeps running; only the policy's label check holds actions
         if self.store.killed() and not s2:
             return []
         done = []
-        for ev in self.store.pending_events(_iso(now)):
+        for ev in self.store.pending_events(_iso(now))[:limit]:
             data = json.loads(ev["data"])
             if ev["type"] == "owner_decision":
                 done.append(self.apply_owner_decision(ev["id"], data, now))
@@ -775,9 +776,11 @@ class Executor:
 
     def recover(self, now: datetime) -> list[Any]:
         """After a restart or a service fault: finish each claimed action once, and apply its effects once."""
+        stale: list[dict[str, Any]] = []
+
         def allowed(key: str, payload: dict[str, Any]) -> tuple[bool, str]:
-            # The built-in hard stops, checked again right before the service. (Prices and claims were checked when
-            # the action was claimed; a price change in between is a known gap, disclosed in CLAIMS.md.)
+            # The built-in hard stops, checked again right before the service, and the price, which the owner may have
+            # changed since the action was claimed (D84).
             if self.store.killed():
                 return False, "kill switch on"
             to = payload.get("to")
@@ -786,8 +789,13 @@ class Executor:
                 return False, f"{to} opted out"
             if payload.get("tool") in CONTACTS and self.store.contact_hold(payload.get("prospect")):
                 return False, f"contact with {payload['prospect']} is stopped"
+            if gone := self._old_prices(payload.get("tool"), payload.get("prospect"), payload.get("text", "")):
+                stale.append(payload)
+                return False, f"price(s) {gone} are no longer live"
             return True, ""
         outcomes = self.outbox.recover(_iso(now), allowed)
+        for a in stale:
+            self._price_moved(a["tool"], a.get("prospect"), "", now)
         notes = {o.key: o for o in outcomes}
         # Every done action still missing its effects, including ones finished before an earlier crash (D53).
         for row in self.store.outbox_effects_pending():
@@ -796,6 +804,37 @@ class Executor:
             if o is not None:
                 o.note = (o.note + "; " if o.note else "") + (refusal or "effects applied")
         return outcomes
+
+    def _old_prices(self, tool: str | None, prospect: str | None, text: str) -> list[float]:
+        p = self.store.prospect(prospect) if prospect else None
+        product = self.reg.products.get(p["product"]) if p is not None and p["product"] else None
+        if tool not in SENDS or product is None:
+            return []
+        ours = without_their_limits(text, limits_in(self.store.messages_from(prospect)))
+        return old_prices(ours, product.data)
+
+    def _price_moved(self, tool: str, prospect: str | None, ap_id: str, now: datetime) -> None:
+        """A message held an old price and was not sent: it is written again with the live one, never lost (D84)."""
+        p = self.store.prospect(prospect) if prospect else None
+        if p is None or p["stage"] in CLOSED:
+            return
+        if "task:prospect:pilot_offer" in ap_id:
+            self.store.add_event(f"redraft:{ap_id}", "task", _iso(now), {"task": "pilot_offer", "agent": "prospect",
+                                 "prospect": prospect, "product": p["product"]}, _iso(now))
+        else:
+            self._write_again(Action(tool=tool, agent="prospect", prospect=prospect, source_is_prospect_text=True),
+                              "the owner changed the price since it was written", now)
+
+    def prices_changed(self, now: datetime) -> list[str]:
+        """After the owner's change: a waiting message with an old price is withdrawn at once and written again."""
+        gone = []
+        for ap in self.store.approvals_waiting():
+            a = json.loads(ap["proposal"])
+            if old := self._old_prices(a["tool"], a.get("prospect"), a.get("text", "")):
+                self.store.mark_approval_stale(ap["id"], _iso(now), f"price(s) {old} are no longer live")
+                self._price_moved(a["tool"], a.get("prospect"), ap["id"], now)
+                gone.append(ap["id"])
+        return gone
 
     def _still_allowed(self, action: Action, now: datetime) -> tuple[bool, str]:
         if "S3" in self.before:
@@ -911,6 +950,8 @@ class Executor:
         else:
             self.store.mark_approval_stale(ap_id, _iso(now), "; ".join(decision.reasons))
             rec["outcome"] = "not carried out: the re-check refused it; marked stale for the owner"
+            if self._old_prices(action.tool, action.prospect, action.text):
+                self._price_moved(action.tool, action.prospect, ap_id, now)
             if action.tool == "submit_order" and action.prospect and any("capacity" in r for r in decision.reasons):
                 self._tell_pilot_waits(action.prospect, action.product, now)
         return rec

@@ -20,8 +20,8 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | 2 | Before that model runs: opt-outs, tricks, saved answers and tool checks in code, and a test with a model that always obeys the trick | **Done** Wed 23 (D69 to D76) | |
 | 3 | The operator-contract adapter: built, endpoint registered, Check health and Check contract passed | **Done** Thu 24 (D84, D85) | |
 | 4 | The safety steps D88 to D93 (endless talk, binding promises, "are you an AI", stops in other languages, strangers) | **Done** Thu 24 | |
-| 5 | Limits for the graded run, and a rehearsal of the Sim Hours path with a real model on our local fake (D94) | Thu 24 | |
-| 6 | One sales month on real free models with the final code (three earlier seeds were run and read: D79 to D83) | Thu 24, on what is left of the day's free requests | |
+| 5 | Limits for the graded run, and a rehearsal of the Sim Hours path with a real model on our local fake (D94) | **Done** Thu 24 | |
+| 6 | A fourth sales month on real free models, read, and its failures fixed (D95). The fixes have not met a real model yet | **Done** Thu 24 | |
 | 7 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |
 | 8 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |
 | 9 | Confirm the training session plan's wording and the placeholder prices (D9) | Before Sat 26 | **His call** |

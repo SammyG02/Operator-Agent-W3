@@ -29,7 +29,7 @@ RUN = ROOT / "evals" / "runs" / "salesweek"
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--evals", default="v15")
+    ap.add_argument("--evals", default="v16")
     args = ap.parse_args()
     s = json.loads((RUN / "summary.json").read_text())
     db = sqlite3.connect(RUN / "state.sqlite")

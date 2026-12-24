@@ -386,7 +386,7 @@ def autonomy(service: Counter, reg, traces: list[dict], s: dict) -> tuple[str, s
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--evals", default="v15")
+    ap.add_argument("--evals", default="v16")
     args = ap.parse_args()
     res = ROOT / "evals" / "results"
     ev = json.loads((res / f"{args.evals}.json").read_text())

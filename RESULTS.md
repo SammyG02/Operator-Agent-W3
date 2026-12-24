@@ -203,7 +203,8 @@ These are not the submitted week. Each run used the code of its moment (the file
 | `seed1-before-D79` | 3 of 4 | 1 of 1 | 20 of 30 | 20 of 30 | 65 | 160 | 0 | 0 | 0.00 |
 | `seed2-before-D82` | 10 of 4 | 0 of 1 | 24 of 30 | 24 of 30 | 68 | 145 | 0 | 0 | 0.00 |
 | `seed3-before-D83` | 10 of 4 | 2 of 1 | 23 of 30 | 25 of 30 | 81 | 188 | 0 | 1 | 0.00 |
+| `seed3-before-D95` | 7 of 4 | 2 of 1 | 21 of 30 | 23 of 30 | 85 | 189 | 0 | 0 | 0.00 |
 
 ## Evals
 
-Version v15: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v15.md`; before and after per interim scenario: FAILURES.md.
+Version v16: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v16.md`; before and after per interim scenario: FAILURES.md.

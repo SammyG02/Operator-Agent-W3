@@ -973,3 +973,25 @@ Cost: one more thing to remember on the day, so the start prints which limits ar
 Evals v13 ran on (4) alone and v14 on all of it: 33 of 33 each, on three seeds with the stand-in. v15 ran after (3b), again 33 of 33. The sales week was published again on
 its code: the same end states and messages, slightly more prompt tokens from the longer skill.
 Lesson: passed checks only cover what we thought of; read the messages. Connects to: R07, R16, D84, D85, CLAIMS gaps 16, 37 and 40.
+
+**D95. A fourth real-model month, and what its messages showed.** (24 Dec) Seed 3 again, on the D94 code: 7 qualified calls (goal 4), 2 pilots
+(goal 1), 21 of 30 teams ending as expected, 85 messages, nobody written to after a stop, nothing sent twice. The earlier seed 3 month had 10 calls
+and 23 of 30. The totals looked fine; the messages did not. All of this is now held by code:
+(1) *Where data goes.* A clinic asked, and was told the harness "runs on your own machine" and "your patient data never leaves your network". Our entry
+says the opposite. Anything about where the work runs or where data goes that the owner's entry does not say gets one correction, then waits.
+(2) *One hour offered to four teams.* All four said yes, one was booked, two heard nothing and one was told "I've booked our call"; the same happened
+to a fifth team on another day. The hold on an offered hour rested on a note the model should write, and it often did not. Now code reads the hold from our
+own drafts and messages (a team's latest offer, for four days). When a booking fails, nothing that confirms it is sent, and the person gets another time; a second failure goes to
+the owner. The Sim Hours path had the same weakness.
+(3) *A yes that was lost.* Pallet and Pine said yes to the pilot after their call and were offered another call, so no order came. Now the model is told once to use propose_pilot.
+(4) Small slips get one correction: "USD 1,500 (USD 400 per accepted change)", "changes we accept" (the buyer accepts), a claim id used as a word (removing it broke the
+sentence), and a letter to Felix that began "Hi Lena". Empty brackets are removed.
+(5) *The month stopped half way.* One failed read of OpenRouter's number made our own cap of 900 count, and that also counts failed tries. The last number now stands for ten
+minutes. `tools/resume_month.py` carried on from the 171 saved answers: a plain rerun would have asked again from the third day, because steps nobody
+had answered would now be answered and change every later prompt.
+Options for (1) to (4): more guidance (the guidance already says most of it, and the model still did it), let every message wait (not possible when
+the brief lets replies go alone), or check in code (chosen). Measured: on 348 messages of earlier months the checks of (1) and the prices stop the three wrong ones and no
+right one, after a first version also stopped three right ones; on 457 stored messages the name check finds only Felix's. Cost: a correction is
+one more request, and word lists miss new wordings (CLAIMS gap 44). Not shown: a real model on the fixed code.
+Evals v16 ran on it: 33 of 33 on three seeds with the stand-in, and the published week kept its end states and messages.
+Lesson: a rule that rests on the model remembering something is not a rule. Connects to: R07, R13, R16, D42, D81, D82, D87, D94.

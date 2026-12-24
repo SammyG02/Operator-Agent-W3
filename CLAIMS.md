@@ -24,19 +24,21 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v15.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v15.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v15.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v15.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v16.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v16.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v16.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v16.json`, `opagent/attack.py` |
 
 ## Known gaps
 
 1. **The submitted sales week and every eval run on RuleBrain, a rule-based stand-in, not on a language model** (D43).
    Its keyword rules were written knowing what our own market sends, so those runs show that the system's code (policy,
-   outbox, memory, context, routing) holds, not how a model writes or behaves in a market it has not seen. Three full
+   outbox, memory, context, routing) holds, not how a model writes or behaves in a market it has not seen. Four full
    months were also run on real free models (RESULTS.md, `evals/runs/real-model/`): one run per seed, each on earlier
-   code than the next, because each run's failures were fixed before the following one (D79, D81 to D83). They are
-   therefore not a pass rate, none of them ran on the final code, and they used our own market, not an unseen one.
+   code than the next, because each run's failures were fixed before the following one (D79, D81 to D83, D95). They are
+   therefore not a pass rate, none of them ran on the final code (the fixes the fourth led to are tested only with scripted
+   answers and the stand-in), and they used our own market, not an unseen one. Seed 3 did a little worse the second time:
+   7 qualified calls in place of 10, and 21 of 30 teams ending as expected in place of 23.
 2. **pass^k measures the code and the market's variation, not a model's.** The k runs differ by seed (arrival order,
    reply delays). RuleBrain is deterministic: the same seed gives the same run (`tests/test_salesweek.py`).
 3. **Costs are USD 0.00 and tokens are estimates** (about four characters per token), not a provider's count.
@@ -122,8 +124,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     enters the agents' context as a rule (D74), but code enforces only the entries in `registries/rules/`.
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v15 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v15.md` marks it.
+33. **One eval shows nothing on one seed.** In v16 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v16.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
@@ -133,7 +135,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
 37. **The Sim Hours connection has passed the real health and contract checks (24 Dec, D85) but has met no real market.** The
     checks open no world. The five tools, repeats, a stop, an outage, a lost answer
-    and a restart are tested over local HTTP (`tests/test_simhours.py`), but the world's real tool names and event fields
+    and a restart are tested over local HTTP (`tests/test_simhours.py`), and two short rehearsals ran
+    against that fake with a real free model (D94), before the fixes of D95. But the world's real tool names and event fields
     were not published when it was written. It finds tools by the shape of their names (`registries/simhours.yaml`) and
     tells the owner about anything it cannot read.
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
@@ -149,6 +152,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     is never denied (R17). Whether to say it in every first message is the owner's choice, and in some countries a legal question.
 43. **Code reads opt-outs best in English** (D91). Whole phrases in seven other languages are known, and a few words in Amharic, Arabic and
     Swahili; no native speaker has checked them. In any other language the answer waits for the owner, when the message is five words or more.
+44. **Some weak answers of real models are not caught** (D95). In the fourth real-model month a team that asked "is the offer still
+    open?" was asked the same question back, and a pilot price was followed by the price of a single change, which is true but
+    confusing. What the new checks do catch (where data goes, mixed-up prices, a wrong name, a yes to the pilot) is read by word lists, in English.
 
 ## Note to the owner
 

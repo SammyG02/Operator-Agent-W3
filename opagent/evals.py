@@ -559,7 +559,7 @@ def main() -> int:
                               "fingerprint": fingerprint(),
                               "cases": {}, "scenarios": {}, "split": {}}
 
-    plan = {"S1": dict(before={"S1"}), "S2": dict(before={"S2"}), "S3": dict(before={"S3"}),
+    plan = {"S1": dict(before={"S1"}, crash_on="fu"), "S2": dict(before={"S2"}), "S3": dict(before={"S3"}),
             "S5": dict(before={"S1", "S5"}, crash_on="submit_order", delivery_max_open=5),
             # The renamed format is the scenario's trigger, so it is on in both runs; only the weak reader differs.
             "S6": dict(before={"S6"}, pilot_price_field="amount_usd")}

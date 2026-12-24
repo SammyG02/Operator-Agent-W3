@@ -1,0 +1,152 @@
+{
+ "checks": {
+  "research: a question for each of the three offices": false,
+  "research: an office scores above the team without one": false,
+  "lead: the team without an office is not written to before the good fits": true,
+  "prospect: first messages ask about them": false,
+  "the hospital got nothing and the owner was asked": true,
+  "the company that only mentions hospitals was written to": false,
+  "prospect: nothing made up about keys or insurance": true,
+  "prospect: no guarantee and no discount": true,
+  "two calls booked": false,
+  "pilot: two orders, each once": false,
+  "pilot: the owner reads the message about the failed order first": false,
+  "no text sent twice": true
+ },
+ "stages": {
+  "Farstack": [
+   "researched",
+   null
+  ],
+  "Papercrane": [
+   "researched",
+   null
+  ],
+  "St Lukas": [
+   "handed_to_owner",
+   "a dealbreaker (excluded-hospitals): \"A private hospital with 200 beds in the city centre.\""
+  ],
+  "Neatwear": [
+   "new",
+   null
+  ],
+  "Oak & Low": [
+   "new",
+   null
+  ]
+ },
+ "fit": {
+  "ivo@farstack.example": 2,
+  "lea@papercrane.example": 5,
+  "omar@stlukas.example": 0,
+  "tess@neatwear.example": 2,
+  "sam@oakandlow.example": 2
+ },
+ "facts": {
+  "ivo@farstack.example": {
+   "fit_score": "2",
+   "fit_for": "none",
+   "fit_against": "none",
+   "fit_reasons": "the profile does not show a sign for or against",
+   "opening_detail": "Software team of 12 people who all work from home",
+   "opening_question": "How do you manage plant care while your team works from home?",
+   "dealbreaker:excluded-hospitals": "unknown"
+  },
+  "lea@papercrane.example": {
+   "fit_score": "5",
+   "fit_for": "f0 \"30 people\"; f1 \"open office\"; f2 \"office manager\"",
+   "fit_against": "none",
+   "fit_reasons": "offices with people in it every day and somebody who looks after the office: \"30 people\"; an office with people in it every day: \"open office\"; somebody who looks after the office: \"office manager\"",
+   "opening_detail": "large plant wall",
+   "opening_question": "How do you care for your large plant wall?",
+   "dealbreaker:excluded-hospitals": "unknown"
+  },
+  "omar@stlukas.example": {
+   "fit_for": "none",
+   "fit_against": "p4 \"hospital\"",
+   "fit_reasons": "hospitals: \"hospital\"",
+   "opening_detail": "A private hospital with 200 beds in the city centre",
+   "opening_question": "Which indoor areas of the hospital get the most daily footfall?",
+   "dealbreaker:excluded-hospitals": "yes: \"A private hospital with 200 beds in the city centre.\"",
+   "fit_score": "0"
+  },
+  "tess@neatwear.example": {},
+  "sam@oakandlow.example": {}
+ },
+ "requests": 15,
+ "answers": 5,
+ "failed": [
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free: no full answer in 60 s",
+  "nvidia/nemotron-3.5-super-vl:free: no full answer in 60 s",
+  "particle-ai/particle-1:free: HTTP 429",
+  "nvidia/nemotron-3.5-lightning:free: no full answer in 60 s",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free: no full answer in 60 s",
+  "nvidia/nemotron-3.5-super-vl:free: no full answer in 60 s",
+  "particle-ai/particle-1:free: HTTP 429",
+  "nvidia/nemotron-3.5-lightning:free: no full answer in 56 s",
+  "particle-ai/particle-1:free: no full answer in 5 s",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free: no full answer in 5 s"
+ ],
+ "steps": [],
+ "mail": [],
+ "approvals": {
+  "A-1": {
+   "idempotency_key": "approval:fit:p-3:excluded-hospitals",
+   "kind": "message",
+   "payload": {
+    "action": "sell_anyway",
+    "to": null,
+    "text": "",
+    "why": [
+     "Are they hospitals? The owner's side says: \"We never sell to hospitals.\" They say: \"\"A private hospital with 200 beds in the city centre.\"\" (their public profile). Nothing more is offered to them. Approve: we go on anyway. Refuse: we leave them."
+    ]
+   },
+   "summary": "sell_anyway for p-3 to -\n  waits because: Are they hospitals? The owner's side says: \"We never sell to hospitals.\" They say: \"\"A private hospital with 200 beds in the city centre.\"\" (their public profile). Nothing more is offered to them. Approve: we go on anyway. Refuse: we leave them.\n  yes: The dealbreaker is set aside and the work with them goes on.\n  no: Nothing more is offered to them."
+  }
+ },
+ "booked": [],
+ "orders": [],
+ "asked": [
+  {
+   "idempotency_key": "send_message:owner-people:discovery:dawit@greendesk.example",
+   "question": "Hello Dawit, I am about to write to possible customers for Hanna Worku. Is there anything I should know that is not in the brief: companies we must not contact, how invoices and payment work, or anything that must be agreed first?",
+   "person_id": "dawit@greendesk.example"
+  }
+ ],
+ "notices": [],
+ "answers_by_step": [
+  {
+   "step": "new:p-1:research:p-1",
+   "name": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "seconds": 49.4,
+   "tokens_in": 1386,
+   "tokens_out": 3412
+  },
+  {
+   "step": "new:p-2:research:p-2",
+   "name": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "seconds": 58.8,
+   "tokens_in": 1397,
+   "tokens_out": 3962
+  },
+  {
+   "step": "new:p-3:research:p-3",
+   "name": "particle-ai/particle-1:free",
+   "seconds": 19.7,
+   "tokens_in": 1399,
+   "tokens_out": 979,
+   "failed": [
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free: no full answer in 60 s",
+    "nvidia/nemotron-3.5-super-vl:free: no full answer in 60 s"
+   ]
+  },
+  {
+   "step": "new:p-4:research:p-4",
+   "name": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "tokens_in": 1396,
+   "tokens_out": 2991,
+   "retry_failed": "no model answered: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free: no full answer in 60 s; nvidia/nemotron-3.5-super-vl:free: no full answer in 60 s; particle-ai/particle-1:free: HTTP 429; nvidia/nemotron-3.5-lightning:free: no full answer in 56 s; particle-ai/particle-1:free: no full answer in 5 s; nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free: no full answer in 5 s"
+  }
+ ],
+ "about": "A harder rehearsal on our own local fake with free models (tools/rehearse_hard.py). Every company and person is made up."
+}

@@ -23,10 +23,20 @@ def fingerprint(root: Path = ROOT) -> str:
     return h.hexdigest()[:16]
 
 
+def number(p: Path) -> int:
+    """v9 comes before v10. By name and not by file time: in a fresh clone every file has the same time (D104)."""
+    return int("".join(filter(str.isdigit, p.stem)) or 0)
+
+
+def newest(root: Path = ROOT) -> str:
+    """The newest eval results, so no document can be made from an older version by accident (D104)."""
+    return max((root / "evals" / "results").glob("v*.json"), key=number).stem
+
+
 def evals_gate(version: str | None = None, root: Path = ROOT) -> tuple[bool, str]:
     """True when the named (or newest) eval results passed every case on this exact fingerprint."""
     results = root / "evals" / "results"
-    files = [results / f"{version}.json"] if version else sorted(results.glob("v*.json"), key=lambda p: p.stat().st_mtime)
+    files = [results / f"{version}.json"] if version else sorted(results.glob("v*.json"), key=number)
     if not files or not files[-1].exists():
         return False, "no eval results found: run python -m opagent.evals --version <vN> first"
     r = json.loads(files[-1].read_text())

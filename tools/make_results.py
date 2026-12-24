@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from opagent import registry  # noqa: E402
+from opagent.version import newest  # noqa: E402
 from opagent.executor import OUTBOX_KIND  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,7 +30,7 @@ RUN = ROOT / "evals" / "runs" / "salesweek"
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--evals", default="v25")
+    ap.add_argument("--evals", default=newest(ROOT))
     args = ap.parse_args()
     s = json.loads((RUN / "summary.json").read_text())
     db = sqlite3.connect(RUN / "state.sqlite")

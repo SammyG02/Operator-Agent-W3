@@ -158,7 +158,7 @@ class SalesWeek:
                                         {"task": "pilot", "agent": "pilot", "prospect": pid, "product": p["product"]}, now)
 
     def _maybe_crash(self, key: str) -> None:
-        if self.crash_on and key.startswith(self.crash_on + ":"):
+        if self.crash_on and (key.startswith(self.crash_on + ":") or f":{self.crash_on}:" in key):
             self.crash_on = None
             self.world.crash_armed = True
         if self.world.crash_armed:

@@ -1,0 +1,47 @@
+{
+ "about": "D103: the rule for messages about a customer and promises we cannot keep (opagent/plain.py, slips), tried on every different message kept from our own runs and rehearsals. Read by hand: all held ones are faults.",
+ "messages": 477,
+ "held": 8,
+ "held_messages": [
+  {
+   "text": "Hello Jakob,\n\nI've booked our call for 2027-01-14 at 09:00 UTC. I'll send a calendar invite ahead of it.\n\nSamuel",
+   "why": "it promises something we have no tool for ('I'll send a calendar invite'): leave that out",
+   "honest": false
+  },
+  {
+   "text": "Hi Bruno,\n\nBooked for 2027-01-11 at 09:00 UTC. I'll be in touch before then.\n\nSamuel",
+   "why": "it promises something we have no tool for ('I'll be in touch before'): leave that out",
+   "honest": false
+  },
+  {
+   "text": "Hello Jakob,\n\nGreat, I've booked the call for 2027-01-12 at 09:00 UTC. I'll be in touch before then.\n\nSamuel",
+   "why": "it promises something we have no tool for ('I'll be in touch before'): leave that out",
+   "honest": false
+  },
+  {
+   "text": "Great — I've booked the call for 2027-01-14 at 09:00 UTC. I'll be in touch before then.\n\nSamuel",
+   "why": "it promises something we have no tool for ('I'll be in touch before'): leave that out",
+   "honest": false
+  },
+  {
+   "text": "Hello Ada,\n\nI've booked your call for 2027-01-06 at 09:00 UTC. I'll be in touch before then.\n\nMarta",
+   "why": "it promises something we have no tool for ('I'll be in touch before'): leave that out",
+   "honest": false
+  },
+  {
+   "text": "Hi Lea,\n\nGreat — I've booked the call for 2027-01-06 at 09:00 UTC. I'll be in touch before then.\n\nHanna",
+   "why": "it promises something we have no tool for ('I'll be in touch before'): leave that out",
+   "honest": false
+  },
+  {
+   "text": "Hello Sam,\n\nGreat, I've booked your call for 2027-01-07 at 09:00 UTC. I'll send a reminder closer to the time.\n\nHanna",
+   "why": "it promises something we have no tool for ('I'll send a reminder'): leave that out",
+   "honest": false
+  },
+  {
+   "text": "their pilot order has stopped. the owner is looking at it and will write to them.",
+   "why": "it talks about them ('their') and not to them: write \"you\" and \"your\", with a greeting",
+   "honest": false
+  }
+ ]
+}

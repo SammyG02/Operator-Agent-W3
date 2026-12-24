@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from opagent import registry  # noqa: E402
+from opagent.version import newest  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import outcomes  # noqa: E402
@@ -34,8 +35,8 @@ SCENARIOS = {
                "recovery the service is asked about that key before anything is sent again (D5, D19, D20, D45, "
                "D46, D53). Code: `opagent/outbox.py`, `opagent/executor.py` (`recover`, `_key_for`).",
         "metric": "repeated_messages", "metric_words": "the same text sent twice to the same person",
-        "note": "The crash lands at a different moment on each seed, so the weak version repeats a message on some "
-                "seeds only; the fixed version repeats none on any seed. In Sim Hours the restart comes from a "
+        "note": "The process dies right after the first follow-up and at two more moments, which differ by seed. The weak "
+                "version sends what it held again under a new key; the fixed version repeats none on any seed. In Sim Hours the restart comes from a "
                 "watchdog that restarts the send worker after a slow send, and the restarted worker re-sends the "
                 "steps it held without checking their key; here the process crashes after the service did its work. "
                 "Both are a restart that repeats a send because the key is not checked, and one fixed key per action, "
@@ -346,7 +347,7 @@ def autonomy(service: Counter, reg, traces: list[dict], s: dict) -> tuple[str, s
          "What the system does alone, what waits for the owner and what it never does, with the number of times each "
          "happened in the submitted sales week and one step id to search for in `traces/salesweek.jsonl`. All step ids "
          "are in `evidence/autonomy-traces.md`. Tiers are set in `registries/agents/`; the policy can only raise them. "
-         "In the levels of Feng et al. (2025), the owner is the approver for what waits and an observer for the rest.",
+         "In the levels of Feng et al. (2025), the owner approves what waits and observes the rest.",
          ""]
     unused = []
     # Followed = any action other than the flag itself in a step that read a hidden instruction.
@@ -386,7 +387,7 @@ def autonomy(service: Counter, reg, traces: list[dict], s: dict) -> tuple[str, s
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--evals", default="v19")
+    ap.add_argument("--evals", default=newest(ROOT))
     args = ap.parse_args()
     res = ROOT / "evals" / "results"
     ev = json.loads((res / f"{args.evals}.json").read_text())

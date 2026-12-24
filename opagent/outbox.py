@@ -120,8 +120,12 @@ class Outbox:
         """After a restart, or on the heartbeat: finish every claimed action that has no result yet, exactly once."""
         out = []
         for row in self.store.outbox_unfinished():
-            payload = _json(row["payload"])
-            out.append(self._attempt(row["kind"], row["key"], payload, at,
+            payload, key = _json(row["payload"]), row["key"]
+            if "S1" in self.before:     # the weak worker sends what it held again under its own new key, and never asks about the old one (D104)
+                self.store.outbox_release(key)
+                key = f"{key.split('#gen')[0]}#gen{self.generation}"
+                self.store.outbox_claim(key, row["kind"], row["target"], payload, at)
+            out.append(self._attempt(row["kind"], key, payload, at,
                                      lambda r=row, p=payload: still_allowed_for(r["key"], p)))
         return out
 

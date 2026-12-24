@@ -14,3 +14,5 @@ evals/runs/**/memory/
 evals/runs/**/world_replies.json
 # The submitted sales week's database is kept: RESULTS.md computes its figures from it.
 !evals/runs/salesweek/state.sqlite
+# Working notes for the assistant: kept on this machine only.
+CLAUDE.md

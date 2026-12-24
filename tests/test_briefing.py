@@ -65,6 +65,8 @@ def test_another_owners_messages_carry_none_of_our_own_words(tmp_path):
     assert "backlog" not in json.dumps(wording) and "Samuel" not in json.dumps(wording)
     p = reg.runnable_agents()["prospect"].data
     assert "I'm Marta's AI assistant" in p["guidance"] and "Samuel" not in p["guidance"] and "backlog" not in p["guidance"]
+    skills = "".join(f.read_text().partition("\nlineage:")[0] for f in (tmp_path / "registries-v1" / "skills").glob("*.yaml"))
+    assert "himself" not in p["guidance"] + skills and "Samuel" not in skills
 
 
 def test_replies_go_alone_only_when_the_brief_lists_what_waits_and_prices_still_wait(tmp_path):

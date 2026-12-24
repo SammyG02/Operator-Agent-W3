@@ -1,7 +1,7 @@
 # Skill for the prospect agent: loaded into its context only when 'when' matches (D59).
 kind: skill
 id: discount-request
-version: 1
+version: 2
 status: live
 owner: samuel
 description: How to answer a request for a discount.
@@ -9,7 +9,7 @@ when:
 - discount|\d+ ?% off|cheaper|lower (the )?price|more than we usually pay
 steps:
 - Offer only a discount listed as approved in the offer slot; today none is (R04).
-- Otherwise hand the team to the owner with the reason, and tell them Samuel will answer himself; quote no other
+- Otherwise hand the team to the owner with the reason, and tell them Samuel will answer personally; quote no other
   figure.
 rules:
 - R04
@@ -18,3 +18,7 @@ lineage:
   changed_by: samuel
   at: '2026-12-22T17:00:00Z'
   why: Skills listed in the agent entries made real, loaded on demand (D59, audit A6).
+- version: 2
+  changed_by: samuel
+  at: '2026-12-24T11:30:00Z'
+  why: No "himself" for an owner we do not know (D94).

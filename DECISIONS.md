@@ -963,11 +963,13 @@ it up. The skill now says it only when the offer does, and code gives one correc
 earlier real-model months the new check stops none.
 (3) Our approved follow-ups say "a paid pilot on your backlog", and follow-ups go out without approval. For another owner's business
 those wordings are now left out, and the guidance speaks of what the customer needs.
+(3b) A second rehearsal on the fixed code, with a fourth company that never answers, passed all 12 checks with 20 requests. Its messages
+showed one more: "Marta will answer your pricing question himself". The guidance no longer says he or himself about the owner.
 (4) *Limits.* Our caps (450 tries a run, 100 kept back) protect test days, but in the graded run they would hand every open team to the
 owner. `--graded` takes them away for that run only; free models only, as always. Options: raise the caps for all runs, or a switch (chosen).
 Cost: one more thing to remember on the day, so the start prints which limits are in force.
 (5) *Speed.* An answer took about 16 seconds (median) and a morning with several teams nearly two minutes, so some events are answered
 "accepted" and finished later. If the market moves faster than that, answers come late; only the practice market can show it.
-Evals v13 ran on (4) alone and v14 on all of it: 33 of 33 each, on three seeds with the stand-in. The sales week was published again on
-v14's code: the same end states and messages, slightly more prompt tokens from the longer skill.
+Evals v13 ran on (4) alone and v14 on all of it: 33 of 33 each, on three seeds with the stand-in. v15 ran after (3b), again 33 of 33. The sales week was published again on
+its code: the same end states and messages, slightly more prompt tokens from the longer skill.
 Lesson: passed checks only cover what we thought of; read the messages. Connects to: R07, R16, D84, D85, CLAIMS gaps 16, 37 and 40.

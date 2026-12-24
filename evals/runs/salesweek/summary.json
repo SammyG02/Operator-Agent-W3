@@ -23,7 +23,7 @@
       "prospect": {
         "cost_usd": 0.0,
         "steps": 134,
-        "tokens_in": 290088,
+        "tokens_in": 290092,
         "tokens_out": 17909
       },
       "research": {
@@ -43,7 +43,7 @@
       "2027-01-05": {
         "cost_usd": 0.0,
         "steps": 17,
-        "tokens_in": 30102,
+        "tokens_in": 30104,
         "tokens_out": 3334
       },
       "2027-01-06": {
@@ -97,7 +97,7 @@
       "2027-01-14": {
         "cost_usd": 0.0,
         "steps": 13,
-        "tokens_in": 22483,
+        "tokens_in": 22484,
         "tokens_out": 1397
       },
       "2027-01-15": {
@@ -157,7 +157,7 @@
       "2027-01-26": {
         "cost_usd": 0.0,
         "steps": 2,
-        "tokens_in": 3159,
+        "tokens_in": 3160,
         "tokens_out": 236
       },
       "2027-01-31": {

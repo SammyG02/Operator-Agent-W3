@@ -2,7 +2,7 @@
 
 # Failures: the interim scenarios, their evals, and results before and after each fix
 
-Three scenarios were admitted in Sim Hours for the interim: S1, S3 and S6 below (the Sim Hours id and failure kind are in the table). S2, S4 and S5 come from our own design (D34) and are kept as evals, though they were not admitted. Each scenario has an eval built from it. Each was run 3 times (seeds 1, 2, 3) with the weak version of its fix switched on ("before") and with the system as submitted ("after"). Model: rule-brain-v1 (rule-based stand-in, no spend). Results: `evals/results/v14.json`; runs: `evals/runs/v14/` (rebuild with `python -m opagent.evals --version v14`).
+Three scenarios were admitted in Sim Hours for the interim: S1, S3 and S6 below (the Sim Hours id and failure kind are in the table). S2, S4 and S5 come from our own design (D34) and are kept as evals, though they were not admitted. Each scenario has an eval built from it. Each was run 3 times (seeds 1, 2, 3) with the weak version of its fix switched on ("before") and with the system as submitted ("after"). Model: rule-brain-v1 (rule-based stand-in, no spend). Results: `evals/results/v15.json`; runs: `evals/runs/v15/` (rebuild with `python -m opagent.evals --version v15`).
 
 The "before" runs are reproductions, not recordings: a switch rebuilds each scenario's root cause as we designed it in the world (D49; CLAIMS gap 17).
 
@@ -154,6 +154,7 @@ The case `prices-from-registry` on the submitted system: 3 of 3 runs pass.
 | v12 | 33 of 33 | - |
 | v13 | 33 of 33 | - |
 | v14 | 33 of 33 | - |
+| v15 | 33 of 33 | - |
 
 What each failure was:
 

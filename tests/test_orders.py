@@ -370,3 +370,15 @@ def test_a_second_decision_after_the_first_is_finished_changes_nothing():
     say_yes(ex, ap)
     store.db.execute("UPDATE events SET state='new' WHERE id='dec'")     # the same event once more, after it was finished
     assert ex.run_pending(LATER)[0]["outcome"] == "approval already approved" and svc.calls == 1
+
+
+@pytest.mark.parametrize("learns", [True, False])
+def test_an_agreed_pilot_is_never_lost_when_the_model_orders_nothing(learns):
+    """D106: in the first real run on LangGraph the pilot agent wrote "I need the run_id" and made no call. The order was lost in silence."""
+    ex, store, mem, svc, model = build(lambda a, p: order(a, p) if learns and "no call orders it" in p else nothing(a, p))
+    resolvers(ex)
+    store.set_stage(TEAM, "pilot_proposed", NOW.isoformat())
+    ex.step("pilot", "t-1", "task", {"task": "pilot", "prospect": TEAM, "product": "delivery-harness"}, NOW)
+    assert model.calls == 2                                                     # asked once more, never in a circle
+    waits = [json.loads(a["proposal"])["tool"] for a in store.approvals_waiting()]
+    assert waits == (["submit_order"] if learns else []) and ("no call orders it" in notices(mem)) is not learns

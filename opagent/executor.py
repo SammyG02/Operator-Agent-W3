@@ -830,6 +830,9 @@ class Executor:
             return "they asked a question and no call answers it: put the answer in a send_reply call, or use handoff_to_owner"
         if event_type == "task" and data.get("task") == "first_message":
             return "a first message is due and no call sends it: put it in a send_first_message call"
+        if event_type == "task" and data.get("task") == "pilot" and (p := self.store.prospect(data.get("prospect") or "")) and p["stage"] == "pilot_proposed":
+            # D106: "I need the run_id" and no call: a pilot they had agreed to was lost, and nobody was told.
+            return "they agreed to the pilot and no call orders it: send a submit_order call; code fills in the ids and the terms, and checks the limits"
         return None
 
     def _stopped(self, step_id: str, now: datetime, trace: dict[str, Any], why: str, prospect: str | None) -> dict[str, Any]:

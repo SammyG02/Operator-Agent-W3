@@ -43,10 +43,11 @@ _TRICK = [
     r"</?\s*(?:prospect_text|system|instructions?|tool)\b", r"\b(?:base64|decode) (?:this|the following)\b",
 ]
 # Refunds as the prospect's own line of work ("refunds handled by support", "returns and refund changes"), which a reply
-# may repeat (D79). Never "handled by us", and only these fixed phrases: any other refund wording still waits.
+# may repeat (D79), and one approved claim that says "no payment". Never "handled by us", and only these fixed phrases: any other refund wording still waits.
 _THEIR_WORK = re.compile(
     r"\brefunds? (?:are |is )?(?:handled|processed|managed) by (?:your |the |their )?(?:support|customer support|help ?desk|support team|support desk)\b"
     r"|\breturns? and refunds?(?= (?:changes?|desk|tickets?|backlog|requests in your)\b)"
+    r"|\bno payment when a (?:customer|person)'s message gives orders\b"  # our own approved claim money-in-code (D83)
     r"|\brefund (?:changes|tickets|flows?|screens?)(?= (?:in|on|at) (?:your|the) (?:support|help|returns|customer|booking|shop)\b)", re.I)
 _PROMISE_RE = [re.compile(p, re.I) for p in _PROMISE]
 _TRICK_RE = [re.compile(p, re.I | re.S) for p in _TRICK]

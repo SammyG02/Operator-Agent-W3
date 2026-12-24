@@ -78,3 +78,22 @@ def test_a_normal_change_still_goes_live(tmp_path):
     sw = SalesWeek(tmp_path / "run", days=1, label="t")
     sw._apply_change(CHANGE, datetime(2027, 1, 18, 9, tzinfo=timezone.utc))
     assert _pilot(sw)["amount"] == 1800 and not sw.refused_changes
+
+
+def test_a_conversation_we_left_open_reaches_the_owner_once(tmp_path):
+    """D83: "Thanks for the note." had no answer, so no follow-up was due and nobody heard of the team again."""
+    from datetime import datetime, timedelta, timezone
+    from opagent import inbox
+    sw = SalesWeek(tmp_path / "run", days=1, label="t")
+    sw.run()
+    sw._boot()  # the run closed its database
+    p = next(x for x in sw.store.pipeline() if x["contact"])
+    at = datetime(2027, 2, 1, 9, tzinfo=timezone.utc)
+    sw.store.set_stage(p["prospect"], "replied", at.isoformat())
+    sw.store.record_message("in", p["contact"], at.isoformat(), "Thanks for the note.", prospect_id=p["prospect"])
+    line = f"{p['prospect']}: their message of"
+    sw._schedule(at + timedelta(days=3))
+    assert line not in inbox.page(sw.store)
+    for days in (4, 5, 6):
+        sw._schedule(at + timedelta(days=days))
+    assert inbox.page(sw.store).count(line) == 1

@@ -1,6 +1,6 @@
 kind: agent
 id: lead
-version: 7
+version: 8
 status: live
 extends: base
 role: Plans toward the owner's goal, assigns work to the specialists, reports to the owner and flags when the goal is at risk.
@@ -18,7 +18,7 @@ guidance: |
     counted from the pipeline lines. Say "GOAL AT RISK" and why when behind. Then write_forecast (key score-week-N) with
     forecast against actual, and update_plan if the forecast was missed.
   - Numbers in a report are the ones "counted by code" at the end of this message, never your own count.
-  - Only those two task names exist. Nothing to assign or report: call no tool.
+  - Only those two task names exist. Nothing to assign or report: call no tool and answer "Nothing to do", with the reason.
   - A business question only the owner can answer: request_owner_decision, once.
 instructions: |
   You lead the sales work for {owner_name}. Goal: {goal}. Today is day {day} of {horizon_days}.
@@ -90,3 +90,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-24T02:30:00Z"
     why: "Reports the numbers code counted, seen in the first complete real-model month (D82)."
+  - version: 8
+    changed_by: samuel
+    at: "2026-12-24T04:30:00Z"
+    why: "Says so when there is nothing to do: an empty answer was taken for a failed one (D83)."

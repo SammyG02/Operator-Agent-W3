@@ -388,6 +388,8 @@ class Executor:
             if who is None or f"task:{call.args['task']}" not in who.data["triggers"]:
                 return [f"assign_task: '{call.args['agent']}' has no task '{call.args['task']}'; the agent is prospect, and the "
                         "tasks are first_message and pilot_offer"]
+        if call.tool == "write_prospect_record" and product is None and call.args.get("product") not in self.reg.products:
+            return [f"write_prospect_record: set `product` to the id of the product that fits best, one of {sorted(self.reg.products)}"]
         if call.tool not in SENDS or product not in self.reg.products:
             return []
         usable = {c["id"] for c in self.reg.usable_claims(product)}
@@ -561,6 +563,10 @@ class Executor:
                                   "rules": decision.rules, "deferred": decision.deferred}
 
         key = self._key_for(action, event_id, n)
+        if call.tool in SENDS and any(m["direction"] == "out" and m["body"] == action.text and m["outbox_key"] != key
+                                      for m in self.store.messages_with(action.to or "")):
+            record["outcome"] = "not sent: they already have this exact message"  # a second "Booked: ..." (D83)
+            return record
         if call.tool == "submit_order" and decision.tier == "never" and prospect \
                 and any("capacity" in r for r in decision.reasons):
             # R14: the order waits for capacity; the executor offers it again when an open order finishes (D53).
@@ -656,6 +662,12 @@ class Executor:
             return "decline recorded"
         if t == "handoff_to_owner":
             why = a.get("reason") or "no reason given"
+            if action.suspicious:
+                # A trick must not end the conversation with the real buyer (D83): the owner is told, the stage stays.
+                self.mem.write("work", "owner", "owner_notice", f"trick:{source}",
+                               f"{pr}: a message that looks like a trick ({source}) asked for something only you decide. "
+                               "Nothing was agreed, and the conversation goes on.", source=source, source_kind="system", at=at)
+                return "the owner is told; the conversation stays open"
             cur = self.store.prospect(pr)
             if cur["stage"] == "handed_to_owner" and cur["reason"] and why not in cur["reason"]:
                 why = f"{cur['reason']}; then: {why}"  # a second hand-off adds its reason, it does not replace the first

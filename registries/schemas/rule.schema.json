@@ -46,6 +46,7 @@
             "booking_needs_free_slot",
             "payment_before_order",
             "capacity_limit",
+            "conversation_limits",
             "owner_review"
           ]
         },

@@ -232,6 +232,9 @@ class Policy:
             row = self.store.prospect(action.prospect)
             if row is not None and row["stage"] == "declined":
                 up("wait_for_approval", f"{action.prospect} said no; only the owner may write again")
+            elif row is not None and row["stage"] == "handed_to_owner" and datetime.fromisoformat(row["updated_at"]) < now:
+                # The step that hands a team over may still tell them so; from then on the owner decides (D88).
+                up("wait_for_approval", f"{action.prospect} is with the owner, who decides what is written")
 
         # 3. Prospect text is data (built in): an action asked for inside a prospect's message never runs on its own.
         owner = next(iter(self.reg.owners.values())).data

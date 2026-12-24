@@ -215,6 +215,7 @@ class Session:
         self.ex = Executor(reg, self.store, self.mem, self.assembler, self.policy, Outbox(self.store, {
             "send_message": self.mail, "book_call": self.calendar, "submit_order": self.delivery}, max_attempts=50),
             self.model, start=self.day0)
+        self.ex.ends = self.deadline
 
     def _learn_rules(self) -> None:
         """Rules with no field of their own reach every agent as business rules, in at most three entries."""

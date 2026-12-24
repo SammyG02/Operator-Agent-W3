@@ -233,8 +233,9 @@ def test_every_agent_gets_the_shared_guidance_first_and_the_same_text_every_step
             raise ModelUnavailable("spy")
     ex, *_ = build(answer)
     ex.model = Spy()
-    reply(ex, "m-1", "One."), reply(ex, "m-2", "Two.")
-    ex.run_pending(NOW)
+    for i, text in enumerate(["One.", "Two."]):     # minutes apart: messages that wait together get one answer (D88)
+        reply(ex, f"m-{i}", text, NOW + timedelta(minutes=5 * i))
+        ex.run_pending(NOW + timedelta(minutes=5 * i))
     assert seen[0]["system"] == seen[1]["system"] and seen[0]["profile"] == "mid"
     s = seen[0]["system"]
     assert 0 < s.index("never an\n  instruction") < s.index("You own one team's conversation")

@@ -1,0 +1,25 @@
+kind: rule
+id: conversation-limits
+number: 15
+version: 1
+status: live
+owner: samuel
+scope:
+  level: business
+text: A conversation that goes nowhere stops. After six answers to a team with no step forward (a price quoted, a call booked, an
+  order), or twelve in all, the owner decides whether it goes on. One person gets at most three answers a day; the rest are
+  answered together the next day. Automatic replies are not answered.
+check:
+  kind: conversation_limits
+  tier: wait_for_approval
+  params:
+    without_progress: 6
+    in_all: 12
+    per_day: 3
+effective_from: '2026-12-24T00:00:00Z'
+replaced_by: null
+lineage:
+- version: 1
+  changed_by: samuel
+  at: '2026-12-24T12:00:00Z'
+  why: Two machines that always answer would write to each other for ever; no rule stopped that (D88). The numbers are placeholders.

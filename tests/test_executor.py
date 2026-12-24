@@ -695,7 +695,9 @@ def test_an_unclear_request_pauses_until_the_owner_decides(approved):
     ex.run_pending(t3)
     ex.run_pending(t3)
     answered = [t for t in store.traces() if t["agent_id"] == "prospect" and t.get("model")]
-    assert len(answered) == (2 if approved else 0)  # both held messages are answered, once each
+    assert len(answered) == (1 if approved else 0)  # both held messages are answered, together and once (D88)
+    assert not approved or all(x in answered[0]["context"]["prompt"].split("The latest message from them")[1]
+                               for x in ("How did you get my address?", "And how much is the pilot?"))
     assert store.opted_out(LENA) is not approved
 
 

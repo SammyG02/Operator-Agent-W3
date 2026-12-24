@@ -292,6 +292,16 @@ class Store:
     def pending_events(self, until: str) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM events WHERE state='new' AND at <= ? ORDER BY at, id", (until,)).fetchall()
 
+    def event(self, event_id: str) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM events WHERE id=?", (event_id,)).fetchone()
+
+    def set_event_data(self, event_id: str, data: dict[str, Any]) -> None:
+        self.db.execute("UPDATE events SET data=? WHERE id=?", (json.dumps(data, sort_keys=True), event_id))
+
+    def asked_already(self, event_id: str) -> bool:
+        """A model already answered a step of this event: after a crash that step carries on with the same answer."""
+        return self.db.execute("SELECT 1 FROM answers a JOIN steps s ON s.id=a.step WHERE s.event=?", (event_id,)).fetchone() is not None
+
     def event_done(self, event_id: str) -> None:
         self.db.execute("UPDATE events SET state='done' WHERE id=?", (event_id,))
 

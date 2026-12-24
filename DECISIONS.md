@@ -893,3 +893,20 @@ count decides. Options: raise our cap (still a guess) or ask the provider (chose
 Correction to D86, found by the same check: 657 answers counted some saved answers twice when a week was restarted; 648 were new.
 In D82, 30 of the 145 answers were reused in the same way, so that month made 198 new tries, not 241.
 Lesson: 295 tries went into a run that was stopped on day 11, because most of them met a busy model. Connects to: D77, D81, D86.
+
+**D88. A conversation that goes nowhere stops, whoever is on the other side.** (24 Dec) Samuel asked what happens when an AI on the
+other side always answers. Acted out with a model that always replies: 60 thank-you notes got 60 answers, 30 out-of-office notes got 30.
+Our limits only counted silence. Anthropic saw the same in its shop experiment: two agents "chatting all night" (Project Vend, phase two).
+We cannot tell a person from a machine, so code asks one thing: is this getting anywhere?
+(1) After 6 answers with no step forward (a price quoted, a call booked, an order), or 12 in all, nobody answers and the owner is asked once
+whether it goes on (rule R15). Every AI answer counts, sent or not. A yes answers all held messages together; a no leaves the team with him.
+(2) One person gets at most 3 answers a day; the rest get one answer the next morning. Near the end of a run nothing is put off.
+(3) Messages that wait together get one answer. A trick among them still marks the whole answer as a trick.
+(4) An automatic reply is not answered and still counts as silence, so follow-ups go on. An opt-out inside one still counts.
+(5) The same words for the third time in a row are not answered.
+(6) After a hand-off the agent may still say so in that step; from then on its messages wait for the owner. Options: silence (a late "yes"
+would be lost) or waiting for approval (chosen).
+Options for (1): ask the model to notice (it is the one being kept busy), or count in code (chosen). A first idea of 4 answers was too tight:
+Pallet and Pine got 6 messages before a booking. Cost: a person with many real questions may wait a day or reach the owner. Two older tests
+expected two answers to two messages that wait together; they now expect one answer that holds both. The stand-in month is unchanged:
+12 calls, 4 pilots, 27 of 30, 95 sent, in 212 model steps instead of 218. Connects to: the final run's end states, R08, D53, D69, D83.

@@ -18,7 +18,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import consent, guard, inbox, tools as toolbox
+from . import consent, guard, inbox, talk, tools as toolbox
 from .context import Assembler, ContextTooLarge, Request, tokens
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
@@ -68,6 +68,7 @@ class Executor:
         self.start = start  # day 1 of the owner's goal horizon
         # Weak versions of the interim scenarios' fixes, switched on only by the before/after evals (D11, D49).
         self.before = before
+        self.ends: datetime | None = None  # when the run is over, if known: nothing is put off past it (D88)
 
     # ---- events ------------------------------------------------------------------------------------------------
     def receive(self, event_id: str, type_: str, at: datetime, data: dict[str, Any], received_at: datetime) -> bool:
@@ -79,6 +80,11 @@ class Executor:
     def _receive(self, event_id: str, type_: str, at: datetime, data: dict[str, Any], received_at: datetime) -> bool:
         new = self.store.add_event(event_id, type_, _iso(at), data, _iso(received_at))
         if new and type_ == "reply_received" and "S3" not in self.before:  # S3 before: the reply never reaches the record
+            if self._is_automatic(data):
+                # A machine's note, not an answer (D88): kept as a fact, while follow-ups go on as for silence (R08).
+                self.mem.write("prospect", data.get("prospect") or data["from"], "fact", "automatic_reply", data["text"][:400],
+                               source=event_id, source_kind="prospect_text", at=_iso(at))
+                return new
             self.store.record_message("in", data["from"], _iso(at), data.get("text", ""),
                                       prospect_id=data.get("prospect"))
             p = self.store.prospect(data["prospect"]) if data.get("prospect") else None
@@ -99,8 +105,12 @@ class Executor:
         return self.store.add_approval(ap_id, action_fingerprint(action), refs, reasons, _iso(now),
                                        proposal=asdict(action), brief=inbox.brief(action, reasons, self.reg))
 
+    @staticmethod
+    def _is_automatic(data: dict[str, Any]) -> bool:
+        return talk.automatic(data.get("text", "")) and consent.read(data.get("text", "")).verdict is None
+
     def _is_trick(self, data: dict[str, Any]) -> bool:
-        return guard.trick(data.get("text", ""), next(iter(self.reg.owners.values())).data["name"])
+        return bool(data.get("trick")) or guard.trick(data.get("text", ""), next(iter(self.reg.owners.values())).data["name"])
 
     def _read_consent(self, event_id: str, data: dict[str, Any], now: datetime) -> None:
         """R01 in code, before any agent runs: a clear opt-out is recorded, an unclear one pauses contact and asks
@@ -187,7 +197,11 @@ class Executor:
             return []
         done = []
         for ev in self.store.pending_events(_iso(now))[:limit]:
+            if ev["type"] == "reply_received":
+                ev = self.store.event(ev["id"])  # an earlier message may have been joined to it a moment ago (D88)
             data = json.loads(ev["data"])
+            if ev["type"] == "reply_received" and self._not_now(ev["id"], data, now):
+                continue
             if ev["type"] == "owner_decision":
                 done.append(self.apply_owner_decision(ev["id"], data, now))
             elif ev["type"] == "action_retry":
@@ -206,6 +220,92 @@ class Executor:
                 return done
             self.store.event_done(ev["id"])
         return done
+
+    # ---- conversations that go nowhere (R15, D88) ----------------------------------------------------------------
+    def _not_now(self, event_id: str, data: dict[str, Any], now: datetime) -> bool:
+        """True when code decides that no agent answers this message now: it is automatic, it is joined to a newer one, the
+        person had enough answers today, or the owner must say whether the talk goes on. No model call. The reason is
+        traced, and the message stays in the record. Written with the event's end, so a crash repeats or loses nothing."""
+        pr, who = data.get("prospect"), (data.get("from") or "").lower()
+        if event_id.startswith("redraft:") or self.store.contact_hold(pr) == "paused" or self.store.asked_already(event_id):
+            return False
+        with self.store.tx("not_now"):
+            why = self._why_not_now(event_id, data, pr, who, now)
+            if why is None:
+                return False
+            self.store.add_trace(f"{event_id}:talk", _iso(now), {
+                "step_id": f"{event_id}:talk", "trigger": {"event": event_id, "type": "reply_received"}, "agent_id": "system",
+                "actions": [], "reason": f"not run: {why} (no model call)", "outcome": "done"})
+            self.store.event_done(event_id)
+        return True
+
+    def _why_not_now(self, event_id: str, data: dict[str, Any], pr: str | None, who: str, now: datetime) -> str | None:
+        if self._is_automatic(data):
+            return "an automatic reply"
+        name = next(iter(self.reg.owners.values())).data["name"]
+        for later in self.store.pending_events(_iso(now)):
+            d = json.loads(later["data"])
+            if later["type"] == "reply_received" and later["id"] != event_id and not later["id"].startswith("redraft:") \
+                    and d.get("prospect") == pr and (d.get("from") or "").lower() == who:
+                self.store.set_event_data(later["id"], talk.join(data, d, name))
+                return f"answered together with {later['id']}"
+        if talk.same_words(self.store, who, data.get("text", "")):
+            return "the same words for the third time in a row"
+        limits = talk.limits(self.reg)
+        if limits is None or not pr or self.store.prospect(pr) is None:
+            return None
+        lately, total = talk.turns(self.store, pr)
+        asked = self.store.db.execute("SELECT * FROM approvals WHERE id LIKE ? ORDER BY created_at, id", (f"{talk.ID}{pr}:%",)).fetchall()
+        if (asked and asked[-1]["state"] != "approved") or len(lately) >= limits["without_progress"] or len(total) >= limits["in_all"]:
+            return self._ask_to_go_on(event_id, data, pr, who, lately, total, asked, now)
+        today = [t for t, w in lately if w == who and t[:10] == _iso(now)[:10]]
+        tomorrow = (now + timedelta(days=1)).replace(hour=7, minute=0, second=0, microsecond=0)
+        if len(today) < limits["per_day"] or (self.ends is not None and tomorrow >= self.ends - timedelta(hours=12)):
+            return None  # near the end of a run nothing is put off: there may be no tomorrow
+        hold = f"later:{pr}:{who}:{tomorrow.date()}"
+        waiting = self.store.event(hold)
+        if waiting is None:
+            self.store.add_event(hold, "reply_received", _iso(tomorrow), data, _iso(now))
+        else:
+            self.store.set_event_data(hold, talk.join(json.loads(waiting["data"]), data, name))
+        return f"{who} had {len(today)} answers today; the rest is answered together on {tomorrow.date()}"
+
+    def _ask_to_go_on(self, event_id: str, data: dict[str, Any], pr: str, who: str, lately: list, total: list, asked: list,
+                      now: datetime) -> str:
+        """The talk is held, and the owner is asked once whether it goes on. Until then, and after a no, new messages are
+        counted for the owner and nothing is answered."""
+        at = _iso(now)
+        self.store.set_event_data(event_id, {**data, "held": True})
+        if not asked or asked[-1]["state"] == "approved":
+            why = f"{len(lately)} answers with no step forward" if len(lately) >= talk.limits(self.reg)["without_progress"] \
+                else f"{len(total)} answers in all"
+            action = Action(tool="keep_talking", agent="system", prospect=pr, product=data.get("product"), to=who)
+            self._ask_owner(f"{talk.ID}{pr}:{len(asked) + 1}", action, [], [
+                f"{why} (R15); {pr} still writes and nobody answers now. Approve: their messages are answered and the count "
+                "starts again. Refuse: the team stays with you."], now)
+            if self.store.prospect(pr)["stage"] not in CLOSED:
+                self._to_owner(pr, at, f"the talk goes on with no end: {why}")
+            return f"{why}; the owner decides whether it goes on"
+        n = self.store.db.execute("SELECT count(*) n FROM events WHERE type='reply_received' AND json_extract(data,'$.prospect')=? "
+                                  "AND json_extract(data,'$.held')=1", (pr,)).fetchone()["n"] - 1
+        self.mem.write("work", "owner", "owner_notice", f"still_writing:{pr}", f"{pr} is with you and wrote {n} more time(s); nobody answered.",
+                       source=event_id, source_kind="system", at=at)
+        return "the owner decides whether this talk goes on"
+
+    def _go_on(self, pr: str, approved: bool, ap_id: str, now: datetime) -> dict[str, Any]:
+        rec = {"tool": "keep_talking", "tier": "wait_for_approval", "approval": ap_id, "approved_by_owner": approved}
+        if not approved:
+            return {**rec, "outcome": "the team stays with the owner; nothing is answered"}
+        p = self.store.prospect(pr)
+        if p["stage"] == "handed_to_owner" and "the talk goes on with no end" in (p["reason"] or ""):
+            self.store.set_stage(pr, "replied", _iso(now))
+        held = self.store.db.execute("SELECT * FROM events WHERE type='reply_received' AND json_extract(data,'$.prospect')=? "
+                                     "AND json_extract(data,'$.held')=1 ORDER BY at, id", (pr,)).fetchall()
+        for ev in held:
+            data = {k: v for k, v in json.loads(ev["data"]).items() if k != "held"}
+            self.store.set_event_data(ev["id"], data)
+            self.store.add_event(f"{ev['id']}:goes-on", "reply_received", _iso(now), data, _iso(now))
+        return {**rec, "outcome": f"the talk goes on; {len(held)} message(s) to answer together"}
 
     # ---- one agent step ----------------------------------------------------------------------------------------
     def step(self, agent_id: str, event_id: str, event_type: str, data: dict[str, Any], now: datetime, *,
@@ -857,6 +957,11 @@ class Executor:
                 self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
                 trace["actions"].append(self._decide_paused(json.loads(ap["proposal"]), approved, ap_id, now))
             trace["outcome"] = "approved" if approved else "refused by the owner; recorded as an opt-out"
+        elif json.loads(ap["proposal"])["tool"] == "keep_talking":
+            with self.store.tx("go_on"):
+                self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
+                trace["actions"].append(self._go_on(json.loads(ap["proposal"])["prospect"], approved, ap_id, now))
+            trace["outcome"] = "approved" if approved else "refused by the owner"
         elif json.loads(ap["proposal"])["tool"] == "request_owner_decision":
             with self.store.tx("answer"):
                 self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))

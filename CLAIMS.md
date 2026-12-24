@@ -168,7 +168,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     reading the messages showed four faults, which were fixed afterwards and have not been tried with a real model since. An earlier try the same day stopped during research, with 10 of 15 requests failed (`4-hard-before-D102.json`, same folder). Free models can be that slow again:
     the longest research answer took 80 seconds and the limit is 90. When research fails, the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
-    that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. A stop
+    that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. Code also looks only at messages that came after the order was written: a yes taken back before that,
+    while the go-ahead still waits, is not shown to the owner unless the agent recorded it (found by a rehearsal with fixed answers, D105; not fixed yet). A stop
     request ends the order in any wording that is read as a stop (gap 43).
 50. **The lead's sentences under the numbers of a report are checked by wording** (D99). The numbers are counted by code. A false sentence in an unusual form still gets through ("Our first
     customer has signed", "I got two teams to book a call"), and opinions ("everything is going well") are not checked. A missed call counts as no call, like a cancelled one.

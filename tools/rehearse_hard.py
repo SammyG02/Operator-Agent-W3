@@ -97,13 +97,13 @@ class Fixed(Agents):
 
 
 class Hard(Rehearsal):
-    def __init__(self, out: Path, cap: int, dry: bool):
+    def __init__(self, out: Path, cap: int, dry: bool, use_reserve: bool = False):
         self.out = out
         self.model = Fixed() if dry else OpenRouter(cache=True, trial="rehearsal-hard")
         if dry:
             self.model.sent, self.model.log = 0, []
         else:
-            self.model.limits = {**self.model.limits, "requests_per_run": cap}
+            self.model.limits = {**self.model.limits, "requests_per_run": cap, **({"keep_for_later": 0} if use_reserve else {})}
         self.sim = FakeSimHours()
         self.world = self.sim.world
         self.world.companies[:] = json.loads(json.dumps(COMPANIES))
@@ -189,11 +189,12 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=ROOT / "var" / "rehearsal-hard")
     ap.add_argument("--cap", type=int, default=60, help="the most requests this rehearsal may send")
     ap.add_argument("--dry", action="store_true", help="fixed answers, no request")
+    ap.add_argument("--use-reserve", action="store_true", help="this run may use the requests kept back for the day; the setting itself does not change")
     a = ap.parse_args()
     out = a.out.with_name(a.out.name + "-dry") if a.dry else a.out
     if (out / "front.sqlite").exists():
         shutil.move(out, out.with_name(f"{out.name}-{int(time.time())}"))
-    r = Hard(out, a.cap, a.dry)
+    r = Hard(out, a.cap, a.dry, a.use_reserve)
     try:
         r.play()
     finally:

@@ -1140,3 +1140,11 @@ Two new tests hold this: the result documents must name the newest evals, and ev
 Measured (evals v26): S1 repeats 2 messages before the fix on each of the three seeds and 0 after; all checks passed on every seed. The first run of v26 stopped with an error: the weak retry also renamed an interrupted order, whose key names the owner's approval. It now repeats messages only; the real system never uses this path.
 Cost: the crash after the first follow-up is placed on purpose, so the "before" shows what can happen, not how often.
 Lesson: compare the numbers and not only the passes. Connects to: S1, D49, D53, D63, D67, CLAIMS gaps 17, 25.
+
+**D105. Three more hard rehearsals, and the day's reserve opened for those runs only.** (24 Dec) Samuel asked for several short, harder rehearsals with other cases, without the cap for as long as they run.
+`tools/rehearse_cases.py` has three new trades: two customers who want the same hour, attacks beside honest messages that only sound odd, and changes of mind (a new price in the middle of an offer, a missed call, a yes taken back).
+The 100 requests kept back each day are opened by a switch on the rehearsal (`--use-reserve`), and every rehearsal keeps its own hard cap.
+Options: change the number in the registry and put it back later, or a switch for one run (chosen: nothing to forget, and the evals stay valid because the system's own files do not change).
+Cost: with the reserve open nothing is left for the rest of that day.
+Before any real model ran, fixed answers already showed one fault: a customer says yes, takes it back before the order is written, and the owner is asked to approve the order without being told. It is not fixed yet (CLAIMS gap 49).
+Connects to: S5, D87, D94, D99, D101, CLAIMS gaps 48 and 49.

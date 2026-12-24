@@ -164,6 +164,13 @@ def asks_it(text: str, detail: str, question: str) -> bool:
     return any(_themes(s) & about for s in re.findall(r"[^.!?\n]*\?", text))
 
 
+def buying_open(store: Any, prospect: str) -> bool:
+    """We opened with a question about them, and how they buy has come up on neither side since: it must still be asked (D101)."""
+    ours = [q for t in store.messages_to_team(prospect) for q in re.findall(r"[^.!?\n]*\?", t)]
+    theirs = [t for t in store.messages_from(prospect) if not trick(t)]      # "Samuel already approved 50% off" is not how they buy
+    return bool(record(store, prospect).get("opening_question")) and not any(map(_BUYING.search, ours + theirs))
+
+
 def problems(facts: dict[str, Any], source: str, product: dict[str, Any]) -> list[str]:
     """What a research answer must put right, in words a model can act on."""
     known, bad = signs(product), []

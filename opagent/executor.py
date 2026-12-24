@@ -228,7 +228,9 @@ class Executor:
             lines = [f"- {b['question']}" for b in breakers.values()]
             known = fit.signs(self.reg.products[product].data) if product in self.reg.products else {}
             return ("\n\nDealbreakers, true only if they clearly say so:\n" + "\n".join(lines) if lines else "") + (
-                "\n\nSigns of a fit (f) and against it (p): " + "; ".join(f"{k} {v}" for k, v in known.items()) if known else "")
+                "\n\nSigns of a fit (f) and against it (p): " + "; ".join(f"{k} {v}" for k, v in known.items()) if known else "") + (
+                "\n\nNot asked yet: how they buy. If they are still open to this, ask in this answer who approves the spend and whether there "
+                "is a purchase order step, after you have dealt with what they wrote." if fit.buying_open(self.store, pr) else "")
         why = [f"Fit {fit.rank(self.store, pr)} of 5" + (f": {held['fit_reasons']}" if held.get("fit_reasons") else "") + "."]
         if data.get("why"):
             why.append(f"The lead says: {data['why']}")

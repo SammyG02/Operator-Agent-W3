@@ -482,7 +482,10 @@ class RuleBrain:
                               "agree terms?\n\nThe operator agent, for Samuel"}})
                 calls.append({"tool": "remember", "args": {"kind": "note", "facts": {"asked_owner_people": "hana: invoicing"}}})
                 why.append("buying process came up: ask the owner's bookkeeper for rules the brief leaves out")
-            if not v.noted("asked_timing"):
+            if "Not asked yet: how they buy." in v.prompt:
+                parts.append("How does your team usually buy a service like this: who approves the spend, and is there a purchase order step?")
+                why.append("how they buy is still unknown: ask (D101)")
+            elif not v.noted("asked_timing"):
                 parts.append(v.start_question())
                 calls.append({"tool": "remember", "args": {"kind": "note", "facts": {"asked_timing": "yes"}}})
                 why.append("timing unknown: ask")

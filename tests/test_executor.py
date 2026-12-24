@@ -266,8 +266,8 @@ def test_one_reply_can_answer_the_contact_and_ask_a_colleague():
 
     def script(agent, prompt):
         return {"reason": "answer and ask the CFO", "calls": [
-            {"tool": "send_followup", "args": {"text": "Thanks, I'll ask Daniel.", "template": "followup-v1"}},
-            {"tool": "send_followup", "args": {"to": DANIEL, "text": "Hello Daniel, how do you buy?", "template": "followup-v1"}}]}
+            {"tool": "send_reply", "args": {"text": "Thanks, I'll ask Daniel.", "template": "reply-v1"}},
+            {"tool": "send_reply", "args": {"to": DANIEL, "text": "Hello Daniel, how do you buy?", "template": "reply-v1"}}]}
     ex, store, mem, svc, model = build(script)
     reply(ex, "msg-14", "Ask Daniel about purchase orders.")
     out = ex.run_pending(NOW)

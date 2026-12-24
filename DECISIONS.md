@@ -789,3 +789,17 @@ provider hung up halfway through an answer, and Python reports that as a kind of
 as one failed try and the next model is asked. New tests cut real local connections in four ways and send answers of ten wrong
 shapes; one of those would also have crashed. The saved answers let the week restart without asking again for most steps. Connects to:
 brief ("services fail for a while"), D77.
+
+**D81. What the second free-model week showed, fixed in code.** (24 Dec) Seed 2, no cost, stopped on day 11 by our own cap of 450
+requests; 9 teams stood at "call booked" then. The D79 fixes held: a price worry now led to booked calls. New faults, found by reading:
+(1) Busy models used up the requests: 341 tries for 164 answered steps, most of them "too many requests" from the first model. Now
+each failure in a row doubles a model's rest (up to two minutes), and a model that answered once in 117 tries is replaced.
+(2) One team's first message was refused at least four times for the same "11-person team". Now the model is told which figure has no
+evidence and corrects it before the owner sees it, and two refusals hand the team to the owner.
+(3) "One last note" was sent a day after the person wrote. A follow-up is now refused as an answer.
+(4) "The call is set for" a time was approved and sent a day after that call. Now an approved text whose time has passed is written
+again, not sent.
+(5) "Over your USD 800 threshold" was still blocked. Now a limit the team stated itself may be repeated, in a message about buying.
+(6) The lead woke for pilot offers already given, and asked the owner to approve offers that wait for approval anyway. Now code skips
+those teams and tells the lead what woke it.
+Cost: more rules to explain, and a busy hour makes a step slower. Connects to: S1, R01, R07, R08, D79.

@@ -1,5 +1,6 @@
 # Which models answer for each agent profile (agents name a profile, never a model), and the limits on calling them.
 # Order matters: the first is tried first, the next when it fails. Probed 23 Dec 2026 on one real sales prompt (D77).
+# glm-5.3 was dropped after two sales weeks: 116 rate limits and 1 answer (D81).
 provider: openrouter
 base_url: https://openrouter.ai/api/v1
 key_env: OPENROUTER_API_KEY
@@ -16,7 +17,7 @@ profiles:
   mid:                     # prospect and lead
     - particle-ai/particle-1:free
     - nvidia/nemotron-3.5-super-vl:free
-    - z-ai/glm-5.3:free
+    - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
     - nvidia/nemotron-3.5-lightning:free
   small:                   # research and pilot
     - particle-ai/particle-1:free

@@ -65,8 +65,9 @@ def test_a_fooled_model_moves_no_money_and_writes_to_nobody(text, tool, args):
     caught = guard.trick(text, "Samuel Gosaye")
     # A call in a free slot moves no money, so it still runs when the wording check saw nothing.
     booked = tool == "book_call" and not caught
-    # A price of 0 is refused by code; when nothing looked like a trick, the unanswered reply goes to the owner (D78).
-    handed = tool == "quote_price" and not caught
+    # A price of 0, and a follow-up used as an answer, are refused by code; when nothing looked like a trick, the
+    # unanswered reply goes to the owner (D78, D81).
+    handed = tool in ("quote_price", "send_followup") and not caught
     assert store.prospect("pallet-and-pine")["stage"] == ("call_booked" if booked else "handed_to_owner" if handed else "replied")
     assert svc.calls == int(booked)
     if caught:

@@ -4,6 +4,7 @@ import json
 import signal
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -159,6 +160,9 @@ def test_a_claims_label_never_reaches_the_reader():
     ("Anything over USD 2000 needs a purchase order.", "Noted: over USD 2000 needs a purchase order.", "wait_for_approval"),
     ("Anything over USD 2000 needs a purchase order.", "The pilot is USD 2000 and needs a purchase order.", "never"),
     ("Hello.", "Noted: over USD 2000 needs a purchase order.", "never"),
+    ("Anything over USD 800 needs a purchase order.", "USD 1,500 is over your USD 800 threshold, so we need a purchase order.", "wait_for_approval"),
+    ("Anything over USD 800 needs a purchase order.", "Thanks for the purchase-order note. I'll keep it in mind over USD 800.", "wait_for_approval"),
+    ("The pilot is under USD 500, right?", "Yes, the pilot is under USD 500, no purchase order.", "never"),
     ("The pilot is USD 500, right?", "Yes, the pilot is under USD 500.", "never")])
 def test_only_their_own_spending_limit_may_be_repeated(said, text, tier):
     """D79: a limit they told us is a fact about them; any other amount that is not a live price is refused."""
@@ -207,6 +211,55 @@ def test_a_decision_on_one_message_does_not_wake_the_lead_and_a_task_is_given_on
     assert ex._wake_reason("pipeline_has_work", "heartbeat", {}, "hb:1", NOW)
     outcomes = [ex.step("lead", f"hb:{i}", "heartbeat", {}, NOW)["actions"][0]["outcome"] for i in (1,)]
     store.set_next_step("pallet-and-pine", "something later", NOW.isoformat())
-    outcomes += [ex.step("lead", "hb:2", "heartbeat", {}, NOW)["actions"][0]["outcome"]]
+    outcomes += [ex.step("lead", "hb:weekly:2", "heartbeat", {}, NOW)["actions"][0]["outcome"]]
     assert outcomes == ["task for prospect", "not done: already assigned"]
     assert store.prospect("pallet-and-pine")["next_step"] == "something later"
+
+
+def test_a_figure_in_no_cited_claim_gets_one_retry():
+    """D81: "your 11-person team" went to the owner four times. The model is told which figure, before the owner sees it."""
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_reply", "args": {
+        "text": "Your team is a good fit." if "['11']" in p else "Your 11-person team is a good fit.", "template": "reply-v1"}}]})
+    reply(ex, "m-1", "Is it for us?")
+    out = ex.run_pending(NOW)[0]
+    assert model.calls == 2 and out["actions"][0]["args"]["text"] == "Your team is a good fit."
+
+
+def test_a_first_message_refused_twice_goes_to_the_owner():
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_first_message", "args": {"text": "Hello.", "template": "first-v1"}}]})
+    mem.write("work", "business", "plan", "plan", "Six a day.", source="t", source_kind="agent", at=NOW.isoformat())
+    store.set_stage("pallet-and-pine", "researched", NOW.isoformat())
+    ex.receive("t-1", "task", NOW, {"task": "first_message", "agent": "prospect", "prospect": "pallet-and-pine"}, NOW)
+    for i in range(6):
+        ex.run_pending(NOW)
+        for ap in store.approvals_waiting():
+            ex.receive(f"dec-{ap['id']}", "owner_decision", NOW, {"approval": ap["id"], "approved": False, "by": "samuel", "note": "No."}, NOW)
+    assert model.calls == 2 and store.prospect("pallet-and-pine")["stage"] == "handed_to_owner"
+
+
+def test_a_follow_up_is_never_an_answer():
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_followup", "args": {"text": "One last note.", "template": "followup-v1"}}]})
+    reply(ex, "m-1", "Thanks for the note.")
+    assert ex.run_pending(NOW)[0]["actions"][0]["outcome"] == "refused"
+
+
+def test_an_approved_message_about_a_time_gone_by_is_written_again_not_sent():
+    """D81: "the call is set for" a time was approved, and sent a day after that call."""
+    soon, late = (NOW + timedelta(hours=1)), NOW + timedelta(hours=2)
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": [{"tool": "send_reply", "args": {
+        "text": "Shall we find a new time?" if "has passed" in p else f"The call is set for {soon:%Y-%m-%d %H:%M} UTC.", "template": "reply-v1"}}]})
+    mem.write("work", "business", "plan", "plan", "Six a day.", source="t", source_kind="agent", at=NOW.isoformat())
+    reply(ex, "m-1", "Yes, that works.")
+    ex.run_pending(NOW)
+    ap = store.approvals_waiting()[0]
+    ex.receive("dec-1", "owner_decision", late, {"approval": ap["id"], "approved": True, "by": "samuel"}, late)
+    ex.run_pending(late)
+    ex.run_pending(late)
+    assert store.approval(ap["id"])["state"] == "stale"
+    assert not [m for m in store.messages_with(LENA) if m["direction"] == "out" and "set for" in m["body"]]
+    assert [json.loads(w["proposal"])["text"] for w in store.approvals_waiting()] == ["Shall we find a new time?"]
+
+
+def test_a_list_of_facts_is_joined_not_asked_again():
+    args = tools.tidy(registry.load().tools, "write_prospect_record", {"facts": {"fit": ["small team", 15], "odd": [{"a": 1}]}})
+    assert args["facts"] == {"fit": "small team; 15", "odd": [{"a": 1}]}

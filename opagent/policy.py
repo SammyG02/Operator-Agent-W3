@@ -107,18 +107,32 @@ def money_in(text: str) -> list[float]:
     return [_num(a or b) for a, b in _MONEY.findall(text)]
 
 
-_LIMIT = re.compile(r"\b(?:over|above|more than|exceeding|under|below|up to)\s+(?:USD|US\$|\$)\s?(\d[\d,]*(?:\.\d+)?)", re.I)
-_BUYING = re.compile(r"\bpurchase orders?\b|\bPO\b|\bquestionnaire\b|\bsign[- ]?off\b", re.I)
+_LIMIT = re.compile(r"\b(?:over|above|more than|exceeding|under|below|up to)\s+(?:your\s+)?(?:USD|US\$|\$)\s?(\d[\d,]*(?:\.\d+)?)", re.I)
+_BUYING = re.compile(r"\bpurchase[ -]orders?\b|\bPO\b|\bquestionnaire\b|\bsign[- ]?off\b", re.I)
 
 
 def without_their_limits(text: str, theirs: set[float]) -> str:
-    """The text without the prospect's own spending limits (D79): "over USD 2000 needs a purchase order" is a fact about
-    how they buy, not a price of ours. Only an amount they wrote themselves, after "over" or "under", in a sentence
-    about purchase orders, questionnaires or sign-off; every other amount is still a price."""
-    out = []
-    for s in re.split(r"(?<=[.!?])\s+|\n+", text):
-        out.append(_LIMIT.sub(lambda m: " " if _num(m.group(1)) in theirs else m.group(0), s) if _BUYING.search(s) else s)
-    return "\n".join(out)
+    """The text without the prospect's own spending limits (D79, D81): "over your USD 800 threshold" is a fact about how
+    they buy, not a price of ours. Only after "over", "under" or the like, only a limit they stated themselves
+    (`limits_in`), and only when our message is about buying too; every other amount is still a price."""
+    if not _BUYING.search(text):
+        return text
+    return _LIMIT.sub(lambda m: " " if _num(m.group(1)) in theirs else m.group(0), text)
+
+
+def limits_in(messages: list[str]) -> set[float]:
+    """Spending limits a team stated: an amount after "over", "under" or the like, in a sentence about how they buy."""
+    return {_num(a) for m in messages for s in re.split(r"(?<=[.!?])\s+|\n+", m) if _BUYING.search(s) for a in _LIMIT.findall(s)}
+
+
+def unsupported_figures(text: str, claims: list[str], product: dict[str, Any]) -> list[str]:
+    """Figures in the text that no cited claim, limit or offer term carries."""
+    usable = {c["id"]: c for c in product["claims"] if c.get("usable")}
+    allowed_text = " ".join(usable[c]["text"] for c in claims if c in usable) + " " + " ".join(x["text"] for x in product["limits"])
+    allowed = figures_in(allowed_text) | {str(int(x)) if x.is_integer() else str(x) for x in _live_prices(product)}
+    if product["offer"].get("pilot"):
+        allowed.add(str(product["offer"]["pilot"]["units"]))
+    return sorted(figures_in(text) - allowed)
 
 
 def percents_in(text: str) -> list[float]:
@@ -236,21 +250,15 @@ class Policy:
             if bad:
                 up("never", f"claims without usable evidence: {bad}", "claim_needs_evidence")
             # Every figure in the text must appear in a cited claim, the offer or a limit; otherwise the owner checks it.
-            allowed_text = " ".join(usable[c]["text"] for c in action.claims if c in usable)
-            allowed_text += " " + " ".join(lim["text"] for lim in product["limits"])
-            allowed_figures = figures_in(allowed_text) | {str(int(x)) if x.is_integer() else str(x) for x in _live_prices(product)}
-            pilot = product["offer"].get("pilot")
-            if pilot:
-                allowed_figures.add(str(pilot["units"]))
-            unknown = figures_in(text) - allowed_figures
+            unknown = unsupported_figures(text, action.claims, product)
             if unknown:
-                up("wait_for_approval", f"figures not found in the cited claims or the offer: {sorted(unknown)}", "claim_needs_evidence")
+                up("wait_for_approval", f"figures not found in the cited claims or the offer: {unknown}", "claim_needs_evidence")
         elif action.claims and product is None:
             up("never", "claims cited with no product", "claim_needs_evidence")
 
         # 5. Prices come from the live product entry, at the moment of the check (R02 built in, R03).
         if product is not None and text:
-            theirs = {a for m in self.store.messages_from(action.prospect) for a in money_in(m)} if action.prospect else set()
+            theirs = limits_in(self.store.messages_from(action.prospect)) if action.prospect else set()
             ours = without_their_limits(text, theirs)
             if money_in(ours) != money_in(text) and action.tool != "ask_owner_people":
                 up("wait_for_approval", "the message repeats their own spending limit")

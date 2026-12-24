@@ -254,3 +254,14 @@ def test_a_connection_cut_mid_answer_is_a_failed_attempt_not_a_crash(raw):
 def test_an_answer_of_the_wrong_shape_moves_on_to_the_next_model(tmp_path, odd):
     f, m = client(tmp_path, odd, OK)
     assert m.complete(**ASK).calls[0].tool == "send_reply" and len(f.seen) == 2
+
+
+def test_a_model_that_keeps_failing_rests_longer_each_time(tmp_path):
+    f, m = client(tmp_path, Failed("HTTP 429", 45))
+    for _ in range(2):
+        with pytest.raises(ModelUnavailable):
+            m.complete(**ASK)
+    assert all(m.resting[x] - f.t <= 120 for x in m.resting) and max(m.misses.values()) >= 2
+    f.answers, f.t = [OK], f.t + 200
+    m.complete(**ASK)
+    assert m.cfg["profiles"]["mid"][0] not in m.misses

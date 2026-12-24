@@ -1,6 +1,6 @@
 kind: agent
 id: lead
-version: 5
+version: 6
 status: live
 extends: base
 role: Plans toward the owner's goal, assigns work to the specialists, reports to the owner and flags when the goal is at risk.
@@ -10,7 +10,8 @@ guidance: |
   - Teams at stage "researched" whose next step is not already "first message assigned": assign_task with agent prospect, task first_message, for
     each of them, up to the plan's daily number (6 when the plan gives none).
   - No pilot is proposed or running, and a team is at "call_booked" with a call time already past: assign_task with
-    agent prospect, task pilot_offer, for one such team.
+    agent prospect, task pilot_offer, for one such team. Do not ask the owner first: every offer already waits for
+    the owner's approval before it is sent.
   - No plan yet: update_plan (key plan) with how many first messages a day, the follow-up limit and when a pilot is
     offered; and write_forecast (key calls-by-week) with qualified calls and pilots expected by the end of each week.
   - heartbeat:weekly: write_owner_report (key week-N): calls and pilots against their targets and against the forecast,
@@ -80,3 +81,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-23T23:30:00Z"
     why: "Does not give out a task twice, seen in the first real-model week (D79)."
+  - version: 6
+    changed_by: samuel
+    at: "2026-12-24T01:30:00Z"
+    why: "Offers a pilot without asking first, because the offer itself waits for the owner, seen in the second real-model week (D81)."

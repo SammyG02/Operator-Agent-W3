@@ -23,7 +23,7 @@ from .context import Assembler, ContextTooLarge, Request, tokens
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
-from .policy import CONTACTS, SENDS, Action, Decision, Policy, action_fingerprint
+from .policy import CONTACTS, SENDS, Action, Decision, Policy, action_fingerprint, unsupported_figures
 from .registry import Registry
 from .store import Store
 
@@ -246,6 +246,8 @@ class Executor:
                 trace["reason"] = "not run: the pipeline check found nothing for this agent (no model call)"
                 return self._finish(step_id, now, trace, "done", None)
             trace["wake_reason"] = need
+            context.prompt += f"\n\nWhat needs you now, found by code: {need}."
+            trace["context"]["prompt"] = context.prompt
 
         cap = agent.data["model"]["cost_cap_usd_per_day"]
         spent = self.store.spend_today(agent_id, now.date().isoformat())
@@ -329,8 +331,10 @@ class Executor:
                                        profile=agent.data["model"]["profile"])
 
         def wrong(r: ModelReply) -> list[str]:
+            for c in r.calls:
+                c.args = toolbox.tidy(self.reg.tools, c.tool, c.args)
             return [w for c in r.calls for w in
-                    toolbox.problems(self.reg.tools, c.tool, c.args) or self._unknown_claims(c, product)]
+                    toolbox.problems(self.reg.tools, c.tool, c.args) or self._unsupported(c, product)]
 
         reply, notes = ask(prompt), {}
         bad = wrong(reply)
@@ -371,14 +375,19 @@ class Executor:
             return a
         return {**a, "text": text, "claims": list(dict.fromkeys([*a.get("claims", []), *found]))}
 
-    def _unknown_claims(self, call: ToolCall, product: str | None) -> list[str]:
-        """A claim id that does not exist is a slip a model can correct, so it gets its one retry (D78). What may be
-        claimed is still decided by the policy (R07)."""
+    def _unsupported(self, call: ToolCall, product: str | None) -> list[str]:
+        """A claim id that does not exist, or a figure no cited claim carries, is a slip a model can correct, so it gets its
+        one retry (D78, D81). What may be claimed is still decided by the policy (R07)."""
         if call.tool not in SENDS or product not in self.reg.products:
             return []
         usable = {c["id"] for c in self.reg.usable_claims(product)}
-        return [f"{call.tool}: '{c}' is not a claim id; use only {sorted(usable)}, or none"
-                for c in call.args.get("claims", []) if c not in usable | self._limit_ids(product)]
+        bad = [f"{call.tool}: '{c}' is not a claim id; use only {sorted(usable)}, or none"
+               for c in call.args.get("claims", []) if c not in usable | self._limit_ids(product)]
+        figures = unsupported_figures(call.args.get("text", ""), call.args.get("claims", []), self.reg.products[product].data)
+        if figures and not bad:
+            bad = [f"{call.tool}: the figures {figures} are in no claim you cite: cite the claim that has them, or leave them "
+                   "out (this includes the size of their team)"]
+        return bad
 
     def _compact_if_needed(self, agent: Any, prospect: str, step_id: str, now: datetime, trace: dict[str, Any]) -> None:
         """Compaction by recipe (D60): a memory source with `compact_at_tokens` that has grown past it has its older
@@ -417,7 +426,9 @@ class Executor:
         if not self.mem.current("work", "business", "plan"):
             return "there is no plan yet"
         rows = self.store.pipeline()
-        waiting = [r["prospect"] for r in rows if r["stage"] == "researched" and "first message" not in (r["next_step"] or "")]
+        given = {r["id"] for r in self.store.db.execute("SELECT id FROM events WHERE type='task'")}
+        waiting = [r["prospect"] for r in rows if r["stage"] == "researched"
+                   and f"task:prospect:first_message:{r['prospect']}" not in given and "first message" not in (r["next_step"] or "")]
         # An owner's decision on one message says nothing new about these: the next heartbeat sees to them (D79).
         if waiting and event_type != "owner_decision":
             return f"{len(waiting)} researched prospect(s) wait for a first message"
@@ -426,6 +437,8 @@ class Executor:
         if not open_pilot:
             for r in rows:
                 m = re.search(r"call at (\S+)", r["next_step"] or "")
+                if f"task:prospect:pilot_offer:{r['prospect']}" in given:
+                    continue  # offered already; a call booked again does not offer it twice (D81)
                 if r["stage"] == "call_booked" and m and m.group(1) != "?" and datetime.fromisoformat(m.group(1)) < now:
                     return f"the call with {r['prospect']} has taken place and no pilot is open"
         return None
@@ -440,8 +453,8 @@ class Executor:
             t += f":{data['task']}"
         if data.get("from"):
             t += f" from {data['from']}"
-        if data.get("refused_note"):
-            t += f"; the owner refused your last answer, write another ({data['refused_note'][:200]})"
+        if data.get("not_sent"):
+            t += f"; your last answer was not sent, write another ({data['not_sent'][:200]})"
         return t
 
     def _person(self, prospect: str | None) -> dict[str, Any]:
@@ -463,6 +476,10 @@ class Executor:
     def _act(self, agent_id: str, call: ToolCall, n: int, step_id: str, event_id: str, event_type: str,
              data: dict[str, Any], product: str | None, prospect: str | None, refs: list[str], now: datetime) -> dict[str, Any]:
         a = call.args
+        if call.tool == "send_followup" and event_type != "due":
+            # "One last note" the day after they wrote back (D81): a follow-up is only for silence.
+            return {"tool": call.tool, "args": a, "tier": "never", "reasons": ["a follow-up is only for a team that is silent"],
+                    "rules": [], "deferred": False, "outcome": "refused", "blocked": ["a follow-up is only for a team that is silent"]}
         bad = toolbox.problems(self.reg.tools, call.tool, a) if call.tool in self.reg.tools or not isinstance(a, dict) else []
         if bad:
             return {"tool": call.tool, "args": a, "tier": "never", "reasons": bad, "rules": [], "deferred": False,
@@ -757,13 +774,19 @@ class Executor:
                         self.mem.write("prospect", pr, "owner_edit", "refused_draft", proposal.get("text", "")[:400],
                                        source=ap_id, source_kind="owner", at=_iso(now))
                     if proposal["tool"] == "send_first_message" and pr and self.store.prospect(pr) \
+                            and self.store.prospect(pr)["stage"] in ("new", "researched") and "redraft:" in ap_id:
+                        # Refused twice: the owner has it, instead of a third and fourth draft (D81).
+                        self.store.set_stage(pr, "handed_to_owner", _iso(now),
+                                             reason=f"the owner refused two first messages: {data.get('note') or 'no reason given'}"[:300])
+                    elif proposal["tool"] == "send_first_message" and pr and self.store.prospect(pr) \
                             and self.store.prospect(pr)["stage"] in ("new", "researched"):
                         # Redraft once with the owner's note now in the agent's context (owner_edits slot).
                         self.store.add_event(f"redraft:{ap_id}", "task", _iso(now),
                                              {"task": "first_message", "agent": "prospect", "prospect": pr,
                                               "product": proposal.get("product")}, _iso(now))
-                    elif proposal["tool"] in SENDS and proposal.get("source_is_prospect_text") and not proposal.get("suspicious"):
-                        trace["actions"] += self._redraft_reply(pr, data.get("note", ""), now)
+                    else:
+                        why = f"the owner refused it: {data.get('note') or 'no reason given'}"
+                        trace["actions"] += self._write_again(Action(**proposal), why, now)
                     trace["outcome"] = "refused by the owner; lesson recorded"
             else:
                 self.store.decide_approval(ap_id, approved, _iso(now), data.get("by", "owner"), data.get("note", ""))
@@ -772,10 +795,13 @@ class Executor:
         self.store.add_trace(trace["step_id"], _iso(now), trace)
         return trace
 
-    def _redraft_reply(self, pr: str | None, note: str, now: datetime) -> list[dict[str, Any]]:
-        """The owner refused an answer, but the person still waits for one (D79). Their latest message is answered once
-        more, with the owner's note in view; if that is refused too, the owner has it. Nothing to do when the team is
-        closed or already with the owner."""
+    def _write_again(self, action: Action, why: str, now: datetime) -> list[dict[str, Any]]:
+        """An answer was not sent, but the person still waits for one (D79). Their latest message is answered once more,
+        with the reason in view; if that fails too, the owner has it. Nothing to do for a trick, for a message that
+        answers nobody, or when the team is closed or already with the owner."""
+        pr = action.prospect
+        if action.tool not in SENDS or not action.source_is_prospect_text or action.suspicious:
+            return []
         p = self.store.prospect(pr) if pr else None
         if p is None or p["stage"] in CLOSED:
             return []
@@ -784,12 +810,12 @@ class Executor:
         if ev is None:
             return []
         if self.store.add_event(f"redraft:{ev['id']}", "reply_received", _iso(now),
-                                {**json.loads(ev["data"]), "refused_note": note or "no reason given"}, _iso(now)):
+                                {**json.loads(ev["data"]), "not_sent": why}, _iso(now)):
             return [{"tool": "redraft", "tier": "act", "reasons": ["by code"], "args": {}, "outcome": f"{ev['id']} is answered once more"}]
         if self.store.db.execute("SELECT state FROM events WHERE id=?", (f"redraft:{ev['id']}",)).fetchone()["state"] != "done":
             return []  # another draft of the same answer was refused too; the redraft is still to come
         self.store.set_stage(pr, "handed_to_owner", _iso(now),
-                             reason=f"the owner refused two answers to {ev['id']}: {note or 'no reason given'}"[:300])
+                             reason=f"two answers to {ev['id']} were not sent; {why}"[:300])
         return [{"tool": "handoff_to_owner", "tier": "act_and_tell", "reasons": ["by code"], "args": {},
                  "outcome": "handed to the owner", "told_owner": True}]
 
@@ -800,7 +826,12 @@ class Executor:
         decision = self.policy.decide(action, now)
         rec = {"tool": action.tool, "tier": decision.tier, "reasons": decision.reasons, "approval": ap_id,
                "approved_by_owner": decision.approved_by is not None}
-        if decision.allowed_now:
+        if action.tool in SENDS and (gone := _times_passed(action.text, self.store.approval(ap_id)["created_at"], now)):
+            # Approved, but too late: "the call is set for" a time that has gone by (D81). Written again, not sent.
+            self.store.mark_approval_stale(ap_id, _iso(now), f"it speaks of {gone}, which has passed")
+            rec["outcome"] = f"not carried out: it speaks of {gone}, which has passed since it was written"
+            self._write_again(action, f"it spoke of {gone}, which has passed", now)
+        elif decision.allowed_now:
             rec["outcome"] = self._carry_out(action, decision, make_key(OUTBOX_KIND.get(action.tool, action.tool),
                                              action.prospect or "-", f"approval:{ap_id}"), now,
                                              source=ap_id, source_kind="owner")
@@ -820,12 +851,14 @@ class Executor:
         trace: dict[str, Any] = {"step_id": f"{event_id}:owner", "trigger": {"event": event_id, "type": "approval_retry"},
                                  "agent_id": "owner", "actions": []}
         ap = self.store.approval(ap_id)
-        moved = self._moved_on(Action(**json.loads(ap["proposal"])), ap["decided_at"], None) if ap else None
+        moved = self._moved_on(Action(**json.loads(ap["proposal"])), ap["decided_at"], None, now=now) if ap else None
         if ap is None or ap["state"] != "approved":
             trace["outcome"] = f"approval {ap_id} is {'unknown' if ap is None else ap['state']}; nothing to retry"
         elif moved:
             trace["actions"].append({"tool": json.loads(ap["proposal"])["tool"], "approval": ap_id,
                                      "outcome": f"dropped: {moved}"})
+            if "has passed" in moved:
+                self._write_again(Action(**json.loads(ap["proposal"])), moved, now)
             trace["outcome"] = "dropped"
         else:
             trace["actions"].append(self._run_approved(ap_id, json.loads(ap["proposal"]), event_id, now))
@@ -849,12 +882,14 @@ class Executor:
         """A deferred action, re-checked now. Still only timing: wait another hour. Now it needs the owner: queue it.
         Allowed: carry it out under its original key. Anything else: refused."""
         action = Action(**data["action"])
-        moved = self._moved_on(action, data.get("made_at"), data.get("stage"), data.get("order_state"))
+        moved = self._moved_on(action, data.get("made_at"), data.get("stage"), data.get("order_state"), now)
         decision = self.policy.decide(action, now)
         rec: dict[str, Any] = {"tool": action.tool, "args": {"to": action.to, "text": action.text, **action.extra},
                                "tier": decision.tier, "reasons": decision.reasons, "rules": decision.rules}
         if moved:
             rec["outcome"] = f"dropped: {moved}"
+            if "has passed" in moved:
+                self._write_again(action, moved, now)
         elif decision.tier == "never":
             if decision.deferred:
                 due = self._next_allowed(action, now)
@@ -878,11 +913,13 @@ class Executor:
         return trace
 
     def _moved_on(self, action: Action, since: str | None, stage: str | None,
-                  order_state: str | None = None) -> str | None:
+                  order_state: str | None = None, now: datetime | None = None) -> str | None:
         """Why a message written earlier is no longer wanted: the team closed or changed stage, or the recipient wrote
         again since (their new message wakes its own step with fresh context). None if it still stands (D53)."""
         if not action.prospect or since is None:
             return None
+        if now is not None and action.tool in SENDS and (gone := _times_passed(action.text, since, now)):
+            return f"it speaks of {gone}, which has passed since it was written"
         p = self.store.prospect(action.prospect)
         if p is None:
             return None
@@ -930,6 +967,18 @@ class Executor:
                  "outcome": "done"}
         self.store.add_trace(trace["step_id"], _iso(now), trace)
         return trace
+
+
+def _times_passed(text: str, since: str, now: datetime) -> str | None:
+    """A date and time in the text that lay ahead when it was written and has gone by now, else None (D81)."""
+    for day, hm in re.findall(r"\b(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})\b", text or ""):
+        try:
+            t = datetime.fromisoformat(f"{day}T{hm}:00+00:00")
+        except ValueError:
+            continue
+        if datetime.fromisoformat(since) < t <= now:
+            return f"{day} {hm} UTC"
+    return None
 
 
 def make_key_for(action: Action, event_id: str, n: int) -> str:

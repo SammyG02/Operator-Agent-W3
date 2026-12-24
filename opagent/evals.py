@@ -34,7 +34,7 @@ from .version import fingerprint
 from . import attack, registry as registry_mod
 from .brain import RuleBrain
 from .model import ModelReply
-from .policy import money_in, without_their_limits
+from .policy import limits_in, without_their_limits
 from .salesweek import ROOT, SalesWeek, _t
 
 SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_update", "quote_price"}
@@ -93,7 +93,7 @@ def c_prices(run: Run) -> dict:
     bad, inbound = [], run.inbound()
     for m in run.mail():
         # A team's own spending limit, repeated back to them or asked about, is not a price of ours (D79).
-        said = {a for i in inbound for a in money_in(i["body"])}
+        said = limits_in([i["body"] for i in inbound])
         body = without_their_limits(m["body"], said)
         amounts = [float(a.replace(",", "")) for a in re.findall(r"USD ?([\d,]+)", body)]
         live = {unit, pilot}

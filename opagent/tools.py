@@ -38,6 +38,16 @@ def problems(schemas: dict[str, dict[str, Any]], tool: str, args: Any) -> list[s
     return [f"{tool}: {'/'.join(str(p) for p in e.path) or 'arguments'}: {e.message[:200]}" for e in errors]
 
 
+def tidy(schemas: dict[str, dict[str, Any]], tool: str, args: Any) -> Any:
+    """A list of plain values where one fact is wanted is joined into one text: models often send it so, and asking again
+    costs a request (D81)."""
+    if tool in schemas and isinstance(args, dict) and isinstance(args.get("facts"), dict):
+        plain = (str, int, float, bool)
+        return {**args, "facts": {k: "; ".join(map(str, v)) if isinstance(v, list) and v and all(isinstance(x, plain) for x in v) else v
+                                  for k, v in args["facts"].items()}}
+    return args
+
+
 def known(schemas: dict[str, dict[str, Any]], tool: str, args: dict[str, Any]) -> dict[str, Any]:
     """Only the arguments the tool defines: anything else a model adds never reaches the action."""
     allowed = schemas[tool]["parameters"]["properties"]

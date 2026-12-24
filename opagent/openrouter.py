@@ -132,6 +132,7 @@ class OpenRouter:
         self.stop_at_limit = stop_at_limit  # a test run ends when a cap is reached, rather than hand every team over
         self.send, self.clock, self.sleep = send, clock, sleep
         self.resting: dict[str, float] = {}
+        self.misses: dict[str, int] = {}  # failures in a row, per model
         self.sent = 0
         self.stopped: str | None = None
         self.log: list[dict[str, Any]] = []   # every attempt: model, seconds, result
@@ -230,12 +231,16 @@ class OpenRouter:
                 reply = self._read(self.send(self.cfg["base_url"] + "/chat/completions", self.key, {"model": model, **body},
                                              min(self.limits["timeout_s"], left)), model)
             except Failed as f:
-                self.resting[model] = self.clock() + f.rest
+                # Each failure in a row doubles the rest, so a busy model stops eating the day's requests (D81). The cap
+                # stays under the deadline: a step still waits for a model before it gives up.
+                self.misses[model] = self.misses.get(model, 0) + 1
+                self.resting[model] = self.clock() + max(f.rest, min(f.rest * 2 ** (self.misses[model] - 1), 120))
                 tried.append(f"{model}: {f}")
                 self.log.append({"model": model, "agent": agent, "s": round(self.clock() - t0, 1), "result": str(f)})
                 continue
             took = round(self.clock() - t0, 1)
             self.log.append({"model": model, "agent": agent, "s": took, "result": "ok"})
+            self.misses.pop(model, None)
             reply.meta.update({"seconds": took, "attempts": len(tried) + 1, "failed": tried})
             if saved and reply.cost_usd is not None:
                 saved.parent.mkdir(parents=True, exist_ok=True)

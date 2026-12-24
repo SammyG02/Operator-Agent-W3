@@ -1,0 +1,140 @@
+"""A pilot order between the owner's yes and the delivery channel (D99): stops, cancellations, price changes, crashes. Scripted model."""
+
+import json
+import shutil
+from datetime import timedelta
+
+import pytest
+import yaml
+
+from opagent import guard, registry
+from opagent.context import Assembler
+from opagent.executor import Executor
+from opagent.memory import Memory
+from opagent.model import ScriptedModel
+from opagent.outbox import Outbox
+from opagent.policy import Policy
+from opagent.registry import DEFAULT_REGISTRY_DIR
+from opagent.store import Store
+from test_executor import LENA, NOW, START, Crash, FakeService, build, reply
+
+TEAM, LATER = "pallet-and-pine", NOW + timedelta(hours=1)
+
+
+def order(agent, prompt):
+    return {"reason": "they said yes", "calls": [{"tool": "submit_order", "args": {"order_id": "x", "request_text": "y"}}]}
+
+
+def nothing(agent, prompt):
+    return {"reason": "", "calls": []}
+
+
+def queued(regdir=DEFAULT_REGISTRY_DIR, **kw):
+    """A team said yes and its order waits for the owner."""
+    ex, store, mem, svc, model = build(order, regdir=regdir, **kw)
+    resolvers(ex)
+    store.set_stage(TEAM, "pilot_proposed", NOW.isoformat())
+    ex.step("pilot", "t-1", "task", {"task": "pilot", "prospect": TEAM, "product": "delivery-harness"}, NOW)
+    [ap] = store.approvals_waiting()
+    ex.model = ScriptedModel(nothing)
+    return ex, store, mem, svc, ap["id"]
+
+
+def resolvers(ex):
+    ex.ctx.resolvers["delivery:order_status"] = lambda r: "no order yet"
+    ex.ctx.resolvers["pipeline:pilot(one)"] = lambda r: "the pilot"
+
+
+def say_yes(ex, ap, at=LATER, eid="dec"):
+    ex.receive(eid, "owner_decision", at, {"approval": ap, "approved": True, "by": "samuel"}, at)
+    return ex.run_pending(at)
+
+
+def notices(mem):
+    return " ".join(e.value for e in mem.current("work", "owner", "owner_notice"))
+
+
+def test_an_approved_order_is_placed_once():
+    ex, store, mem, svc, ap = queued()
+    say_yes(ex, ap)
+    say_yes(ex, ap, eid="dec-2")
+    assert svc.calls == 1 and store.prospect(TEAM)["stage"] == "pilot_ordered"
+
+
+# ---- they said stop, or no ---------------------------------------------------------------------------------------
+@pytest.mark.parametrize("words", ["Please stop contacting us, remove us from your list.", "unsubscribe"])
+def test_no_order_after_an_opt_out(words):
+    ex, store, mem, svc, ap = queued()
+    reply(ex, "m-1", words, LATER)
+    say_yes(ex, ap, LATER + timedelta(hours=1))
+    assert svc.calls == 0 and store.approval(ap)["state"] == "stale" and store.prospect(TEAM)["stage"] == "opted_out"
+    assert not store.approvals_waiting() and "was NOT placed" in notices(mem)
+
+
+def test_no_order_after_a_no_and_a_new_yes_makes_a_new_order():
+    ex, store, mem, svc, ap = queued()
+    ex.model = ScriptedModel(lambda a, p: {"reason": "r", "calls": [{"tool": "record_decline", "args": {"reason": "changed their mind"}}]})
+    reply(ex, "m-1", "Sorry, this is not for us.", LATER)
+    ex.run_pending(LATER)
+    say_yes(ex, ap, LATER + timedelta(hours=1))
+    assert svc.calls == 0 and store.prospect(TEAM)["stage"] == "declined" and "was NOT placed" in notices(mem)
+    # Days later they say yes after all: the order is written again, waits again, and is placed once.
+    t = NOW + timedelta(days=2)
+    store.add_event(f"task:pilot:pilot:{TEAM}", "task", NOW.isoformat(), {}, NOW.isoformat())   # the first task, long done
+    store.event_done(f"task:pilot:pilot:{TEAM}")
+    ex.model = ScriptedModel(lambda a, p: order(a, p) if a == "pilot" else {"reason": "yes", "calls": [{"tool": "propose_pilot", "args": {}}]})
+    reply(ex, "m-2", "We talked again. Please go ahead with the pilot.", t)
+    ex.run_pending(t)
+    for n in range(4):
+        for w in store.approvals_waiting():
+            say_yes(ex, w["id"], t + timedelta(hours=n + 1), f"yes-{n}-{w['id']}")
+        ex.run_pending(t + timedelta(hours=n + 1))
+    assert svc.calls == 1 and store.prospect(TEAM)["stage"] == "pilot_ordered"
+
+
+def test_their_cancellation_reaches_the_owner_even_when_the_agent_misses_it():
+    ex, store, mem, svc, ap = queued()
+    reply(ex, "m-1", "Hello. We changed our mind, please cancel the pilot.", LATER)
+    ex.run_pending(LATER)                       # the agent did nothing with it
+    say_yes(ex, ap, LATER)
+    [again] = store.approvals_waiting()
+    assert svc.calls == 0 and "changed our mind" in again["reasons"] and store.approval(ap)["state"] == "stale"
+    say_yes(ex, again["id"], LATER + timedelta(hours=1), "dec-2")     # the owner read their words and still says yes
+    assert svc.calls == 1
+
+
+def test_a_friendly_message_does_not_hold_the_order():
+    ex, store, mem, svc, ap = queued()
+    reply(ex, "m-1", "Thanks, we look forward to it! Is there a way to cancel if our budget changes?", LATER)
+    ex.run_pending(LATER)
+    say_yes(ex, ap, LATER)
+    assert svc.calls == 1
+
+
+def test_a_pause_does_not_lose_the_order():
+    ex, store, mem, svc, ap = queued()
+    store.hold_contact(TEAM, "paused", LATER.isoformat(), "m-1")
+    say_yes(ex, ap)
+    assert svc.calls == 0 and not store.approvals_waiting()
+    ex._decide_paused({"prospect": TEAM, "to": LENA}, True, "ap:contact", LATER)
+    [again] = store.approvals_waiting()
+    say_yes(ex, again["id"], LATER + timedelta(hours=1), "dec-2")
+    assert svc.calls == 1
+
+
+@pytest.mark.parametrize("words", ["Please cancel the pilot.", "We have decided against the pilot.", "Could you please cancel our order?", "We changed our mind.",
+                                   "We won't go ahead for now.", "Please put the pilot on hold.", "We are no longer going ahead.", "Let's hold off on the pilot, our CTO left.",
+                                   "We decided not to start.", "The pilot is off, sorry.", "Unfortunately we have to cancel.", "Let's not do the pilot after all.",
+                                   "We're going with another company.", "I would like to cancel."])
+def test_words_that_take_a_yes_back(words):
+    assert guard.calls_off("Hi Samuel,\n" + words)
+
+
+@pytest.mark.parametrize("words", ["Yes, go ahead with the pilot.", "What happens if we cancel the pilot?", "Please cancel the call on Tuesday, the pilot is enough.",
+                                   "Can we move the start to Monday?", "Great, no need to stop by.", "We don't want to cancel anything, just checking.",
+                                   "Do we put the invoice on your name?", "Please do not start before Monday.", "One of the changes is to stop the double emails.",
+                                   "The first change: customers cannot cancel an order in our shop.", "One change: let users cancel their booking.",
+                                   "We need to pause for the holidays, so start on 4 January.", "We have to cancel the call, sorry. The pilot stays.", "Have you chosen another day?",
+                                   "Do not start the pilot before we send the list.", "We'd like to cancel the old tool once the pilot works."])
+def test_ordinary_words_do_not_take_a_yes_back(words):
+    assert guard.calls_off(words) is None

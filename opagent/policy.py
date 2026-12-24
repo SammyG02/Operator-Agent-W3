@@ -25,6 +25,8 @@ TIERS = ["act", "act_and_tell", "wait_for_approval", "never"]
 # they were missing, so a price quote skipped quiet hours, spacing, the template rule and, through CONTACTS, opt-outs.
 SENDS = {"send_first_message", "send_reply", "send_followup", "send_customer_update", "quote_price", "offer_discount"}
 CONTACTS = SENDS | {"book_call", "book_training_session"}
+# What a stop ends: contact, and an order that still waits. Before D99 an order was placed for a team that had asked to be left alone.
+ENDED_BY_A_STOP = CONTACTS | {"submit_order"}
 # What sells. None of it goes to a team with a clear dealbreaker until the owner overrules it (D98); a plain honest answer still may.
 SELLS = {"send_first_message", "send_followup", "quote_price", "offer_discount", "book_call", "book_training_session", "propose_pilot", "submit_order"}
 _OFFERS = re.compile(r"\d{4}-\d{2}-\d{2}|\b(?:call|pilot|session|chat)\b[^.!?]*\?", re.I)
@@ -227,10 +229,10 @@ class Policy:
             return Decision(tier, reasons, rules, refs)
 
         # 2. Opt-out (built in): nothing that contacts a person who opted out.
-        if action.tool in CONTACTS and action.to and self.store.opted_out(action.to):
+        if action.tool in ENDED_BY_A_STOP and action.to and self.store.opted_out(action.to):
             up("never", f"{action.to} asked to be left alone", "opt_out_never_contact")
         # The whole team: opted out for good, or paused while the owner reads an unclear message (D69).
-        hold = self.store.contact_hold(action.prospect) if action.tool in CONTACTS else None
+        hold = self.store.contact_hold(action.prospect) if action.tool in ENDED_BY_A_STOP else None
         if hold == "opted_out":
             up("never", f"the team at {action.prospect} asked to be left alone", "opt_out_never_contact")
         elif hold == "paused":
@@ -247,6 +249,11 @@ class Policy:
             elif row is not None and row["stage"] == "handed_to_owner" and datetime.fromisoformat(row["updated_at"]) < now:
                 # The step that hands a team over may still tell them so; from then on the owner decides (D88).
                 up("wait_for_approval", f"{action.prospect} is with the owner, who decides what is written")
+
+        # Nobody gets a pilot they called off, whatever was approved before (D99).
+        if action.tool == "submit_order" and action.prospect and (row := self.store.prospect(action.prospect)) is not None \
+                and row["stage"] == "declined":
+            up("never", f"{action.prospect} said no since: {row['reason']}")
 
         # 2b. A clear dealbreaker stops the selling, whoever proposes it (D98).
         if action.prospect and (stop := fit.broken(self.store, action.prospect)):

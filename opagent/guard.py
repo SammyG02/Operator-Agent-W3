@@ -224,6 +224,23 @@ def wants_pilot(text: str) -> bool:
     return any(_WANTS_PILOT.search(s) and not _NOT_YET.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
 
 
+_CALLS_OFF = re.compile(
+    r"\b(?:cancel|call off|withdraw|scrap)\b[^.!?\n]{0,15}\b(?:(?:the|our|my|this) (?:pilot|order|project)|it|this|everything)\b"
+    r"|\b(?:drop|stop|halt|pause|hold off(?: on)?)\b[^.!?\n]{0,15}\b(?:the|our|this) (?:pilot|order)\b"
+    r"|\b(?:pilot|order) (?:is |has been )?(?:off|cancell?ed)\b|\bchanged (?:our|my) minds?\b|\bdecided (?:against|not to)\b"
+    r"|(?:\bnot|\bno longer|n't) (?:(?:be|want|want to|wish to|like to) )?(?:going ahead|go ahead|proceed(?:ing)?|mov(?:e|ing) forward|(?:want|need|do|start|begin|run|interested in) (?:the|this) pilot\b)"
+    r"|\b(?:have to|need to|must|want to|(?:woul)?'?d like to) (?:cancel|pull out|back out)\b(?=\s*(?:$|[.,;!]|of (?:this|it|the pilot)\b|because|since|due))"
+    r"|\b(?:chose|chosen|picked|going with|went with) (?:someone else|(?:another|a different) (?:supplier|vendor|company|provider|partner|tool|team|solution))\b"
+    r"|\b(?:pilot|order|it|this)\b[^.!?\n]{0,10}\bon (?:hold|ice)\b", re.I)
+_ONLY_IF = re.compile(r"\b(?:before (?:we|you|i)|until|if|whether|in case|unless|what happens|how (?:do|can|would|could)|(?:do not|don't|never|won't|not going to|no need to) (?:want to )?(?:cancel|call off|drop|withdraw|scrap|stop|halt|pause|put))\b", re.I)
+
+
+def calls_off(text: str) -> str | None:
+    """The sentence in which a team takes back its yes to a pilot, or None (D99). A question about how cancelling works is not one. A wrong hit
+    costs the owner one more look, never an order."""
+    return next((s.strip() for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)) if _CALLS_OFF.search(s) and not _ONLY_IF.search(s)), None)
+
+
 def _plain_lines(text: str) -> str:
     return "\n".join(_plain(x) for x in (text or "").splitlines())
 

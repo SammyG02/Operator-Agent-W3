@@ -23,7 +23,7 @@ from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
-from .policy import (CONTACTS, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, unsupported_figures,
+from .policy import (ENDED_BY_A_STOP, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, unsupported_figures,
                      without_their_limits)
 from .registry import Registry
 from .store import Store
@@ -252,7 +252,7 @@ class Executor:
         for ev in held:
             self.store.add_event(f"{ev['id']}:resumed", "reply_received", at, json.loads(ev["data"]), at)
         return {"tool": "resume_contact", "tier": "wait_for_approval", "approval": ap_id, "approved_by_owner": True,
-                "outcome": f"contact resumed; {len(held)} message(s) to answer"}
+                "outcome": f"contact resumed; {len(held)} message(s) to answer{self._order_after_pause(pr, now)}"}
 
     def triggers_for(self, type_: str, data: dict[str, Any]) -> set[str]:
         t = {f"event:{type_}"}
@@ -1086,8 +1086,9 @@ class Executor:
                 self.mem.write("prospect", pr, "fact", "pilot_changes", "\n".join(f"- {c}" for c in a["changes"]), source=source,
                                source_kind="prospect_text", at=at)
             self.store.set_stage(pr, "pilot_proposed", at, next_step="pilot agent prepares the order")
-            self.store.add_event(f"task:pilot:pilot:{pr}", "task", at,
-                                 {"task": "pilot", "agent": "pilot", "prospect": pr, "product": action.product}, at)
+            task = {"task": "pilot", "agent": "pilot", "prospect": pr, "product": action.product}
+            if not self.store.add_event(f"task:pilot:pilot:{pr}", "task", at, task, at) and self._order_ended(pr):
+                self.store.add_event(f"task:pilot:pilot:{pr}:again:{source}", "task", at, task, at)   # they said yes once more (D99)
             return "pilot proposed; pilot agent tasked"
         if t == "request_owner_decision":
             # A question, not an action: it waits like an approval, and the answer becomes a business rule (D74).
@@ -1223,17 +1224,27 @@ class Executor:
     def recover(self, now: datetime) -> list[Any]:
         """After a restart or a service fault: finish each claimed action once, and apply its effects once."""
         stale: list[dict[str, Any]] = []
+        orders: list[tuple[str, str]] = []
 
         def allowed(key: str, payload: dict[str, Any]) -> tuple[bool, str]:
             # The built-in hard stops, checked again right before the service, and the price, which the owner may have
             # changed since the action was claimed (D84).
             if self.store.killed():
                 return False, "kill switch on"
+            if payload.get("tool") == "submit_order" and ":approval:" in key:
+                # An approved order that was interrupted: read again in full, and never dropped without a word (D99).
+                ap = self.store.approval(key.split(":approval:", 1)[1])
+                action = Action(**{**json.loads(ap["proposal"]), "follows_owner_approval": ap["id"]})
+                d, words = self.policy.decide(action, now), self._called_off(action, ap)
+                if not d.allowed_now or words:
+                    orders.append((ap["id"], "; ".join(d.blocked or d.reasons) if not d.allowed_now else f"they wrote since: \"{words}\""))
+                    return False, orders[-1][1]
+                return True, ""
             to = payload.get("to")
-            if to and (OUTBOX_KIND.get(payload.get("tool")) == "send_message" or payload.get("tool") in CONTACTS) \
+            if to and (OUTBOX_KIND.get(payload.get("tool")) == "send_message" or payload.get("tool") in ENDED_BY_A_STOP) \
                     and self.store.opted_out(to):
                 return False, f"{to} opted out"
-            if payload.get("tool") in CONTACTS and self.store.contact_hold(payload.get("prospect")):
+            if payload.get("tool") in ENDED_BY_A_STOP and self.store.contact_hold(payload.get("prospect")):
                 return False, f"contact with {payload['prospect']} is stopped"
             if gone := self._old_prices(payload.get("tool"), payload.get("prospect"), payload.get("text", "")):
                 stale.append(payload)
@@ -1242,6 +1253,8 @@ class Executor:
         outcomes = self.outbox.recover(_iso(now), allowed)
         for a in stale:
             self._price_moved(a["tool"], a.get("prospect"), "", now)
+        for ap_id, why in orders:
+            self._order_back(ap_id, why, now)
         notes = {o.key: o for o in outcomes}
         # Every done action still missing its effects, including ones finished before an earlier crash (D53).
         for row in self.store.outbox_effects_pending():
@@ -1359,6 +1372,48 @@ class Executor:
         self.store.add_trace(trace["step_id"], _iso(now), trace)
         return trace
 
+    # ---- a pilot order that can not be placed as it was approved (D99) ----------------------------------------------
+    def _last_order(self, prospect: str) -> Any:
+        return self.store.db.execute("SELECT * FROM approvals WHERE json_extract(proposal,'$.tool')='submit_order' AND "
+                                     "json_extract(proposal,'$.prospect')=? ORDER BY rowid DESC LIMIT 1", (prospect,)).fetchone()
+
+    def _order_ended(self, prospect: str) -> bool:
+        """The team's last order was withdrawn before it was placed, so a new yes needs a new order."""
+        last = self._last_order(prospect)
+        return last is not None and last["state"] == "stale" and not self.store.prospect(prospect)["order_state"]
+
+    def _order_after_pause(self, prospect: str, now: datetime) -> str:
+        """The owner let contact go on: an order that was stopped by the pause comes back to the owner."""
+        last = self._last_order(prospect)
+        if last is None or not self._order_ended(prospect) or "is paused until" not in (last["note"] or ""):
+            return ""
+        self._order_back(last["id"], "contact with them was paused when you approved it", now)
+        return "; their order is in your queue again"
+
+    def _called_off(self, action: Action, ap: Any) -> str | None:
+        """Their own words since the order was written that take the yes back, unless the owner has already seen them."""
+        seen = " ".join(json.loads(ap["reasons"]))
+        words = [w for m in self.store.messages_from(action.prospect, ap["created_at"]) if (w := guard.calls_off(m))] if action.prospect else []
+        return next((w[:200] for w in reversed(words) if w[:200] not in seen), None)
+
+    def _order_back(self, ap_id: str, why: str, now: datetime) -> str:
+        """An order is not placed as it stands. When it may still be placed, the owner gets it once more, as it is now and with the reason;
+        when it may not, the owner is told. Never silent, and the old approval can not be used again. One transaction."""
+        old = Action(**json.loads(self.store.approval(ap_id)["proposal"]))
+        with self.store.tx("order_back"):
+            self.store.mark_approval_stale(ap_id, _iso(now), why)
+            d = self.policy.decide(old, now)
+            company = self.store.prospect(old.prospect)["company"] if old.prospect and self.store.prospect(old.prospect) else old.prospect or "-"
+            if d.tier != "never":
+                self._ask_owner(f"{ap_id}:again", old, d.refs, [f"NOT placed yet: {why}", *d.reasons], now)
+                return "back in the owner's queue"
+            if any("capacity" in r for r in d.reasons) and old.prospect:
+                self._tell_pilot_waits(old.prospect, old.product, now)
+                return "it waits for a free place"
+            self.mem.write("work", "owner", "owner_notice", f"order_not_placed:{ap_id}", f"The pilot order for {company} was NOT placed: {why}.",
+                           source=ap_id, source_kind="system", at=_iso(now))
+            return "the owner is told"
+
     def _write_again(self, action: Action, why: str, now: datetime) -> list[dict[str, Any]]:
         """An answer was not sent, but the person still waits for one (D79). Their latest message is answered once more,
         with the reason in view; if that fails too, the owner has it. Nothing to do for a trick, for a message that
@@ -1395,6 +1450,8 @@ class Executor:
             self.store.mark_approval_stale(ap_id, _iso(now), f"it speaks of {gone}, which has passed")
             rec["outcome"] = f"not carried out: it speaks of {gone}, which has passed since it was written"
             self._write_again(action, f"it spoke of {gone}, which has passed", now)
+        elif action.tool == "submit_order" and decision.allowed_now and (words := self._called_off(action, self.store.approval(ap_id))):
+            rec["outcome"] = "not carried out: they wrote since it was queued; " + self._order_back(ap_id, f"they wrote since: \"{words}\"", now)
         elif decision.allowed_now:
             rec["outcome"] = self._carry_out(action, decision, make_key(OUTBOX_KIND.get(action.tool, action.tool),
                                              action.prospect or "-", f"approval:{ap_id}"), now,
@@ -1403,13 +1460,13 @@ class Executor:
             due = self._next_allowed(action, now)
             self.store.add_event(f"{event_id}:retry", "approval_retry", _iso(due), {"approval": ap_id}, _iso(now))
             rec["outcome"] = f"approved but deferred by timing to {due.isoformat()}"
+        elif action.tool == "submit_order":
+            rec["outcome"] = "not carried out: the re-check refused it; " + self._order_back(ap_id, "; ".join(decision.blocked), now)
         else:
             self.store.mark_approval_stale(ap_id, _iso(now), "; ".join(decision.reasons))
             rec["outcome"] = "not carried out: the re-check refused it; marked stale for the owner"
             if self._old_prices(action.tool, action.prospect, action.text):
                 self._price_moved(action.tool, action.prospect, ap_id, now)
-            if action.tool == "submit_order" and action.prospect and any("capacity" in r for r in decision.reasons):
-                self._tell_pilot_waits(action.prospect, action.product, now)
         return rec
 
     def retry_approved(self, event_id: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:

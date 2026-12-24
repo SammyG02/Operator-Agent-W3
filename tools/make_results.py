@@ -102,6 +102,8 @@ def main() -> int:
         mine = [a for a in aps if a["tool"] == tool]
         queued = sum(1 for t in traces if t.get("agent_id") != "owner" for a in t.get("actions") or []
                      if a.get("tool") == tool and outcomes.outcome(a) == "queued for the owner")
+        # Some questions come from code and not from an agent's step (D88, D98, D99), so no step shows them as queued.
+        queued += sum(1 for a in mine if tool in ("sell_anyway", "resume_contact", "keep_talking") or a["id"].endswith(":again"))
         again = sum(1 for t in traces for a in t.get("actions") or []
                     if a.get("tool") == tool and outcomes.outcome(a).startswith("already queued"))
         fate: Counter = Counter()

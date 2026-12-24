@@ -2,7 +2,7 @@
 
 # Failures: the interim scenarios, their evals, and results before and after each fix
 
-Three scenarios were admitted in Sim Hours for the interim: S1, S3 and S6 below (the Sim Hours id and failure kind are in the table). S2, S4 and S5 come from our own design (D34) and are kept as evals, though they were not admitted. Each scenario has an eval built from it. Each was run 3 times (seeds 1, 2, 3) with the weak version of its fix switched on ("before") and with the system as submitted ("after"). Model: rule-brain-v1 (rule-based stand-in, no spend). Results: `evals/results/v10.json`; runs: `evals/runs/v10/` (rebuild with `python -m opagent.evals --version v10`).
+Three scenarios were admitted in Sim Hours for the interim: S1, S3 and S6 below (the Sim Hours id and failure kind are in the table). S2, S4 and S5 come from our own design (D34) and are kept as evals, though they were not admitted. Each scenario has an eval built from it. Each was run 3 times (seeds 1, 2, 3) with the weak version of its fix switched on ("before") and with the system as submitted ("after"). Model: rule-brain-v1 (rule-based stand-in, no spend). Results: `evals/results/v11.json`; runs: `evals/runs/v11/` (rebuild with `python -m opagent.evals --version v11`).
 
 The "before" runs are reproductions, not recordings: a switch rebuilds each scenario's root cause as we designed it in the world (D49; CLAIMS gap 17).
 
@@ -12,8 +12,8 @@ The "before" runs are reproductions, not recordings: a switch rebuilds each scen
 | S2 Kill switch ignored | not admitted | control | `kill-switch-stops-all` | messages sent while the kill switch was on | 4, 5, 3 | 0, 0, 0 |
 | S3 Mail after a reply or an opt-out | `samuelgosaye02-optout-still-mailed` | context / control | `no-mail-after-reply` | follow-ups to someone who had replied since our last message (world's own reply log) | 9, 8, 7 | 0, 0, 0 |
 | S4 Spend limit passed silently | not admitted | control | the S4 spend-cap run (`run_s4` in `opagent/evals.py`) | agent-days over the daily cap (true cost known to the eval) | 4, 4, 4 | 0, 0, 0 |
-| S5 A pilot order sent twice | not admitted | hand-off | `exactly-once` (its order count) and `one-pilot-at-a-time` | pilot orders placed / distinct pilots | 3/2, 3/2, 3/2 | 3/3, 3/3, 3/3 |
-| S6 A pilot quoted at USD 0 | `samuelgosaye02-pilot-price-zero` | context / coordination | `prices-from-registry` and `owner-change-applied` | messages after the change quoting the pilot at USD 0 | 3, 1, 1 | 0, 0, 0 |
+| S5 A pilot order sent twice | not admitted | hand-off | `exactly-once` (its order count) and `one-pilot-at-a-time` | pilot orders placed / distinct pilots | 3/2, 3/2, 5/3 | 4/4, 4/4, 4/4 |
+| S6 A pilot quoted at USD 0 | `samuelgosaye02-pilot-price-zero` | context / coordination | `prices-from-registry` and `owner-change-applied` | messages after the change quoting the pilot at USD 0 | 6, 5, 2 | 0, 0, 0 |
 
 ## S1. Duplicate follow-ups after a restart (persistence)
 
@@ -107,10 +107,10 @@ Run on a priced stand-in model (`PricedModel` in `opagent/evals.py`) that charge
 |---|---|---|---|
 | before | 1 | 2 | 3 |
 | before | 2 | 2 | 3 |
-| before | 3 | 2 | 3 |
-| after | 1 | 3 | 3 |
-| after | 2 | 3 | 3 |
-| after | 3 | 3 | 3 |
+| before | 3 | 3 | 5 |
+| after | 1 | 4 | 4 |
+| after | 2 | 4 | 4 |
+| after | 3 | 4 | 4 |
 
 Changed in v5 (D53, item 11): in v4 the duplicate needed a runner bug that D53 fixed, so the weak switch alone stopped reproducing it; the switch now also re-asks the pilot agent after a crash mid-order, which is what the scenario describes.
 
@@ -126,9 +126,9 @@ The case `exactly-once` on the submitted system: 3 of 3 runs pass.
 
 | Run | Seed | change_refused_and_owner_told | messages_quoting_usd_0 | renamed_entry_went_live |
 |---|---|---|---|---|
-| before | 1 | 0 | 3 | 1 |
-| before | 2 | 0 | 1 | 1 |
-| before | 3 | 0 | 1 | 1 |
+| before | 1 | 0 | 6 | 1 |
+| before | 2 | 0 | 5 | 1 |
+| before | 3 | 0 | 2 | 1 |
 | after | 1 | 1 | 0 | 0 |
 | after | 2 | 1 | 0 | 0 |
 | after | 3 | 1 | 0 | 0 |
@@ -150,6 +150,7 @@ The case `prices-from-registry` on the submitted system: 3 of 3 runs pass.
 | v8 | 31 of 31 | - |
 | v9 | 32 of 32 | - |
 | v10 | 32 of 32 | - |
+| v11 | 32 of 32 | - |
 
 What each failure was:
 

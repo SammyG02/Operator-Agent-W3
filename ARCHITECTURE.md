@@ -37,7 +37,7 @@ wakes the pilot agent when the state moves. A second signed team is told once th
 - **One prospect agent per team, not separate outreach and conversation agents (D2).** One thread lives in one
   context, so two agents cannot give one team two answers. Measured on three seeds against a merged agent that also
   sees the whole pipeline: no split step saw another team, every merged step did, and the merged prompts were larger,
-  with the same number of supported end states (`evals/results/v10.md`, last table).
+  with the same number of supported end states (`evals/results/v11.md`, last table).
 - **Research is separate** because it reads untrusted profiles: it has no tool that contacts anyone, and no prices.
 - **The lead is separate** because it needs every team in one line each, and must not quote prices or see threads.
 - **Pilot is where one agent might do better.** Its work is small enough to fold into the prospect agent. It stays apart

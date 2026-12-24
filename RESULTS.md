@@ -206,4 +206,4 @@ These are not the submitted week. Each run used the code of its moment (the file
 
 ## Evals
 
-Version v10: 32 of 32 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v10.md`; before and after per interim scenario: FAILURES.md.
+Version v11: 32 of 32 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v11.md`; before and after per interim scenario: FAILURES.md.

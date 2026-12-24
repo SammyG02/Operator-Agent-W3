@@ -1,6 +1,7 @@
 """The Sim Hours connection against a local fake (D84): all five tools over HTTP, and the failures a real run will bring."""
 
 import json
+import sqlite3
 import threading
 import time
 
@@ -246,7 +247,10 @@ def test_a_lost_answer_without_a_key_is_never_repeated_and_the_owner_is_told(run
     said = r.ev("tick", hour=11)["summary"]
     r.ev("tick", hour=12)
     assert sorted(m["to"] for m in r.world.mail) == [ADA, BEN]
-    notices = [e.value for e in r.session.mem.current("work", "owner", "owner_notice")]
+    # Read through a connection of its own: the run's thread may still be using the other one, and that failed 2 times in 24.
+    db = sqlite3.connect(f"file:{r.session.dir / 'state.sqlite'}?mode=ro", uri=True)
+    notices = [v for (v,) in db.execute("SELECT value FROM memory WHERE kind='owner_notice'")]
+    db.close()
     assert any("may have happened" in n for n in notices), said
 
 

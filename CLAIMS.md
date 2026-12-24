@@ -168,9 +168,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 47. **A dealbreaker is read from word patterns, in English** (D98). A clear one in other words is missed by code and left to the agent, which is told to hand the team over. A sentence that
     sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief the
     only ones are the companies and the kinds of customers the brief excludes (gap 52): other poor-fit signs only lower the score.
-48. **The new rules for the lead and the pilot have not met a real model, and those for research only once** (D98, D102). A rehearsal on a real free model on 24 Dec stopped while research was still working: 10 of 15 requests
-    failed, 8 of them because no full answer came in time, and no message was written. Of four companies, one answer was lost because of its shape. We made the form shorter and the code more forgiving; the same four answers
-    are now read, but no real model has seen the shorter form yet. When research still fails, the company gets the middle score and is still written to.
+48. **The newest rules have met a real model in one short rehearsal** (D98, D102, D103). It had five made-up companies and answers we wrote ourselves. All four agents worked, 31 of 31 requests were answered and all 12 checks passed, but
+    reading the messages showed four faults, which were fixed afterwards and have not been tried with a real model since. An earlier try the same day stopped during research, with 10 of 15 requests failed. Free models can be that slow again:
+    the longest research answer took 80 seconds and the limit is 90. When research fails, the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
     that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. A stop
     request ends the order in any wording that is read as a stop (gap 43).
@@ -184,7 +184,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     ("Selling to schools is forbidden", "Only sell to cafes") and then depend on the model naming the kind with the owner's sentence. Other words for the same kind ("betting" for gambling) reach the owner only when
     the research agent notices them. A company whose profile does not say what it is, is not caught. A company that is a customer already is left as it is. One real model has filled in the new field, correctly, once (D102).
 53. **Whether a question about their own work gets more answers is not known** (D101). Research now hands the writer one detail and one question about it, and code checks both by words: a detail that is in the profile but
-    dull, or a question that is about it but clumsy, passes. A real model wrote four (D102): two were usable, one was clumsy, and one made no sense for its company and is now left out. No customer has seen one, and the stand-in's customers do not answer better or worse because of the wording.
+    dull, or a question that is about it but clumsy, passes. Real models wrote some in two rehearsals (D102, D103): most were usable, two were clumsy, and one made no sense for its company and is now left out. No real customer has seen one, and the stand-in's customers do not answer better or worse because of the wording.
+54. **Promises we cannot keep, and messages about a customer instead of to them, are found by wording** (D103), in English. Other small promises get through ("I'll note that for Thursday, and ring you first"). In our own sales month the
+    owner reads every reply before it goes; where plain replies go out alone, such a sentence can be sent.
 
 ## Note to the owner
 

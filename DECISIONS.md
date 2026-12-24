@@ -1114,3 +1114,18 @@ Evals v24 ran on it: 33 of 33 on three seeds with the stand-in, and the result t
 Not measured: whether the shorter form makes the models faster. Only a new run with real models can show it.
 Cost: a company that says what it lacks in an unusual way is still scored in the middle, and a very slow request now holds a step up for longer.
 Lesson: every field we ask a model for costs time, and tests with fixed answers cannot show it. Connects to: D77, D81, D97, D98, D100, D101, CLAIMS gaps 48, 53.
+
+
+**D103. Read every message a real model wrote, also when all checks pass.** (24 Dec, after the second harder rehearsal)
+The harder rehearsal ran again with real free models, with Samuel's OK: 31 requests by our own count, none failed, and all 12 checks passed, from research to two pilot orders. Research needed 13, 80, 32, 22 and 28 seconds for the five companies. The longest one would have failed under the old limit of 60 seconds.
+The shorter form (D102) did not shorten the thinking every time: 1,219 to 5,910 output tokens. So the longer time limit was needed, and a slow answer stays possible.
+Then we read the messages, and four things were wrong that no check looked for.
+(1) A customer whose pilot failed was sent "their pilot order has stopped. the owner is looking at it and will write to them." Our guidance described the message in those words and the model copied it. Now the guidance gives the words as they must be sent, and code asks for a rewrite when a message talks about the customer and never to them.
+(2) A company that had asked for a discount was with the owner, so after its call nobody offered the pilot, and it said yes to a price we never wrote. Now the offer is prepared after every held call and waits for the owner, and the owner is warned when an order has a price the team never got from us. Refusing sends the offer first.
+(3) "I'll send a reminder", "I'll be in touch before then": no tool of ours does that. Such a sentence is asked again once, and then waits for the owner.
+(4) "Hello lea", and "it is now at the 'live' stage. It is live": the name now comes from the profile, and the approved wording says it once (a placeholder Samuel can change).
+Options for (2): block an order without a written price (but the price may have been said in the call), or warn the owner and make the offer first (chosen).
+Measured: on 485 different messages we had kept, the new wording rule holds 8, and all 8 are such faults.
+Not shown: a real model has not run with these four changes yet.
+Cost: one more request when a message has such a sentence, and one more thing for the owner to read.
+Lesson: a passed check only says that what we thought of did not go wrong. Read the words. Connects to: R03, R16, D84, D96, D98, D99, D102, CLAIMS gaps 48, 53, 54.

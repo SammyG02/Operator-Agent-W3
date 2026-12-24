@@ -26,7 +26,7 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | 8 | Strong points first, the main limit once before a pilot (D97) | **Done** Thu 24 | |
 | 9 | Practice market, fix what it shows, then the graded run | Fri 25, from 06:00 UTC (09:00 Addis) | **OK for each run** |
 | 10 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |
-| 11 | Confirm the training session plan's wording and the placeholder prices (D9) | Before Sat 26 | **His call** |
+| 11 | Confirm the training session plan's wording (the prices were confirmed Thu 24, D9) | Before Sat 26 | **His call** |
 | 12 | Push, then submit the repository link and commit | Sat 26, by 20:00 UTC (23:00 Addis) | **OK to push** |
 
 ## 3. Rules that do not change

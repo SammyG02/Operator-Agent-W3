@@ -66,6 +66,8 @@ approved. Mid-run in our sales week the owner raises them to USD 450 and USD 1,7
 unwritten rules (no pilot before payment; a purchase order first when the customer needs one). Why: a goal with a
 measure is required, and Hana gives our own market an "owner's people know rules the brief leaves out" case, like
 the final run. Connects to: S1 (price change), S4 (hidden rules).
+Update, 24 Dec: Samuel confirmed the three prices as starting prices. They do not come from market research; the pilot is cheaper per change (USD 300 against 400), and at
+USD 1,500 it stays under the USD 2,000 above which some of our simulated customers need a purchase order.
 
 **D10. The world design: four groups, four companies, ten people, five scenarios.** (21 Dec)
 Draft in `private/WORLD_DESIGN.md` until submitted. Each scenario is a failure that comes from one decision we'd

@@ -110,8 +110,15 @@ def learned(r, words):
 
 
 def heard(r, wait=15):
-    """Everybody who was asked something has answered."""
-    return until(lambda: r.session.ready and not r.session.asking, wait) and r.idle()
+    """Everybody who was asked something has answered, and every answer has been read. Over a connection of our own, as in `memory`."""
+    def read():
+        db = sqlite3.connect(f"file:{r.session.dir / 'state.sqlite'}?mode=ro", uri=True, timeout=5)
+        try:
+            return not db.execute("SELECT 1 FROM sim_calls WHERE role='ask_person' AND state='sent'").fetchone() and not db.execute(
+                "SELECT 1 FROM events WHERE type='owner_people_reply' AND state='new'").fetchone()
+        finally:
+            db.close()
+    return until(lambda: r.session and r.session.ready and not r.session.asking and read() and not r.session.asking, wait) and r.idle()
 
 
 def fm_call(tool, **args):
@@ -1100,12 +1107,18 @@ def test_order_updates_that_come_as_web_messages_are_read_once_and_never_go_back
     r = ordered(play, MAIL["p1"]["body"])
     def hook(n, stage, run="run-1", kind="delivery.updated"):
         return r.door.hook({"run_id": run, "webhook_id": f"w{n}", "type": kind, "body": {"type": kind, "data": {"stage": stage, "lead_id": "p1", "order_id": "pilot-p1"}}})["status"]
+    def state():
+        db = sqlite3.connect(f"file:{r.session.dir / 'state.sqlite'}?mode=ro", uri=True, timeout=5)
+        try:
+            return db.execute("SELECT order_state FROM pipeline WHERE prospect='p1'").fetchone()[0]
+        finally:
+            db.close()
     asked_before = len(r.model.asked)
     assert [hook(2, "building"), hook(1, "accepted"), hook(1, "accepted"), hook(3, "live")] == ["accepted"] * 4
-    assert until(lambda: r.session.store.prospect("p1")["order_state"] == "live") and r.idle()
+    assert until(lambda: state() == "live") and r.idle()
     assert (hook(4, "x", run="other"), hook(5, "x", kind="page.viewed")) == ("ignored", "ignored")
     hook(6, "building")
-    assert r.idle() and r.session.store.prospect("p1")["order_state"] == "live"
+    assert r.idle() and state() == "live"
     assert len(r.model.asked) == asked_before and "not understood" not in (r.session.dir / "session.log").read_text()
 
 

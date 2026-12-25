@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v29.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v29.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v29.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v29.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v30.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v30.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v30.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v30.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -78,8 +78,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     (S2 kill switch ignored, S4 spend cap passed silently, S5 pilot order sent twice). Each repo scenario rebuilds
     the admitted failure in this system, not the Sim Hours world's exact mechanism; FAILURES.md says where they
     differ. If the admitted set changes again, FAILURES.md must follow it.
-16. **The system has only run in our own market.** The Sim Hours operator-contract adapter is built (D84) and passed the real
-    health and contract checks (D85), but those open no market; gap 37 says what is still unproven there.
+16. **Outside our own market the system has met only the practice market of Sim Hours, twice** (25 Dec, gap 37). It has three customers and lasts
+    eight market days. The graded market has other customers and has not been played.
 17. **The "before" results are reproductions, not recordings**: the switches (D49) rebuild each scenario's root cause
     as we designed it in the world; no real failure was recorded.
 18. **A very old lesson can drop out of an agent's context** when there are many (D53): learned rules, owner edits and
@@ -124,8 +124,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v29 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v29.md` marks it.
+33. **One eval shows nothing on one seed.** In v30 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v30.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
@@ -133,15 +133,16 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     with real customers this would need a provider that promises not to keep data, and the owner's agreement.
 36. **Free models are slow and not always there.** In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
-37. **The Sim Hours connection has passed the real health and contract checks (24 Dec, D85) but has met no real market.** The
-    checks open no world. The five tools, repeats, a stop, an outage, a lost answer
-    and a restart are tested over local HTTP (`tests/test_simhours.py`), and eight short rehearsals ran against that fake with real free models (D94, D95, D102, D103, D106, D108, D109; `evals/runs/rehearsals/`), all of them on code from before the latest fixes, and two of them on the LangGraph branch. But the world's real tool names and event fields
-    were not published when it was written. It finds tools by the shape of their names (`registries/simhours.yaml`) and
-    tells the owner about anything it cannot read.
+37. **The practice market has been played twice, and the code has changed since.** Run 1 scored 47 and run 2 scored 74 of 100, by the market's own
+    grader. In run 1 Claude asked two people by hand, so about 16 of its 47 points are not the agent's own work. In run 2 nobody touched the market, and
+    three parts lost points: no hidden fact was found, one customer got a second mail and a second quote for one order, and the grader named
+    `roi_below_target`, a return on what messages cost. D122 to D125 answer the first two. They were tested on our local copy of the market with run 2's recorded
+    events, not yet in the real one. Nothing answers the third: a mail to one person shows no return there, and the target is not published. The runs' recordings are kept outside this repository.
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
     for word, but it cannot notice something the model left out. Prices not in USD are not offered.
-39. **In a Sim Hours run plain replies may go out without approval** (D84), when the brief lists what must wait and replies
-    are not on the list. First messages, prices, discounts, promises and tricks still wait.
+39. **In a Sim Hours run ordinary answers, the price in force and plain pilot orders go out without a separate approval** (D119 to D121, Samuel's
+    decision, in the market only). So a message or an order can go out that he has not seen. First messages, discounts, special terms and anything code does not fully understand still wait. Our own system keeps every approval the brief asks for.
+    There, customers who write are also asked one question through the market's `ask_person` (D123); its words were not approved one by one.
 40. **One step at a time.** A run works through its events in order, so a slow free model delays the later ones. Opt-outs,
     stops and the owner's changes are read between steps, before the next send.
 41. **Promises, tricks and endless talk are caught by wording and by counting** (D70, D88, D89). Tests act out the cases we thought of. A new

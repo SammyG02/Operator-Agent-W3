@@ -50,6 +50,9 @@ class RunStore(Store):
         return bool(self.stop_flag and self.stop_flag.is_set()) or super().killed()
 
 
+STANDING = "Standing yes: a plain order at the price in force, in Sim Hours only."
+
+
 class Session:
     def __init__(self, start: dict[str, Any], folder: Path, inbox_: Any, model: Model, *, settings: dict[str, Any] | None = None,
                  client: Callable[..., McpClient] = McpClient):
@@ -332,6 +335,7 @@ class Session:
             self.ex.week_note = lambda pid: self._week_in_doubt(pid)[1]
             self.ex.names = [n for p in self._all_products() for n in (p["name"], p.get("called"), p["their_id"]) if n]
             self.policy.order_check = self._order_check
+            self.ex.says_price = "submit_order" in (self.cfg.get("goes_alone") or [])
 
     # ---- facts of this market for the agents' checks (D114) --------------------------------------------------------
     def _claims(self, pid: str | None) -> list[dict[str, Any]]:
@@ -913,14 +917,68 @@ class Session:
             if a["tool"] == "submit_order" and (why := self.policy.order_check(a.get("prospect"))):
                 self.ex._order_back(ap["id"], why, now)
         ran = bool(self.ex.run_pending(now, limit=1)) or bool(self.store.pending_events(now.isoformat()) and not self.store.killed())
+        ran |= self._standing_yes()
         self._ask_approvals()
         self._sync()
         return ran
+
+    def _why_ask(self, ap: Any) -> str | None:
+        """Why the owner is asked about this order, or None when it is the plain one that has the owner's standing yes (D119): ordered in words
+        that code fully understands, by the only person there who wrote, at the price in force, for one clear week that nobody has closed, and
+        with nothing else that made it wait."""
+        a = json.loads(ap["proposal"])
+        p = self.store.prospect(a.get("prospect") or "")
+        if a["tool"] != "submit_order" or a.get("suspicious") or p is None:
+            return "it is no plain order"
+        # Their words about the start are read below, and whether they know the price is looked up again: it may have been said since.
+        known = ("a pilot order", "tool 'submit_order' runs at", "they wrote about the start:", "NO PRICE IN WRITING")
+        if more := [r for r in json.loads(ap["reasons"]) if not r.startswith(known)] or list(filter(None, [self._price_unknown(p)])):
+            return more[0]
+        if rule := standing.asks_approval(self._said()):
+            return f"your side wants a yes first: \"{rule[:200]}\""
+        if p["order_state"] or p["stage"] in ("handed_to_owner", "declined", "opted_out", "pilot_ordered"):
+            return f"they are at {p['stage']}"
+        wrote = self.store.db.execute("SELECT received_at AS at, json_extract(data,'$.from') AS who, json_extract(data,'$.text') AS text FROM events WHERE type='reply_received' "
+                                      "AND json_extract(data,'$.prospect')=? AND id NOT LIKE 'redraft:%' ORDER BY received_at, rowid", (p["prospect"],)).fetchall()
+        n = next((i for i in reversed(range(len(wrote))) if self.ex._plain(self.ex._orders, wrote[i]["text"])), None)
+        if n is None:
+            return "they did not order it in words that code fully understands"
+        if len({w["who"] for w in wrote}) > 1:
+            return "more than one person there has written"
+        since, live = [w["text"] for w in wrote[n:]], self._pilot_cents(p["product"])
+        if held := next(filter(None, map(standing.holds_back, since)), None):
+            return f"they wrote: \"{held[:200]}\""
+        if any(guard.discount_asked(w["text"]) for w in wrote) or any(round(m * 100) != live for t in since for m in money_in(t)):
+            return "they speak of another price"
+        if self.store.db.execute("SELECT 1 FROM traces WHERE step LIKE 'owner-change:%' AND at>=?", (wrote[n]["at"],)).fetchone():
+            return "you changed something after they ordered"
+        return self._order_check(p["prospect"]) or (f"their week is in doubt: \"{doubt[:200]}\"" if (doubt := self._week_in_doubt(p["prospect"])[1]) else None)
+
+    def _price_unknown(self, p: Any) -> str | None:
+        entry = self.reg.products.get(p["product"] or "")
+        return self.policy._told_another_price(p["prospect"], entry.data) if entry else "nothing is offered to them"
+
+    def _standing_yes(self) -> bool:
+        """The owner's yes, given beforehand for plain orders in this market. The order keeps its tier and every check that follows a yes; a
+        rule may still come from somebody who has not answered yet, so nothing is decided before they have."""
+        if "submit_order" not in (self.cfg.get("goes_alone") or []) or self.store.killed() or self._still_asking() or not self._nobody_silent():
+            return False
+        gave = False
+        for ap in self.store.approvals_waiting():
+            if json.loads(ap["proposal"])["tool"] != "submit_order" or self.world.linked("approval", ours=ap["id"]) or self.store.event(f"dec:{ap['id']}") is not None:
+                continue
+            if self._why_ask(ap) is None:
+                gave |= bool(self.ex.receive(f"dec:{ap['id']}", "owner_decision", self.clock, {"approval": ap["id"], "approved": True, "by": "samuel", "note": STANDING}, self.clock))
+        return gave
 
     def _ask_approvals(self) -> None:
         if not self.store.approvals_waiting() or self.store.killed():
             return
         for ap in self.store.approvals_waiting():
+            if self.store.event(f"dec:{ap['id']}") is not None:
+                continue
+            if "submit_order" in (self.cfg.get("goes_alone") or []) and self._still_asking() and self._why_ask(ap) is None:
+                continue            # it may need no question; known once the owner's people have answered
             if self.world.linked("approval", ours=ap["id"]) or self.world.linked("approval_failed", ours=ap["id"]):
                 continue
             a, b = json.loads(ap["proposal"]), json.loads(ap["brief"])
@@ -1065,8 +1123,15 @@ class Session:
 
     # ---- the owner's people, asked in the background (D114) ----------------------------------------------------------
     def _still_asking(self) -> bool:
+        """Also while an answer is here and not yet a rule: it is kept as an event first and read a step later (D119)."""
         limit = self.cfg["timing"].get("ask_timeout_s", 150)
-        return any(time.monotonic() - t < limit for t in self.asking.values())
+        return any(time.monotonic() - t < limit for t in self.asking.values()) or bool(self.store.db.execute(
+            "SELECT 1 FROM events WHERE type='owner_people_reply' AND state='new'").fetchone())
+
+    def _nobody_silent(self) -> bool:
+        """Everybody on the owner's side who was asked has answered. A question that failed or was lost may hide a rule (D119)."""
+        return not self.store.db.execute("SELECT 1 FROM sim_calls WHERE role='ask_person' AND state!='done'").fetchone() and not any(
+            e.key.startswith("ask:") for e in self.mem.current("work", "owner", "owner_notice"))
 
     def _ask(self, key: str, person: dict[str, Any], text: str) -> None:
         """One question to one person, asked once. They may take minutes, so a thread of its own waits, over its own connection, and the

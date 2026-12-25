@@ -246,7 +246,8 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
                        "They agree to a pilot: thank them and say in one sentence that the owner will confirm the next step.")):
         guidance = guidance.replace(old, fits)
     if direct:
-        guidance = _ORDER_LINE.sub(ORDERS_AT_ONCE, guidance)
+        guidance = _ORDER_LINE.sub(ORDERS_AT_ONCE if "submit_order" not in goes_alone else ORDERS_AT_ONCE.replace(
+            "Say in send_reply that the owner\n      confirms the order.", "Say in send_reply that you have their\n      order and that they hear from you as soon as it is placed. Do not call the week confirmed."), guidance)
     ap.write_text(guidance + mark + rest)
     # People in a Sim Hours world are not at sandbox.test. Only this run's copy allows that: its mail can reach only the
     # world, and only people the world itself has shown us (world.Mail).

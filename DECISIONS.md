@@ -1265,3 +1265,14 @@ An approver may also turn a request down because no approval was needed. Read as
 It stays a no when the answer adds a condition ("but hold it until January"), when a rule of the owner's side asks for a yes on orders, or when the order came from a message that reads like a trick. It never applies to a message or a discount.
 Options: every "rejected" ends the order (simple, and wrong here), let a model judge the answer (it could be talked into a yes), or known words read by code (chosen).
 Cost: English only, and a new way of saying it counts as a no; the owner gets a note with the words each time. Connects to: S1, S5, R06, D89, D99.
+
+**D119. A plain order may have the owner's standing yes, in Sim Hours only.** (25 Dec)
+Samuel decided it. In our own system every pilot order still waits for the owner, as the brief says ("pilot orders wait for the owner"). In the market, the written rules ask for a yes on discounts only, and an order that waits for an answer can miss its week.
+No check is skipped. The order still becomes a request for approval with its own record, and code answers it with the yes that Samuel gave beforehand. Every check that follows a yes runs as before: the live price, the free places, opt-outs, the week, and whether they took it back.
+Code gives that yes only when all of this is true: they ordered in words code fully understands; only one person there has written; the price is the one in force and nobody spoke of a discount; the week is clear and not closed; nothing in their later mails holds it back; nobody on the owner's side asks for a yes on orders, and everybody who was asked has answered; the owner changed nothing after the order.
+If one of them fails, the owner is asked as before, with the reason. Nobody orders without our price in writing: the answer to an order names it, and code adds it when the model left it out.
+Options: every order waits (safest, and orders are lost to waiting), give orders a lower tier in Sim Hours (simple, but the checks that hang on the tier go with it), or a standing yes for plain orders only (chosen).
+Cost: an order can go out that Samuel has not seen; English only; an honest order in unusual words still waits. The setting is `goes_alone` in `registries/simhours.yaml`, still empty when this was written.
+Found by the full test run, once in forty tries under load: a colleague's "needs my OK first" had arrived but was not yet a rule, and the order went out in that moment. An answer now counts only once it is a rule, and somebody who was asked and never answered leaves the order to the owner.
+Lesson: a test that fails once in forty is a real fault seen rarely, not a bad test.
+Connects to: S1, S5, R06, D26, D84, D114, D115, D118.

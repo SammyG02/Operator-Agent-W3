@@ -1,4 +1,4 @@
-"""When a pilot order needs no question to the owner (D118, D120). Only for a market where the owner has said so beforehand (`goes_alone`).
+"""When a pilot order needs no question to the owner (D118, D119). Only for a market where the owner has said so beforehand (`goes_alone`).
 
 An order always waits for a yes. Here code reads whether that yes is already there: in the approver's own words, or as the owner's standing
 yes for a plain order at the price in force. Anything it does not fully understand counts as "ask".
@@ -40,3 +40,12 @@ def asks_approval(said: list[str]) -> str | None:
         if _ASKS.search(rest) and _ORDERS.search(rest) and not (_ONLY_DISCOUNT.search(rest) and not re.search(r"\b(?:orders?|pilots?|starts?)\b", rest, re.I)):
             return s
     return None
+
+
+_HOLDS = re.compile(r"\b(?:if|unless|but|provided|assuming|once|after|until|till|before|not|no|never|cannot|wait|hold|pause|postpone|delay\w*|subject to|depend\w*|condition\w*|approval|board|legal|contract|"
+                    r"terms|budget|cfo|boss|colleague|cheaper|lower|discount|instead|maybe|perhaps|might|probably|except|only|cancel\w*|sorry)\b|n't\b", re.I)
+
+
+def holds_back(text: str) -> str | None:
+    """The sentence of a customer that may put a condition on their order or take it back. Wrong too often is fine: then the owner is asked."""
+    return next((s for s in _sentences(text) if _HOLDS.search(s)), None)

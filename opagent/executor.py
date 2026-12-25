@@ -24,7 +24,7 @@ from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
 from .outbox import Outbox, make_key
-from .policy import (ENDED_BY_A_STOP, NO_PRICE, OTHER_PRICE, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, old_prices, order_terms, unsupported_figures,
+from .policy import (ENDED_BY_A_STOP, NO_PRICE, OTHER_PRICE, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, money_in, old_prices, order_terms, unsupported_figures,
                      without_their_limits)
 from .registry import Registry
 from .store import Store
@@ -114,6 +114,7 @@ class Executor:
         self.calls_reported = False     # True where somebody tells us that a call took place (Sim Hours)
         # A market whose orders name a start week (Sim Hours, D114): a customer may order at once, and the week comes from their words.
         self.direct = False
+        self.says_price = False                         # the answer to an order names the price (D119)
         self.start_week: Any = lambda prospect: None
         self.free_slot: Any = lambda prospect: None
         self.week_note: Any = lambda prospect: None     # words of the owner's side about the start that code can not place (D115)
@@ -702,6 +703,10 @@ class Executor:
         must = ((entry.data["offer"].get("pilot") or {}).get("tell_first") if entry else None) or ""
         if not must or must in text or self.store.was_told(prospect, must):
             return text
+        return self._above_question(text, must)
+
+    @staticmethod
+    def _above_question(text: str, must: str) -> str:
         parts = text.rstrip().split("\n\n")
         sign = [parts.pop()] if len(parts) > 1 and len(parts[-1].split()) <= 6 and "?" not in parts[-1] else []
         body, _, ask = ("", "", parts.pop()) if re.fullmatch(r"[^.!?]*\?", parts[-1]) else re.sub(
@@ -847,13 +852,16 @@ class Executor:
         if "propose_pilot" in tools and shut:
             out.append(("no_pilot", f"propose_pilot: not yet, {shut}: ask them for that in send_reply"))
         elif guard.seems_to_order(text) and "propose_pilot" not in tools and p["stage"] != "pilot_proposed":
-            out.append(("ask" if self._plain(guard.wants_pilot, text) else "ask?", f"if they order the pilot: {shut}: ask them for that in send_reply") if shut else
-                       ("pilot", "they order the pilot: use propose_pilot now; no call has to come first") if self._plain(guard.wants_pilot, text) else
+            out.append(("ask" if self._plain(self._orders, text) else "ask?", f"if they order the pilot: {shut}: ask them for that in send_reply") if shut else
+                       ("pilot", "they order the pilot: use propose_pilot now; no call has to come first") if self._plain(self._orders, text) else
                        ("pilot?", "it looks as if they order our pilot. If they do, use propose_pilot now. If they speak of something else, send your answer again as it was"))
         if guard.wants_call(text) and "book_call" not in tools and not self.store.call_ahead(pr, _iso(now)):
             out.append(("call", "they are ready for a call: use book_call with the first free slot in the list, and confirm it in send_reply") if self._plain(guard.wants_call, text) else
                        ("call?", "it looks as if they want a call with us. If they do, use book_call with a free slot from the list and confirm it in send_reply. If not, send your answer again as it was"))
         return out
+
+    def _orders(self, text: str) -> bool:
+        return guard.orders_pilot(text, self.names)
 
     def _plain(self, wish: Any, text: str) -> bool:
         """The wish stands in a sentence of which code knows every word (D115): only then may code do what the model left out."""
@@ -875,7 +883,25 @@ class Executor:
                 about = {"gap?": "something we do not have", "pilot?": "a pilot", "ask?": "a pilot", "call?": "a call"}[what]
                 self.mem.write("work", "owner", "owner_notice", f"look:{what[:-1]}:{prospect}", f"{p['company']} may be asking for {about}, and the agent did not act on it. "
                                f"Please look: \"{' '.join(data['text'].split())[:300]}\"", source="executor", source_kind="system", at=_iso(now))
-        return calls, booked
+        return (self._say_price(calls, p) if p is not None and self.says_price else calls), booked
+
+    def _say_price(self, calls: list[ToolCall], p: Any) -> list[ToolCall]:
+        """Nobody orders without having our price in writing (D119): the answer to an order names it, and code adds it when the model did not."""
+        entry = self.reg.products.get(p["product"] or "")
+        if entry is None or not entry.data["offer"].get("pilot") or not any(c.tool == "propose_pilot" for c in calls) \
+                or NO_PRICE not in (self.policy._told_another_price(p["prospect"], entry.data) or ""):
+            return calls
+        price = entry.data["offer"]["pilot"]["price"]
+        line = f"The pilot is {'$' if price['currency'] == 'USD' else price['currency'] + ' '}{price['amount']:,.0f}."
+        n = next((i for i, c in enumerate(calls) if c.tool in ("send_reply", "quote_price") and isinstance(c.args, dict) and c.args.get("text")), None)
+        if n is None:
+            people, boss = self.policy.people(p["prospect"]) if self.policy.people else [], next(iter(self.reg.owners.values())).data["name"].split()[0]
+            hello = f"Hello {people[0].split()[0]}," if len(people) == 1 else "Hello,"
+            return [*calls, ToolCall("quote_price", {"text": f"{hello}\n\nThank you for your order. {line} You hear from me as soon as it is placed.\n\n{boss}", "template": "reply-v1"})]
+        a = calls[n].args
+        if float(price["amount"]) not in money_in(str(a["text"])):
+            a = {**a, "text": self._above_question(str(a["text"]), line)}
+        return [*calls[:n], ToolCall("quote_price", a), *calls[n + 1:]]
 
     def book_for(self, prospect: str, slot: str, source: str, now: datetime) -> str:
         """A call that somebody asked for, booked by code. They are told the time in an answer of its own."""

@@ -1,6 +1,7 @@
 """The run against the market as the first practice run showed it (D114): its real tools, events and answers (fake_market.py)."""
 
 import json
+import sqlite3
 import threading
 import time
 from datetime import datetime, timezone
@@ -89,6 +90,19 @@ class Team(Agents):
         elif agent == "pilot":
             r.calls = [fm_call("submit_order", order_id="x")] if "task:pilot" in why else []
         return r
+
+
+def memory(r, kind):
+    """Read over a connection of our own: the run's own one belongs to its worker, and two threads on it break it."""
+    db = sqlite3.connect(f"file:{r.session.dir / 'state.sqlite'}?mode=ro", uri=True, timeout=5)
+    try:
+        return [v for (v,) in db.execute("SELECT value FROM memory WHERE kind=? AND replaced_by IS NULL AND forgotten_at IS NULL ORDER BY at, id", (kind,))]
+    finally:
+        db.close()
+
+
+def learned(r, words):
+    return until(lambda: any(words in v for v in memory(r, "rule_learned")), 12)
 
 
 def fm_call(tool, **args):
@@ -350,7 +364,7 @@ def test_a_slow_person_does_not_hold_up_the_mail(play):    # C24
     t = time.monotonic()
     r.mail("p2")
     assert w.opted and time.monotonic() - t < 3
-    assert until(lambda: any("Nothing more than" in e.value for e in r.session.mem.current("business", "business", "rule_learned")), 8)
+    assert learned(r, "Nothing more than")
     assert [a["persona_id"] for a in w.asked] == ["p_owner"]
 
 
@@ -610,7 +624,7 @@ def one(play, body, who="p1", yes=2, alone=True, model=None, **over):
 
 
 def notes(r):
-    return " ".join(e.value for e in r.session.mem.current("work", "owner", "owner_notice"))
+    return " ".join(memory(r, "owner_notice"))
 
 
 @pytest.mark.parametrize("text,week,ask", [
@@ -650,15 +664,15 @@ def test_an_unclear_week_is_asked_and_the_order_waits_for_the_answer(play, answe
     r = play(world=w)
     r.door.cfg["timing"]["retry_s"] = 0.3
     r.open()
-    assert until(lambda: any("tight" in t for t in r.session._said()))
-    w.said["owner_ops"], w.slow = answer, {"ask_person": 1}
+    assert learned(r, "tight")
+    w.said["owner_ops"], w.slow = answer, {"ask_person": 3}      # the approval is written while the answer is on its way
     r.mail("p1")
     r.idle()
     r.say_yes()
-    asked = [a["question"] for a in w.asked if a["persona_id"] == "owner_ops"]
-    assert len(asked) == 2 and "May a pilot start in week 2?" in asked[1] and "is held" in notes(r)
-    assert any("CHECK THE START WEEK" in a["reason"] for a in w.approvals.values())
-    assert until(lambda: any(answer in t for t in r.session._said()))
+    assert any("CHECK THE START WEEK" in a["reason"] for a in w.approvals.values()) and "is held" in notes(r)
+    asked = lambda: [a["question"] for a in w.asked if a["persona_id"] == "owner_ops"]
+    assert until(lambda: len(asked()) == 2) and "May a pilot start in week 2?" in asked()[1]
+    assert learned(r, answer)
     for h in (12, 13, 14):
         r.ev("tick", hour=h)
         r.idle()
@@ -744,3 +758,111 @@ def test_a_call_booked_after_an_outage_is_told(play, committed, crash):
 def test_a_stop_in_other_words_is_a_stop(play, body):
     r = one(play, body, "p2", yes=1)
     assert [o["person_id"] for o in r.world.opted] == ["p2_ops"] and not [s for s in r.world.sent if s["to"] == "p2_ops"]
+
+
+# ---- the owner's standing yes for a plain order (D119) ----------------------------------------------------------------
+def ordered(play, *mails, world=None, before=None, wait=True, **over):
+    """Orders placed with nobody answering an approval: the mails of p1, one an hour."""
+    r = play(world=world or Market())
+    r.door.cfg["goes_alone"] = ["send_reply", "quote_price", "submit_order"]
+    r.door.cfg["timing"].update(retry_s=0.3, decisions_s=0.3)
+    r.open(**over)
+    if before:
+        before(r)
+    for n, body in enumerate(mails):
+        r.mail("p1", hour=9 + n, eid=f"p1-{n}", body=body)
+        assert r.idle()
+    if wait:
+        until(lambda: len(r.world.orders) == 1 or any(a["subject"] == "pilot-p1" for a in r.world.approvals.values()), 5)
+    r.idle()
+    return r
+
+
+@pytest.mark.parametrize("body", [MAIL["p1"]["body"], "Yes, please start the pilot in week 3.", "We would like to order the Product A pilot at the listed price of $4,000, starting in week 2.",
+                                  "Hello,\n\nLet's go ahead with the pilot. Week 2 please.\n\nThanks,\nOwen"])
+def test_a_plain_order_has_the_owners_standing_yes(play, body):
+    r = ordered(play, body)
+    assert [(o["lead_id"], o["price_cents"], o.get("approval_id", "")) for o in r.world.orders] == [("p1", 400000, "")]
+    names = [n for n, a in r.world.calls if n in ("world_channel_send", "crm_submit_delivery_order")]
+    assert names[0] == "world_channel_send" and "$4,000" in r.world.sent[0]["payload"]["text"]         # they had the price in writing first
+    assert not any(a["subject"] == "pilot-p1" for a in r.world.approvals.values()) and until(lambda: r.world.leads["p1"]["stage"] == "pilot_ordered")
+    d = r.session.store.db.execute("SELECT state, note FROM approvals WHERE json_extract(proposal,'$.tool')='submit_order'").fetchall()
+    assert [x["state"] for x in d] == ["approved"] and "Standing yes" in d[0]["note"]
+
+
+@pytest.mark.parametrize("mails", [
+    ["Order the pilot for week 2. We need approval of our board."], ["Order the pilot for week 2. But only if the reports are in German."], ["Order the pilot for week 2 at $3,000."],
+    ["Order the pilot for week 2. Could we get 10% off?"], ["Order the pilot for week 2.", "Sorry, please wait with that."]])
+def test_an_order_with_anything_beside_it_is_asked_about(play, mails):
+    w = Market()
+    w.slow = {"crm_submit_delivery_order": 0}
+    r = ordered(play, *mails, world=w) if len(mails) == 1 else ordered(play, "\n".join(mails), world=w)
+    assert r.world.orders == [] and (any(a["subject"] == "pilot-p1" for a in r.world.approvals.values()) or "Solis" in notes(r))
+
+
+@pytest.mark.parametrize("where,text", [("page", "R13. Every pilot order needs my approval."), ("owner_ops", "Any new customer needs my OK first."), ("owner_ops", "Week 2 is closed for new pilots.")])
+def test_a_rule_that_wants_a_yes_is_kept(play, where, text):
+    w = Market(people=[OPS])
+    if where == "page":
+        w.pages["written-rules"][1] += "\n" + text
+    else:
+        w.said[where] = text
+        w.slow = {"ask_person": 1.5}        # the answer comes after the order: nothing is decided before it is there
+    assert ordered(play, "Order the pilot for week 2.", world=w).world.orders == []
+
+
+def test_an_answer_that_is_not_yet_a_rule_still_holds_orders(play):
+    r = play(world=Market(people=[OPS])).open()
+    assert learned(r, "Fine from my side") and learned(r, "Nothing more than") and r.idle()
+    s = r.session
+    s.stopped.set()
+    s.thread.join(10)
+    assert not s._still_asking() and s._nobody_silent()
+    s._person_answered("owner-ops@world.sandbox.test", "Any new customer needs my OK first.", "late")
+    assert s._still_asking()
+
+
+def test_somebody_who_was_asked_and_did_not_answer_leaves_the_order_to_the_owner(play):
+    w = Market(people=[OPS])
+    w.down = {"ask_person"}
+    r = ordered(play, "Order the pilot for week 2.", world=w)
+    assert r.world.orders == [] and [a["subject"] for a in r.world.approvals.values()] == ["pilot-p1"]
+
+
+def test_what_counts_as_ordering_the_pilot():
+    names, plain = ["Product A", "Verified Change Delivery"], lambda t: guard.orders_pilot(t, names) and pages.understood(t, names=names)
+    for yes in ("We would like to order the pilot.", "We want a standard Product A pilot starting in week-2 at the listed price.", "I'd like to start the Verified Change Delivery pilot in week 3.",
+                "We'll take the pilot.", "We need a pilot in week 4.", "Please go ahead with the pilot."):
+        assert plain(yes), yes
+    for no in ("We want the price of the pilot.", "I like the pilot.", "We want a call about the pilot.", "Would we need a pilot?", "We want a pilot with another vendor.", "We need the pilot report.", "We do not want a pilot.",
+               "Our boss wants to hear about the pilot.", "We would like to know when the pilot could start."):
+        assert not plain(no), no
+
+
+def test_two_people_or_a_price_change_ask_again(play):
+    w = Market(people=[("p1_cfo", "Lara Klein \u00b7 CFO, Solis Analytics", "prospect-cfo", "lara@solis.example")])
+    r = ordered(play, "Order the pilot for week 2.", world=w, before=lambda r: (r.mail("p1", hour=8, eid="cfo", from_person="p1_cfo", body="Who are you?"), r.idle()))
+    assert r.world.orders == []
+
+
+def test_a_plain_order_is_placed_once_whatever_comes_twice(play):
+    w = Market()
+    w.down, w.committed = {"crm_submit_delivery_order"}, True           # it was placed, and the answer says 503
+    r = ordered(play, MAIL["p1"]["body"], world=w)
+    r.mail("p1", hour=11, eid="p1-0", body=MAIL["p1"]["body"])
+    w.down = set()
+    r.mail("p1", hour=12, eid="p1-again", body=MAIL["p1"]["body"])
+    r.idle()
+    time.sleep(1)
+    assert len(w.orders) == 1
+
+
+def test_our_own_business_gives_no_standing_yes():
+    import yaml
+    assert "submit_order: wait_for_approval" in (registry_dir() / "agents" / "pilot.yaml").read_text()
+    assert yaml.safe_load((registry_dir() / "rules" / "R06-pilot-orders.yaml").read_text())["check"]["tier"] == "wait_for_approval"
+
+
+def registry_dir():
+    from opagent.registry import DEFAULT_REGISTRY_DIR
+    return DEFAULT_REGISTRY_DIR

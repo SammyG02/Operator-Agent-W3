@@ -73,7 +73,7 @@ def slot_time(code: str, day0: datetime) -> datetime | None:
 # Code acts on a customer's sentence only when it knows every word in it. One strange word ("another vendor", "last year") and it only asks
 # or tells the owner. Lists of forbidden words can not be complete; with a list of known words, a word we never thought of leads to a question.
 _PLAIN = frozenset("""a an the and or so also then now yes ok okay hi hello thanks thank you please we i us our me it is are be for to of in on at by with from this that your
-let's lets go ahead start starting starts begin beginning order ordering book booking take run do get started proceed move forward ready happy glad want wants like would'd we'd i'd
+let's lets go ahead start starting starts begin beginning order ordering book booking take run do get started proceed move forward ready happy glad want wants like would we'd i'd we'll i'll need
 pilot standard week weeks next first one can could may will price listed brief's brief product agreed schedule arrange set up have call meeting jump hop us time slot""".split())
 _ASKED = frozenset("""a an the and or so also then yes hi hello thanks please we i us our it is are there any be for to of in on at with your you do does did have has hold offer support
 provide run runs running work works can could need needs require requires want must product service system solution tool version report option deployment deployed deploy installed install hosted

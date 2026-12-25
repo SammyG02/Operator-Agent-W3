@@ -253,6 +253,19 @@ def wants_pilot(text: str) -> bool:
     return any(_WANTS_PILOT.search(s) and not _NOT_YET.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
 
 
+_TAKES_PILOT = re.compile(r"\b(?:want|need|(?:will|we'll|i'll) take|agree(?:d)? to)\s+(?:a|the|your|one|this)\s+(?:(?:standard|paid|small)\s+)?pilot\b", re.I)
+
+
+def orders_pilot(text: str, names: list[str] = ()) -> bool:
+    """As wants_pilot, and also "we would like to order the pilot" and "we want a standard Product A pilot" (D119). Where code acts on it, every
+    other word of the sentence is checked too."""
+    t = _plain_lines(text)
+    for n in sorted(filter(None, names), key=len, reverse=True):
+        t = re.sub(rf"(?<!\w){re.escape(n)}[ \t]*(?!\w)", "", t, flags=re.I)
+    t = re.sub(r"\b(we|i)(?: would|'d) (?:like|love)\b", r"\1 want", t, flags=re.I)
+    return wants_pilot(t) or any(_TAKES_PILOT.search(s) and not _NOT_YET.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", t))
+
+
 _WANTS_CALL = re.compile(r"\b(?:ready|happy|glad|want|like|let'?s|please|keen|could we|can we)\b[^.!?\n]{0,25}\b(?:book|schedule|arrange|set up|have)\b[^.!?\n]{0,15}\b(?:call|meeting)\b"
                          r"|^\W*(?:please )?(?:book|schedule|arrange|set up) (?:me |us )?(?:a|the) (?:call|meeting)\b", re.I)
 
@@ -268,7 +281,7 @@ _SEEMS_PILOT = re.compile(r"\b(?:want|need|like|love|agreed|approved)\b[^.!?\n]{
 
 def seems_to_order(text: str) -> bool:
     """It may be an order (D115): enough to ask the model to look once more, never enough to act on."""
-    return wants_pilot(text) or any(_SEEMS_PILOT.search(s) and not _NOT_YET.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
+    return orders_pilot(text) or any(_SEEMS_PILOT.search(s) and not _NOT_YET.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
 
 
 _PCT = r"(\d{1,3}(?:[.,]\d+)?)\s?(?:%|percent\b|per cent\b)"

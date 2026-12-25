@@ -12,7 +12,7 @@ import yaml
 from opagent import registry
 from opagent.context import Assembler, Request
 from opagent.memory import Memory
-from opagent.model import ModelLimit, ModelUnavailable
+from opagent.model import ModelLimit, ModelUnavailable, StoodAside
 from opagent.openrouter import ROOT, Counter, Failed, OpenRouter, post, read_key, read_quota
 from opagent.store import Store
 from test_executor import LENA, NOW, build, reply
@@ -353,3 +353,38 @@ def test_a_model_that_is_mostly_busy_goes_to_the_back_and_returns_when_it_recove
     m.recent[first] += [True, True, True]
     m.complete(**ASK)
     assert f.seen[-1] == first
+
+
+def test_a_slow_answer_is_given_up_as_soon_as_something_urgent_comes(tmp_path):
+    """Practice run 3: three planning tries of 70 s each kept an opt-out waiting (D126)."""
+    f, m = client(tmp_path, OK)
+    asked, free = threading.Event(), threading.Event()
+
+    def slow(*a):
+        asked.set()
+        free.wait(20)
+        return OK
+    m.send, m.give_way = slow, asked.is_set
+    try:
+        with pytest.raises(StoodAside):
+            m.complete(**ASK)
+    finally:
+        free.set()
+    assert m.resting == {} and m.misses == {} and m.sent == 1        # the model did nothing wrong
+    m.send, m.give_way = f.send, None
+    assert m.complete(**ASK).calls
+
+
+def test_giving_way_also_ends_a_rest_and_the_next_try(tmp_path):
+    f, m = client(tmp_path, Failed("HTTP 429", 60))
+    start = f.t
+    m.give_way = lambda: f.t > start + 5
+    with pytest.raises(StoodAside):
+        m.complete(**ASK)
+    assert f.t < start + 8
+
+
+def test_a_request_that_may_give_way_still_tells_its_failure(tmp_path):
+    f, m = client(tmp_path, Failed("HTTP 429", 5), OK)
+    m.give_way = lambda: False
+    assert m.complete(**ASK).meta["attempts"] == 2

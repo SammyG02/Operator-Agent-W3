@@ -23,7 +23,7 @@ from .context import Assembler
 from .executor import Executor
 from .mcpclient import McpClient, McpError
 from .memory import Memory
-from .model import Model, ModelUnavailable
+from .model import Model, ModelUnavailable, StoodAside
 from .outbox import Outbox, TransientError, make_key
 from .policy import FAILED, Action, Policy, money_in
 from .registry import DEFAULT_REGISTRY_DIR
@@ -129,6 +129,21 @@ class Session:
                 return "the owner has just changed something" if ev["kind"] == "owner.changed" else f"{theirs} has just written"
         return None
 
+    def _give_way(self, event_type: str, data: dict[str, Any]) -> bool:
+        """Whether a step that waits for a model should stop waiting (D126). Any step does for an owner's change and for somebody who asks to be
+        left alone. Work that no customer waits for (plans, research, first messages) also does for every mail and every decision."""
+        if self.stopped.is_set():
+            return True
+        routine = event_type != "reply_received" and data.get("task") != "pilot"
+        for ev in self.inbox.untaken(self.run_id):
+            if ev["event_id"] in self.parked:
+                continue        # it was looked at and could not be read yet: nothing to stop for
+            if ev["kind"] == "owner.changed" or (routine and ev["kind"] in ("mail.received", "approval.decided")):
+                return True
+            if ev["kind"] == "mail.received" and consent.read(_words(ev["payload"])).verdict is not None:
+                return True
+        return False
+
     # ---- the worker ----------------------------------------------------------------------------------------------
     def _work(self) -> None:
         wait = 1.0
@@ -149,6 +164,8 @@ class Session:
             except RunOver as e:
                 self.over.set()
                 self._log(f"the run is over: {e}")
+            except StoodAside:      # the message that came is read next; the step that stood aside runs again afterwards
+                self._log("a step stood aside for something more urgent")
             except (TransientError, ModelUnavailable) as e:
                 self.stuck = True
                 self._log(f"waiting {wait:.0f} s: {type(e).__name__}: {e}")
@@ -343,6 +360,7 @@ class Session:
         self.policy.people = lambda pid: [r["name"] for r in self.store.db.execute("SELECT name FROM sim_people WHERE prospect=? AND name<>''", (pid,))]
         self.ex.calls_reported = self.ex.mail_first = True
         self.ex.later = self._not_yet
+        self.ex.give_way = self._give_way
         if self._direct():
             self.ex.direct, self.ex.start_week, self.ex.free_slot = True, self._start_week, self._first_slot
             self.ex.week_note = lambda pid: self._week_in_doubt(pid)[1]
@@ -1399,6 +1417,16 @@ class Session:
     def _trace(self, now: datetime, step: str, what: str) -> None:
         self.store.add_trace(step, now.isoformat(), {"step_id": step, "agent_id": "system", "trigger": {"type": step.split(":")[0]},
                                                      "actions": [], "outcome": what})
+
+
+def _words(payload: str) -> str:
+    """The text of a mail as it came, before anything is looked up."""
+    p = json.loads(payload)
+    if not isinstance(p, dict):
+        return ""
+    m = {**p, **p["message"]} if isinstance(p.get("message"), dict) else p
+    text = pick(m, "body", "text", "content", "body_text", "message")
+    return text if isinstance(text, str) else ""
 
 
 def world_token(start: dict[str, Any]) -> str | None:

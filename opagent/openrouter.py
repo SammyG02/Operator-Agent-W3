@@ -24,6 +24,7 @@ import http.client
 import json
 import os
 import sqlite3
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -33,7 +34,7 @@ from typing import Any, Callable
 import yaml
 
 from . import tools as toolbox
-from .model import ModelLimit, ModelReply, ModelUnavailable, ToolCall
+from .model import ModelLimit, ModelReply, ModelUnavailable, StoodAside, ToolCall
 
 ROOT = Path(__file__).resolve().parent.parent
 WHY = {"type": "string", "description": "One short sentence: why this action, now."}
@@ -147,6 +148,7 @@ class OpenRouter:
         self.trial = trial          # part of the cache key: two trials of one test never share an answer
         self.stop_at_limit = stop_at_limit  # a test run ends when a cap is reached, rather than hand every team over
         self.send, self.clock, self.sleep = send, clock, sleep
+        self.give_way: Callable[[], bool] | None = None    # set by the executor for one step: True once something more urgent waits (D126)
         self.quota = quota or (lambda: read_quota(self.cfg["base_url"], self.key))
         self.left: int | None = None        # what the provider said was left today, less our tries since then
         self.asked_at: float | None = None
@@ -211,7 +213,40 @@ class OpenRouter:
     def _wait(self, seconds: float, end: float, tried: list[str]) -> None:
         if self.clock() + seconds > end:
             raise ModelUnavailable("no model answered in time: " + ("; ".join(tried) or "waiting for a free slot"))
+        while self.give_way and seconds > 1:
+            self._look_up()
+            self.sleep(1)
+            seconds -= 1
         self.sleep(seconds)
+
+    def _look_up(self) -> None:
+        if self.give_way and self.give_way():
+            raise StoodAside("something more urgent came")
+
+    def _send(self, body: dict[str, Any], timeout: float) -> dict[str, Any]:
+        """One request. While a step may be asked to give way, it runs in a thread of its own, so that we need not sit out a slow answer: the
+        late answer is thrown away. It was counted when it was sent."""
+        args = (self.cfg["base_url"] + "/chat/completions", self.key, body, timeout)
+        if self.give_way is None:
+            return self.send(*args)
+        self._look_up()
+        got: dict[str, Any] = {}
+
+        def ask() -> None:
+            try:
+                got["answer"] = self.send(*args)
+            except BaseException as e:  # noqa: BLE001  told to the step that asked, below
+                got["error"] = e
+
+        t = threading.Thread(target=ask, daemon=True)
+        t.start()
+        while t.is_alive():
+            t.join(0.2)
+            if t.is_alive():
+                self._look_up()
+        if "error" in got:
+            raise got["error"]
+        return got["answer"]
 
     def _day_allows(self) -> bool:
         """True when the provider's number is known and leaves room. Read again once a minute; every try in between is
@@ -264,6 +299,7 @@ class OpenRouter:
         while len(tried) < self.limits["attempts_per_call"]:
             if self.stopped:
                 raise ModelLimit(self.stopped)
+            self._look_up()
             model = next((m for m in sorted(chain, key=self._unreliable) if self.resting.get(m, 0) <= self.clock()), None)
             if model is None:  # all are resting: wait for the first to be ready again
                 self._wait(min(self.resting[m] for m in chain) - self.clock() + 0.1, end, tried)
@@ -278,8 +314,10 @@ class OpenRouter:
             t0 = self.clock()
             try:
                 left = max(5.0, end - t0)
-                reply = self._read(self.send(self.cfg["base_url"] + "/chat/completions", self.key, {"model": model, **body},
-                                             min(self.limits["timeout_s"], left)), model)
+                reply = self._read(self._send({"model": model, **body}, min(self.limits["timeout_s"], left)), model)
+            except StoodAside:
+                self.log.append({"model": model, "agent": agent, "s": round(self.clock() - t0, 1), "result": "stood aside"})
+                raise
             except Failed as f:
                 # Each failure in a row doubles the rest, so a busy model stops eating the day's requests (D81). The cap
                 # stays under the deadline: a step still waits for a model before it gives up.

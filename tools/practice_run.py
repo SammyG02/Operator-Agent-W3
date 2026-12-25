@@ -85,6 +85,15 @@ class Recorder:
                 threading.Thread(target=rec.explore, args=(client.url.geturl(), client._token, found), daemon=True).start()
             return found
 
+        said, opened = threading.local(), [openrouter.urllib.request.urlopen]
+
+        def keep(*a: Any, **kw: Any) -> Any:
+            try:
+                return opened[0](*a, **kw)
+            except urllib.error.HTTPError as e:
+                said.text = e.read().decode("utf-8", "replace")[:4000]
+                raise
+
         def model(url: str, key: str, body: dict[str, Any], timeout: float) -> dict[str, Any]:
             rec.secrets.add(key)
             with rec.lock:
@@ -92,25 +101,16 @@ class Recorder:
                     raise ModelLimit(f"the practice run's cap of {rec.cap} requests is used")
                 rec.tries += 1
                 n = rec.tries
-            t0, said = time.monotonic(), threading.local()
-            opened = openrouter.urllib.request.urlopen
-
-            def keep(*a: Any, **kw: Any) -> Any:
-                try:
-                    return opened(*a, **kw)
-                except urllib.error.HTTPError as e:
-                    said.text = e.read().decode("utf-8", "replace")[:4000]
-                    raise
-
-            openrouter.urllib.request.urlopen = keep       # one run has one worker, so one request at a time
+            t0, said.text = time.monotonic(), None
+            with rec.lock:      # put in once: a request we gave up on may still run beside the next (D126)
+                if openrouter.urllib.request.urlopen is not keep:
+                    opened[0], openrouter.urllib.request.urlopen = openrouter.urllib.request.urlopen, keep
             try:
                 out = send(url, key, body, timeout)
             except Exception as e:
                 rec.write("models.jsonl", {"n": n, "request": body, "error": f"{type(e).__name__}: {e}", "said": getattr(said, "text", None),
                                            "s": round(time.monotonic() - t0, 1)})
                 raise
-            finally:
-                openrouter.urllib.request.urlopen = opened
             rec.write("models.jsonl", {"n": n, "request": body, "answer": out, "s": round(time.monotonic() - t0, 1)})
             return out
 

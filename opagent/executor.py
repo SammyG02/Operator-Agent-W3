@@ -22,7 +22,7 @@ from typing import Any
 from . import consent, fit, guard, inbox, pages, plain, talk, tools as toolbox, voices
 from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
-from .model import Model, ModelReply, ModelUnavailable, ToolCall
+from .model import Model, ModelReply, ModelUnavailable, StoodAside, ToolCall
 from .outbox import Outbox, make_key
 from .policy import (ENDED_BY_A_STOP, NO_PRICE, OTHER_PRICE, FAILED, FINISHED, SELLS, SENDS, Action, Decision, Policy, action_fingerprint, limits_in, money_in, old_prices, order_terms, unsupported_figures,
                      without_their_limits)
@@ -112,6 +112,7 @@ class Executor:
         # Weak versions of the interim scenarios' fixes, switched on only by the before/after evals (D11, D49).
         self.before = before
         self.later: Any = None          # Sim Hours: which events wait a moment, for example for what the owner's people answer (D123)
+        self.give_way: Any = None       # Sim Hours: (event type, data) -> True once something more urgent than that step waits (D126)
         self.mail_first = False         # True in Sim Hours: a customer who writes is answered before anybody is researched (D124)
         self.calls_reported = False     # True where somebody tells us that a call took place (Sim Hours)
         # A market whose orders name a start week (Sim Hours, D114): a customer may order at once, and the week comes from their words.
@@ -564,11 +565,14 @@ class Executor:
 
         try:
             asked_ai = event_type == "reply_received" and guard.asks_if_ai(data.get("text", ""))
+            self.model.give_way = (lambda: self.give_way(event_type, data)) if self.give_way else None
             reply, notes = self._answer(step_id, agent, context.prompt, now, product, self._must_act(event_type, data), asked_ai,
                                         lambda calls: self._misses(calls, agent, event_type, data, now),
                                         lambda calls: self._not_plain(calls, agent_id, event_type, data, product))
         except ModelUnavailable as exc:
             return self._no_model(step_id, agent_id, event_id, event_type, data, trace, tries, str(exc), now)
+        finally:
+            self.model.give_way = None
         trace.update(notes)
         cost = reply.cost_usd
         if cost is None and "S4" in self.before:
@@ -708,7 +712,9 @@ class Executor:
             notes["retried_for"] = bad
             try:
                 second = ask(prompt + "\n\nYour last answer could not be used. Send all your calls again, corrected:\n- " + "\n- ".join(bad[:10]))
-            except ModelUnavailable as exc:
+            except (ModelUnavailable, StoodAside) as exc:
+                if isinstance(exc, StoodAside) and agent.id != "lead":
+                    raise       # asked again afterwards. Only a plan is content with what was usable in its first answer.
                 second = ModelReply(reply.calls, reply.reason, reply.model, 0, 0, 0.0, {"retry_failed": str(exc)})
             cost = None if second.cost_usd is None else reply.cost_usd + second.cost_usd
             reply = ModelReply(second.calls, second.reason, second.model, reply.tokens_in + second.tokens_in,

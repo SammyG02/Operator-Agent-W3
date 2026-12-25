@@ -36,6 +36,11 @@ class ModelLimit(ModelUnavailable):
     """A cap of our own, or the provider refusing the key: trying another model does not help."""
 
 
+class StoodAside(Exception):
+    """The answer was given up on purpose, because something more urgent came (D126). Not a failure: nothing was decided and nothing was
+    written, so the same step simply runs again afterwards."""
+
+
 class Model(Protocol):
     def complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int,
                  profile: str = "mid") -> ModelReply: ...

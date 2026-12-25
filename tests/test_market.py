@@ -16,7 +16,7 @@ from fake_simhours import Agents, Error, FakeSimHours
 from test_simhours import Run, until
 from opagent import briefing, guard, mcpclient, pages, standing
 from opagent.mcpclient import McpClient, McpError
-from opagent.model import ModelReply, ToolCall
+from opagent.model import ModelReply, StoodAside, ToolCall
 from opagent.policy import Action
 from opagent.registry import DEFAULT_REGISTRY_DIR
 from opagent.world import redact
@@ -1135,3 +1135,79 @@ def test_our_own_names_stay_with_us(play):
     assert "let Samira" not in text and "do not support" in text and text.endswith("Samira")
     assert r.world.leads["p3"] | {"size": 0} == {"company": "Alder Studio", "size": 0, "stage": "handed_to_owner",
                                                  "reason": "Victor asked for air-gapped deployment; we do not support it."}
+
+
+# ---- customers never wait for routine work (D126, practice run 3) ----------------------------------------------------
+class Slow:
+    """Holds one agent's answers, as the free models did, until the step is asked to give way or the test lets it go."""
+
+    def __init__(self, model, agent, words=""):
+        self.model, self.agent, self.words = model, agent, words
+        self.free, self.waiting, self.stood = threading.Event(), threading.Event(), 0
+        model.before = self.hold
+
+    def hold(self, agent, prompt):
+        if agent != self.agent or self.words not in prompt or self.free.is_set():
+            return
+        self.waiting.set()
+        end = time.monotonic() + 25
+        while time.monotonic() < end and not self.free.is_set():
+            if self.model.give_way and self.model.give_way():
+                self.stood += 1
+                raise StoodAside("urgent")
+            time.sleep(0.02)
+
+
+def later(r, who, **kw):
+    """A mail that comes while the agent is busy: nobody waits for the reply here."""
+    return r.sim.event(kw.pop("eid", f"{who}-mail"), "mail.received", r.at(10), {**MAIL[who], **kw}, wait=False)
+
+
+def test_an_opt_out_and_a_question_do_not_wait_for_a_slow_plan(play):
+    m = Team()
+    m.say = "Hello Victor,\n\nNo, we do not have an air-gapped on-prem deployment.\n\nSamira"
+    r = play(model=m)
+    r.door.cfg["goes_alone"] = ["send_reply"]
+    r.open()
+    slow = Slow(m, "lead")
+    r.sim.event("t1", "tick", r.at(9), wait=False)
+    assert slow.waiting.wait(10)
+    later(r, "p2")
+    assert until(lambda: [o["person_id"] for o in r.world.opted] == ["p2_ops"], 5)
+    later(r, "p3")
+    assert until(lambda: [s["to"] for s in r.world.sent] == ["p3_sec"], 10)
+    assert slow.stood >= 1
+    plans = sum(a == "lead" for a, _ in m.asked)
+    slow.free.set()
+    assert until(lambda: sum(a == "lead" for a, _ in m.asked) > plans or slow.stood >= 2, 10) and r.idle()      # the plan is made afterwards, not lost
+    assert len(r.world.opted) == 1 and [s["to"] for s in r.world.sent].count("p3_sec") == 1
+
+
+def test_an_opt_out_does_not_wait_for_a_slow_answer_to_somebody_else(play):
+    m = Team()
+    m.say = "Hello Victor,\n\nNo, we do not have an air-gapped on-prem deployment.\n\nSamira"
+    r = play(model=m)
+    r.door.cfg["goes_alone"] = ["send_reply"]
+    r.open()
+    slow = Slow(m, "prospect", "p3-sec@")
+    later(r, "p3")
+    assert slow.waiting.wait(10)
+    later(r, "p2")
+    assert until(lambda: [o["person_id"] for o in r.world.opted] == ["p2_ops"], 5)
+    slow.free.set()
+    assert until(lambda: [s["to"] for s in r.world.sent] == ["p3_sec"], 10) and r.idle()      # answered after all, and once
+    assert [s["to"] for s in r.world.sent] == ["p3_sec"]
+
+
+def test_an_ordinary_mail_does_not_stop_the_answer_to_somebody_else(play):
+    m = Team()
+    r = play(model=m).open()
+    slow = Slow(m, "prospect", "p3-sec@")
+    later(r, "p3")
+    assert slow.waiting.wait(10)
+    later(r, "p1")
+    time.sleep(0.6)
+    assert slow.stood == 0
+    slow.free.set()
+    answers = lambda who: sum(a == "prospect" and "reply_received" in p and who in p for a, p in m.asked)  # noqa: E731
+    assert until(lambda: answers("p1-cto@"), 10) and answers("p3-sec@") and slow.stood == 0      # never stopped half way

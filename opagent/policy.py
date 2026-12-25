@@ -17,6 +17,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from . import consent, fit, guard, plain
+from .memory import Memory
 from .registry import Registry
 from .store import Store
 
@@ -178,6 +179,7 @@ class Policy:
     def __init__(self, registry: Registry, store: Store, *, before: frozenset[str] = frozenset()):
         self.reg = registry
         self.store = store
+        self.mem = Memory(store)      # made once: making one ends an open transaction
         self.before = before  # "S2": the weak version, for the before/after eval only (D11, D49)
 
     def _rules(self, check_kind: str, action: Action) -> list:
@@ -415,6 +417,14 @@ class Policy:
             if told := self._told_another_price(action.prospect, product):
                 up("wait_for_approval", told)
 
+        # 8c. A promise is kept by code, whichever agent made it (D110): no order before the day we or they named, and the owner reads
+        # every open promise to the team on the approval.
+        if action.tool == "submit_order" and action.prospect and "S5" not in self.before:
+            for e in self.mem.open_commitments(action.prospect):
+                up("wait_for_approval", f"an open promise about them: \"{e.value[:240]}\"")
+            if day := self.held_until(action.prospect, now):
+                up("never", f"nothing starts for {action.prospect} before {day}, as promised", timing=True)
+
         # 9. Contact frequency (R08, R09) and quiet hours (R10).
         if action.tool in SENDS and action.to:
             self._check_cadence(action, now, up)
@@ -450,6 +460,13 @@ class Policy:
 
         deferred = tier == "never" and timing_only
         return Decision(tier, reasons, sorted(set(rules)), refs, deferred, blocked, approved_by)
+
+    def held_until(self, prospect: str, now: datetime) -> str | None:
+        """The first day on which a pilot for this team may start, when an open promise names one that is still ahead (D110). Their
+        newer word that it may start at once lifts it."""
+        days = [e.not_before for e in self.mem.open_commitments(prospect) if e.not_before and e.not_before > now.date().isoformat()
+                and not any(map(guard.starts_now, self.store.messages_from(prospect, e.at)))]
+        return max(days, default=None)
 
     def _told_another_price(self, prospect: str | None, product: dict[str, Any]) -> str | None:
         """What the team last heard about the pilot's price, when it is not the live one, or that they heard none from us (D103)."""

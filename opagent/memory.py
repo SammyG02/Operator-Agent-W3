@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,15 @@ class MemoryEntry:
     replaced_by: int | None
     forgotten_at: str | None
     status: str | None
+
+    @property
+    def not_before(self) -> str | None:
+        """The first day on which work may start, when this promise names one (D110)."""
+        m = re.search(r" \[nothing starts before (\d{4}-\d{2}-\d{2})\]$", self.value or "")
+        try:
+            return date.fromisoformat(m.group(1)).isoformat() if m else None
+        except ValueError:      # 31 February: no day to wait for, but the owner still reads the promise with the order
+            return None
 
     def line(self) -> str:
         """How an entry enters an agent's context: the value with where and when it came from."""
@@ -137,9 +147,10 @@ class Memory:
             (scope, subject, kind, key))]
 
     # ---- commitments -------------------------------------------------------------------------------------------
-    def commit(self, subject: str, key: str, promise: str, *, by: str, source: str, at: str) -> MemoryEntry:
-        """Record a promise. by: 'us' (we promised) or 'them' (they said they would do something)."""
-        return self.write("work", subject, "commitment", key, f"{by}: {promise}", source=source,
+    def commit(self, subject: str, key: str, promise: str, *, by: str, source: str, at: str, not_before: str | None = None) -> MemoryEntry:
+        """Record a promise. by: 'us' (we promised) or 'them' (they said they would do something). `not_before`: the first day on
+        which work for them may start; code holds a pilot order until then (D110)."""
+        return self.write("work", subject, "commitment", key, f"{by}: {promise}" + (f" [nothing starts before {not_before}]" if not_before else ""), source=source,
                           source_kind="agent" if by == "us" else "prospect_text", at=at, status="open")
 
     def close_commitment(self, entry_id: int, status: str, *, source: str, at: str) -> MemoryEntry:

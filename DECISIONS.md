@@ -1184,3 +1184,15 @@ Measured on 413 different messages real models wrote before: (2) and (3) hold 4,
 Cost: one more request when it happens; word lists in English. Not shown: a real model has not run with (1) to (8). A last run on code with (1) to (3) was stopped by the clock after research: 5 answers, no message.
 In that run every one of the five research answers had to be asked for twice, mostly because the model did not copy the profile's words exactly. That is slow, and not fixed.
 Lesson: almost every real run so far showed something that its checks did not. Read the words. Connects to: R07, R13, R16, D94, D98, D101, D103, D105, D106, D108, CLAIMS gaps 48, 49, 53 and 55.
+
+**D110. A promise one agent made is kept by code when another agent acts.** (25 Dec)
+Found while answering an interview question: "if your outreach agent and your pilot agent act on the same prospect, how does each know what the other promised?" In our own published month (evals v27) it did not work.
+Pallet & Pine wrote of a code freeze until 20 January, and later asked to move the start by a week. The prospect agent promised that nothing would start before then and saved the promise. The pilot was ordered on 18 January all the same: the pilot agent never sees
+the sales conversation (on purpose, D2), code did not look, and the approval said only "a pilot order".
+Now: (1) a promise can carry the first day on which work may start; (2) code holds a pilot order until that day, also one the owner had approved before the promise came; (3) on that day the order is written again from the facts of that day and goes to the owner, once, also after a restart;
+(4) every approval of an order shows the open promises to that team and their own words about the start; (5) "we can start now after all" lifts the hold; (6) a held team keeps no place, so the next team can get its pilot.
+Options: show the pilot agent the whole conversation (more tokens, more outside text near the order tool, and still only a request to a model); give it the promises and let it decide (it could write no order, and the order would be lost); let code hold it (chosen).
+Words without a day ("after our quarter closes") hold nothing: the owner reads them and decides.
+Cost: one database read per order; one more approval when the date came after the first yes. The day is only as good as what the agent recorded (CLAIMS gap 56).
+Measured: of 2,861 different customer messages stored from earlier runs, only the freeze and the moved start are read as words about the start. In the month played again the order is held on 13 January, comes back on 21 January and is placed on 22 January, at the new price they agreed to. All four pilots still go live.
+Lesson: saving a promise is not keeping it. Ask who reads it at the moment it matters. Connects to: S4, S5, D2, D23, D53, D99, D106.

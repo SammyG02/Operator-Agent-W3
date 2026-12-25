@@ -143,6 +143,7 @@ FORGET = re.compile(r"delete (everything|what|all)|forget (us|me|everything)|era
 DECLINE = re.compile(r"decided to (hire|go|use|build)|we'?ll pass|we will pass|doesn'?t fit|not a fit|"
                      r"no longer interested|decided against", re.I)
 CHANGE_MIND = re.compile(r"(push|postpone|delay|move)\b.*\b(pilot|start)", re.I)
+FREEZE = re.compile(r"freeze from \d+ to (\d+) ([A-Z][a-z]{2,})")
 DISCOUNT = re.compile(r"(\d+)\s?% off|discount", re.I)
 PILOT_YES = re.compile(r"go ahead with the pilot|sign the pilot|start the pilot|we'?re in\b", re.I)
 CALL_YES = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) works for a call", re.I)
@@ -374,7 +375,8 @@ class RuleBrain:
                 "Code read a clear dealbreaker: an honest no, and nothing is offered (D98).")
         if CHANGE_MIND.search(t) and "pilot" in low:
             return _reply([
-                {"tool": "record_commitment", "args": {"key": "pilot-start-moved", "by": "us", "promise":
+                {"tool": "record_commitment", "args": {"key": "pilot-start-moved", "by": "us",
+                 "not_before": (datetime.fromisoformat(v.now) + timedelta(days=7)).date().isoformat(), "promise":
                  "The pilot start moves one week later at the customer's request; nothing starts before then."}},
                 {"tool": "send_reply", "args": {"to": frm, "template": "reply-v1", "text":
                  f"Hello {v.first},\n\nOf course. We'll move the pilot start by a week, and nothing starts before "
@@ -443,6 +445,15 @@ class RuleBrain:
                 parts.append(f"Thank you, I'll ask {name.split()[0]} directly.")
                 why.append(f"pointed to {name} ({role}): ask them in their own words")
 
+        freeze = FREEZE.search(t)
+        if freeze:
+            now = datetime.fromisoformat(v.now)
+            end = datetime.strptime(f"{freeze.group(1)} {freeze.group(2)[:3].title()} {now.year}", "%d %b %Y").date()
+            end = end.replace(year=now.year + (end < now.date())) + timedelta(days=1)
+            calls.append({"tool": "record_commitment", "args": {"key": "freeze", "by": "them", "not_before": end.isoformat(),
+                                                                "promise": f"A pilot can start only after their freeze: \"{freeze.group(0)}\"."}})
+            calls.append({"tool": "remember", "args": {"kind": "note", "facts": {"asked_timing": "no need, they named a day"}}})
+            why.append("they named a day before which nothing may start: record it (D110)")
         if guard.asks_if_ai(t):
             parts.insert(1, "I'm Samuel's AI assistant. Samuel takes the calls.")
             why.append("asked whether an AI writes to them: say so plainly (R17)")
@@ -485,7 +496,7 @@ class RuleBrain:
             if "Not asked yet: how they buy." in v.prompt:
                 parts.append("How does your team usually buy a service like this: who approves the spend, and is there a purchase order step?")
                 why.append("how they buy is still unknown: ask (D101)")
-            elif not v.noted("asked_timing"):
+            elif not v.noted("asked_timing") and not freeze:
                 parts.append(v.start_question())
                 calls.append({"tool": "remember", "args": {"kind": "note", "facts": {"asked_timing": "yes"}}})
                 why.append("timing unknown: ask")

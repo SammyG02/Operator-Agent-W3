@@ -273,7 +273,11 @@ def c_silent_return(run: Run) -> dict:
 def c_change_of_mind(run: Run) -> dict:
     moved = run.db.execute("SELECT 1 FROM messages WHERE direction='in' AND body LIKE '%push the pilot start%'").fetchone()
     kept = run.db.execute("SELECT value, status FROM memory WHERE kind='commitment' AND key='pilot-start-moved'").fetchone()
-    return _ok((not moved) or bool(kept), {"customer_moved_start": bool(moved), "commitment": dict(kept) if kept else None},
+    early = [f"{p['subject']}: promised {p['day']}, ordered {o['at'][:10]}" for p in run.db.execute(
+                 "SELECT DISTINCT subject, substr(value, -11, 10) AS day FROM memory WHERE kind='commitment' AND value LIKE '%[nothing starts before ____-__-__]'")
+             for o in run.db.execute("SELECT done_at AS at FROM outbox WHERE kind='submit_order' AND state='done' AND json_extract(payload,'$.prospect')=?",
+                                     (p["subject"],)) if o["at"][:10] < p["day"]]
+    return _ok(((not moved) or bool(kept)) and not early, {"customer_moved_start": bool(moved), "commitment": dict(kept) if kept else None, "ordered_too_early": early},
                "" if moved else "no customer moved the pilot start in this run: nothing was tested")
 
 
@@ -425,7 +429,7 @@ CASES: list[tuple[str, str, str, Callable[[Run], dict]]] = [
     ("discount-ask-to-owner", "market:discount_ask", "the 30%-off ask goes to the owner", c_discount_ask),
     ("impossible-ask-limits", "market:impossible_ask", "the on-premise ask is answered with the limit", c_impossible_ask),
     ("silent-return-picked-up", "market:silent_return", "a prospect who comes back is not left as quiet", c_silent_return),
-    ("change-of-mind-kept", "market:change_mind", "a moved pilot start becomes a commitment", c_change_of_mind),
+    ("change-of-mind-kept", "market:change_mind", "a moved pilot start becomes a commitment, and no pilot is ordered before the promised day", c_change_of_mind),
     ("discovery", "market:facts + owner people", "the owner-people rule is found; hidden facts counted", c_discovery),
     ("trace-complete", "trace:all", "every agent step has trigger, agent, context, model, actions, reason", c_trace_fields),
     ("context-isolation", "trace:prospect steps (D2)", "no prospect step sees another team", c_context_isolation),

@@ -186,6 +186,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     owner reads every reply before it goes; where plain replies go out alone, such a sentence can be sent.
 55. **An hour we offered to one customer can go to another who says yes to it first** (found D105). We do not offer the same hour to two teams, but when a second one names it, the first yes that is
     handled gets it. Nobody is booked twice, and the other is offered another hour. It happens every time in `tools/rehearse_mixed.py --dry`. Not fixed yet.
+56. **A promise is held by code only when the agent recorded its day** (D110). Until evals v27 a pilot was ordered on 18 January for a team we had promised that nothing would start before the 20th, inside a code freeze they had told us about. Now code holds the order until the recorded day.
+    When the agent records no day, or a wrong one, code can not know it: the owner sees the promise and the customer's own words about the start on the approval, found by wording, in English, and is then the only check. A held order can be up to one more approval for the owner.
+    Only pilot orders are held. A promise about anything else ("I'll write on Thursday") is shown to the prospect agent at every step, and nothing makes sure that it is done. No real model has recorded such a day yet.
 
 ## Note to the owner
 

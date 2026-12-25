@@ -141,6 +141,8 @@ class Executor:
                 self.mem.write("work", "owner", "owner_notice", f"instruction_refused:{event_id}",
                                f"A message from {who} gave instructions to the agents; none was followed ({event_id}).",
                                source=event_id, source_kind="system", at=_iso(received_at))
+            if p is not None and guard.starts_now(data.get("text", "")):
+                self._start_after_all(p, event_id, received_at)
         return new
 
     # ---- does it still fit (D98) ----------------------------------------------------------------------------------
@@ -557,7 +559,7 @@ class Executor:
                     continue
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
                                               prospect, context.refs, now, waits if call.tool in SENDS and waits else self._invented_call(prospect, call) or self._call_unheard(prospect, call, data)
-                                              or self._yes_taken_back(prospect, call)))
+                                              or self._yes_taken_back(prospect, call) or self._about_start(prospect, call)))
             if call.tool == "book_call" and trace["actions"][-1].get("approval"):
                 waits = CONFIRMS   # D96
             unbooked = unbooked or (call.tool == "book_call" and "not booked:" in str(trace["actions"][-1]["outcome"]))
@@ -804,6 +806,32 @@ class Executor:
             words = guard.calls_off(text) or (None if guard.wants_pilot(text) else words)
         return f"THEY TOOK THEIR YES BACK: \"{words[:200]}\"" if words else None
 
+    def _about_start(self, prospect: str | None, call: ToolCall) -> str | None:
+        """What they wrote about when a pilot may start, newest last, for the owner to read with the order (D110). Code holds an order only
+        for a day that was recorded as a promise; words such as "after our quarter closes" are the owner's to judge."""
+        if call.tool != "submit_order" or not prospect or "S5" in self.before:
+            return None
+        said = list(dict.fromkeys(s[:200] for m in self.store.messages_from(prospect) if (s := guard.about_start(m))))
+        return "they wrote about the start: " + "; ".join(f'"{s}"' for s in said[-2:]) if said else None
+
+    def _hold_order(self, prospect: str, product: str | None, day: str, now: datetime) -> str:
+        """The order waits for the day that was promised, and is then written again from the facts of that day (D110). The event is stored, so
+        a restart does not lose it, and its fixed id brings it back once. The team keeps no place while it waits."""
+        self.store.set_next_step(prospect, f"pilot held until {day}", _iso(now))
+        self.store.add_event(f"task:pilot:pilot:{prospect}:from:{day}", "task", f"{day}T00:00:00+00:00",
+                             {"task": "pilot", "agent": "pilot", "prospect": prospect, "product": product}, _iso(now))
+        self.mem.write("work", "owner", "owner_notice", f"order_held:{prospect}", f"The pilot order for {self.store.prospect(prospect)['company']} is held: "
+                       f"nothing starts for them before {day}. It comes back to you that day.", source="executor", source_kind="system", at=_iso(now))
+        return f"held until {day}, as promised; it comes back to the owner that day"
+
+    def _start_after_all(self, p: Any, event_id: str, now: datetime) -> None:
+        """They wrote that it may start at once: a held order comes back now, and not a second time on its day (D110)."""
+        held = self.store.db.execute("SELECT id, data FROM events WHERE state='new' AND substr(id,1,?)=?", (len(x := f"task:pilot:pilot:{p['prospect']}:from:"), x)).fetchall()
+        if held and not self.policy.held_until(p["prospect"], now):
+            for ev in held:
+                self.store.event_done(ev["id"])
+            self.store.add_event(f"task:pilot:pilot:{p['prospect']}:sooner:{event_id}", "task", _iso(now), json.loads(held[0]["data"]), _iso(now))
+
     def _call_unheard(self, prospect: str | None, call: ToolCall, data: dict[str, Any]) -> str | None:
         """An offer after a call that nobody reported may go out, but the owner sees it on the approval: they may know that it never took place (D109)."""
         if not self.calls_reported or not prospect or data.get("task") != "pilot_offer" or call.tool not in SENDS \
@@ -1002,7 +1030,8 @@ class Executor:
         if waiting and event_type != "owner_decision":
             return f"{len(waiting)} researched prospect(s) wait for a first message, best fit first: " + \
                 ", ".join(f"{w} ({fit.rank(self.store, w)} of 5)" for w in waiting[:12])
-        open_pilot = any(r["stage"] in ("pilot_proposed", "pilot_approved")
+        today = now.date().isoformat()
+        open_pilot = any(r["stage"] in ("pilot_proposed", "pilot_approved") and not ((r["next_step"] or "").startswith("pilot held until ") and r["next_step"][-10:] > today)
                          or (r["stage"] == "pilot_ordered" and r["order_state"] not in FINISHED) for r in rows)
         if not open_pilot:
             for r in rows:
@@ -1106,7 +1135,9 @@ class Executor:
             # R14: the order waits for capacity; the executor offers it again when an open order finishes (D53).
             self._tell_pilot_waits(prospect, product, now)
         if decision.tier == "never":
-            if decision.deferred:
+            if decision.deferred and call.tool == "submit_order" and (day := self.policy.held_until(prospect or "", now)):
+                record["outcome"] = self._hold_order(prospect, product, day, now)
+            elif decision.deferred:
                 # Only timing stops it: the exact same action is retried an hour later under the same outbox key,
                 # without calling the model again (D44). The step's other actions (notes) already happened once.
                 due = self._next_allowed(action, now)
@@ -1196,7 +1227,7 @@ class Executor:
             self.store.forget_reason(pr, at)
             return f"forgotten: {n} entries wiped"
         if t == "record_commitment":
-            e = self.mem.commit(pr, a["key"], a["promise"], by=a.get("by", "us"), source=source, at=at)
+            e = self.mem.commit(pr, a["key"], a["promise"], by=a.get("by", "us"), source=source, at=at, not_before=a.get("not_before"))
             return f"commitment {e.id} open"
         if t == "record_decline":
             self.store.set_stage(pr, "declined", at, reason=a.get("reason") or "the prospect declined")
@@ -1334,6 +1365,9 @@ class Executor:
                 return why
             self.store.set_stage(pr, "pilot_ordered", at, next_step=f"order {a.get('order_id', '?')} placed")
             self.store.set_order_state(pr, "placed", at)
+            for e in self.mem.open_commitments(pr):
+                if e.not_before:        # nothing started before that day: this promise is kept (D110)
+                    self.mem.close_commitment(e.id, "kept", source=key, at=at)
         return None
 
     def observe_order(self, prospect: str, state: str, now: datetime) -> bool:
@@ -1557,9 +1591,9 @@ class Executor:
         return "; their order is in your queue again"
 
     def _called_off(self, action: Action, ap: Any) -> str | None:
-        """Their own words since the order was written that take the yes back, unless the owner has already seen them."""
+        """Their own words since the order was written that take the yes back or are about the start (D110), unless the owner has already seen them."""
         seen = " ".join(json.loads(ap["reasons"]))
-        words = [w for m in self.store.messages_from(action.prospect, ap["created_at"]) if (w := guard.calls_off(m))] if action.prospect else []
+        words = [w for m in self.store.messages_from(action.prospect, ap["created_at"]) if (w := guard.calls_off(m) or guard.about_start(m))] if action.prospect else []
         return next((w[:200] for w in reversed(words) if w[:200] not in seen), None)
 
     def _order_back(self, ap_id: str, why: str, now: datetime) -> str:
@@ -1575,6 +1609,8 @@ class Executor:
             if d.tier != "never":
                 self._ask_owner(f"{ap_id}:again", old, d.refs, [f"NOT placed yet: {why}", *d.reasons], now)
                 return "back in the owner's queue"
+            if d.deferred and old.prospect and (day := self.policy.held_until(old.prospect, now)):
+                return self._hold_order(old.prospect, old.product, day, now)
             if any("capacity" in r for r in d.reasons) and old.prospect:
                 self._tell_pilot_waits(old.prospect, old.product, now)
                 return "it waits for a free place"
@@ -1638,7 +1674,7 @@ class Executor:
         elif decision.allowed_now:
             rec["outcome"] = self._carry_out(action, decision, self._approved_key(action.tool, action.prospect, ap_id), now,
                                              source=ap_id, source_kind="owner")
-        elif decision.deferred:
+        elif decision.deferred and action.tool != "submit_order":     # an order is written again on the promised day (D110)
             due = self._next_allowed(action, now)
             self.store.add_event(f"{event_id}:retry", "approval_retry", _iso(due), {"approval": ap_id}, _iso(now))
             rec["outcome"] = f"approved but deferred by timing to {due.isoformat()}"

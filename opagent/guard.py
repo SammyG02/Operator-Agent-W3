@@ -270,6 +270,27 @@ def calls_off(text: str) -> str | None:
     return next((s.strip() for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)) if _CALLS_OFF.search(s) and not _ONLY_IF.search(s)), None)
 
 
+_MONTH = r"(?:jan|febr?|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)(?:uary|ruary|ch|il|ust|ember|ober)?"
+_WHEN = rf"(?:\d|{_MONTH}\b|week|month|quarter|year|holiday|freeze|that\b|then\b|later\b)"
+_ABOUT_START = re.compile(
+    r"\b(?:code|change|release|deployment)[ -]freeze\b"
+    rf"|\b(?:pilot|start|begin|kick[ -]?off|go live)\b[^.!?\n]{{0,30}}\b(?:after|before|until|not before|from|in|on|next|by an?|on or after)\b[^.!?\n]{{0,15}}?{_WHEN}"
+    r"|\b(?:push|postpone|delay|move|put off)\b[^.!?\n]{0,25}\b(?:pilot|start)\b", re.I)
+_STARTS_NOW = re.compile(r"\b(?:can|could|ready to|happy to|want to|like to|let'?s|please|able to) (?:\w+ )?(?:start|begin|kick off|go ahead)\b[^.!?\n]{0,25}"
+                         r"\b(?:now|right away|straight away|immediately|today|earlier|sooner|at once|after all)\b", re.I)
+_NOT_NOW = re.compile(r"\b(?:not|cannot|never|no|until|unless|if|after (?!all\b)|before)\b|n't\b", re.I)
+
+
+def about_start(text: str) -> str | None:
+    """The sentence in which a team says when a pilot may start, or None (D110). The owner reads it with the order. A wrong hit costs one look."""
+    return next((s.strip() for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)) if not s.strip().endswith("?") and _ABOUT_START.search(s)), None)
+
+
+def starts_now(text: str) -> bool:
+    """They say plainly that it may start at once (D110): a newer word than any date they gave before."""
+    return any(_STARTS_NOW.search(s) and not _NOT_NOW.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
+
+
 def _plain_lines(text: str) -> str:
     return "\n".join(_plain(x) for x in (text or "").splitlines())
 

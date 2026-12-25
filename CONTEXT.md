@@ -78,7 +78,8 @@ the policy and outbox.
 | skills | registry: the skills the agent lists (order-fields, status-update) | one line each; a skill's steps load only when its trigger matches the event | 300 | no |
 
 May write: work memory, orders and customer updates through the policy and outbox. **Kept out:** the sales thread
-before signing, other customers' orders.
+before signing, other customers' orders. It is not shown the open promises to the team either: code holds the order until a
+promised day, and the owner reads the promises on the approval (D110).
 
 ## Where each shared fact lives (one source each)
 

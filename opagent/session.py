@@ -25,7 +25,7 @@ from .mcpclient import McpClient, McpError
 from .memory import Memory
 from .model import Model, ModelUnavailable
 from .outbox import Outbox, TransientError, make_key
-from .policy import FAILED, Action, Policy, money_in, percents_in
+from .policy import FAILED, Action, Policy, money_in
 from .registry import DEFAULT_REGISTRY_DIR
 from .schedule import follow_ups
 from .store import PUBLIC_MAIL, Store
@@ -106,6 +106,8 @@ class Session:
         if values.get("role") == "order_submit" and self._still_asking():
             self.held = True
             return "the owner's people have not answered yet"
+        if values.get("role") == "order_submit" and values.get("start_week") and pages.week_state(values["start_week"], self._said())[0] == "unclear":
+            return "the owner's side has not said clearly whether a pilot may start in that week"       # asked in _check_weeks (D115)
         for ev in self.inbox.untaken(self.run_id):
             theirs = str(values.get("to") or "")
             if ev["kind"] == "owner.changed" or (ev["kind"] == "mail.received" and theirs and theirs in ev["payload"]):
@@ -324,6 +326,8 @@ class Session:
         self.ex.calls_reported = True
         if self._direct():
             self.ex.direct, self.ex.start_week, self.ex.free_slot = True, self._start_week, self._first_slot
+            self.ex.week_note = lambda pid: self._week_in_doubt(pid)[1]
+            self.ex.names = [n for p in self._all_products() for n in (p["name"], p.get("called"), p["their_id"]) if n]
             self.policy.order_check = self._order_check
 
     # ---- facts of this market for the agents' checks (D114) --------------------------------------------------------
@@ -337,16 +341,65 @@ class Session:
         price = ((entry.data["offer"].get("pilot") or entry.data["offer"])["price"]["amount"]) if entry else None
         return round(price * 100) if price is not None else None
 
+    def _read_week(self, pid: str) -> tuple[str | None, bool]:
+        return pages.read_week(self.store.messages_from(pid), (self.clock - self.origin).days // 7 + 1)
+
     def _start_week(self, pid: str | None) -> str | None:
-        return pages.start_week(self.store.messages_from(pid), (self.clock - self.origin).days // 7 + 1) if pid else None
+        return self._read_week(pid)[0] if pid else None
+
+    def _all_products(self) -> list[dict[str, Any]]:
+        """Every product the owner's pages name, also one that is not offered in this run."""
+        return (pages.records(self.pages) or {}).get("products", []) if self.pages else []
+
+    def _named_product(self, pid: str) -> set[str]:
+        """The product(s) they named last when they wrote about a pilot or an order, by the market's ids."""
+        every = self._all_products()
+        return next((n for t in reversed(self.store.messages_from(pid)) if (n := pages.named_products(t, every))), set())
 
     def _order_check(self, pid: str | None) -> str | None:
-        """Why no order may be placed for this team now: no start week named, or a week that the owner's side has closed."""
-        week = self._start_week(pid)
+        """Why no order may be placed for this team now: another product than they named, no clear start week, or a week that the owner's side has closed."""
+        p = self.store.prospect(pid) if pid else None
+        if p is None:
+            return None
+        named = self._named_product(pid)
+        if named and named != {self.world.linked("product", ours=p["product"] or "") or p["product"]}:
+            return "it is not clear which product they want" if len(named) > 1 else f"they name {next(iter(named))}, and that is not what we have offered them"
+        week, unclear = self._read_week(pid)
         if week is None:
-            return "they have not said in which week the pilot starts"
+            return "they have not said clearly in which one week the pilot starts" if unclear else "they have not said in which week the pilot starts"
         shut = pages.closed_week(week, self._said())
         return f"{week} is closed for a start: \"{shut[:200]}\"" if shut else None
+
+    def _week_in_doubt(self, pid: str | None) -> tuple[str | None, str | None]:
+        week = self._start_week(pid)
+        state, words = pages.week_state(week, self._said()) if week else ("open", None)
+        return (week, words) if state == "unclear" else (None, None)
+
+    def _check_weeks(self) -> None:
+        """Somebody on the owner's side wrote about a week and code can not tell whether a pilot may start in it (D115): that person is asked once,
+        for a plain yes or no, and an order for that week is held until then."""
+        for p in self.store.pipeline():
+            if p["stage"] not in ("replied", "call_booked", "pilot_proposed", "pilot_approved"):
+                continue
+            week, words = self._week_in_doubt(p["prospect"])
+            if week is None or self.world.linked("week_asked", ours=week):
+                continue
+            n, people = week.split("-")[1], [q["sandbox_address"] for q in self.reg.owners["samuel"].data["people"]]
+            said_by = next((e.source.split(" (")[0] for e in self.mem.current("business", "business", "rule_learned") if words in e.value and e.source.split(" (")[0] in people), None)
+            boss = self._boss()
+            to = said_by or next((a for a in people if boss and self.world.theirs(a) == boss["theirs"]), people[0] if people else None)
+            self._notice(f"week:{week}", f"A pilot order for week {n} is held: your side wrote \"{words[:200]}\", and it is not clear whether a pilot may start then."
+                         + ("" if to else " Please say so in plain words."))
+            if to:
+                action = Action(tool="ask_owner_people", agent="prospect", to=to, text=f"You wrote: \"{words[:250]}\" May a pilot start in week {n}? "
+                                f"Please answer \"Week {n} is open\" or \"Week {n} is closed\".")
+                d = self.policy.decide(action, self.clock)
+                if not d.allowed_now:
+                    continue
+                key = make_key("send_message", "owner-people", f"{week}:{to}")
+                self.world.link("week_question", key, n)
+                self.ex._carry_out(action, d, key, self.clock, source="session", source_kind="system")
+            self.world.link("week_asked", week, to or "nobody")
 
     def _order_terms(self, pid: str | None) -> dict[str, Any]:
         p = self.store.prospect(pid) if pid else None
@@ -635,8 +688,12 @@ class Session:
         if not self.store.prospect(pid)["contact"]:
             self.store.db.execute("UPDATE pipeline SET contact=? WHERE prospect=?", (addr, pid))
         self._colleague_writes(pid, addr, text)
-        if (pct := percents_in(text)) and guard.asks_discount(text) and self.world.has("discount"):
-            self.world.link("discount", f"{pid}:{round(pct[0])}", "open")
+        asked = guard.discount_asked(text)
+        if len(asked) == 1 and asked[0].is_integer() and 1 <= asked[0] <= 100 and self.world.has("discount"):
+            self.world.link("discount", f"{pid}:{int(asked[0])}", "open")
+        elif asked:         # the market takes one whole number: another figure is never rounded for them (D115)
+            self._notice(f"discount:{pid}:{mid}", f"{self.store.prospect(pid)['company']} asked for {' or '.join(f'{a:g}%' for a in asked)} off. Nothing was asked in the market or promised.")
+        self._their_product(pid, text)
         self.world.link("last_mail", addr, mid)
         if t := pick(m, "thread_id", "conversation_id"):
             self.world.link("thread", addr, t)
@@ -645,6 +702,14 @@ class Session:
                                                                   "product": self.store.prospect(pid)["product"]}, now):
             if self.store.prospect(pid)["stage"] in ("new", "researched"):
                 self.store.set_stage(pid, "replied", at)
+
+    def _their_product(self, pid: str, text: str) -> None:
+        """They order a product by its name, and it is one we offer here: from now on the talk is about that one (D115). Not once an order is under way."""
+        named = pages.named_products(text, self._all_products())
+        ours = self.world.linked("product", theirs=next(iter(named))) if len(named) == 1 else None
+        p = self.store.prospect(pid)
+        if ours in self.reg.products and ours != p["product"] and p["stage"] in ("new", "researched", "contacted", "replied", "call_booked", "quiet"):
+            self.store.set_product(pid, ours, self.clock.isoformat())
 
     def _colleague_writes(self, pid: str, addr: str, text: str) -> None:
         """An opt-out is one person's. A colleague of theirs who writes to us on their own may be answered, and only they (D114). Nothing
@@ -826,6 +891,8 @@ class Session:
                 self._read_decisions()
         self._tell_market()
         self._keep_kinds_out()
+        if self.policy.order_check:
+            self._check_weeks()
         for ap in self.store.approvals_waiting() if self.policy.order_check else []:
             a = json.loads(ap["proposal"])
             if a["tool"] == "submit_order" and (why := self.policy.order_check(a.get("prospect"))):
@@ -930,7 +997,10 @@ class Session:
         records = self.business["records"]
         if w.has("owner_policy") and records.get("changed") and len(self.reg.products) >= 1:
             product = next((p for p in self.reg.products if w.linked("product", ours=p) == records["changed"].get("product")), next(iter(self.reg.products)))
-            size = records.get("min_free_company_size", self.cfg["defaults"].get("min_free_company_size", 0))
+            size = records.get("min_free_company_size")
+            if size is None:        # the change names none: the rule in force stays as it is (D115)
+                size = pages.free_size(self._said())
+            size = self.cfg["defaults"].get("min_free_company_size", 0) if size is None else size
             mark = f"v{self.business['version']}:{self._pilot_cents(product)}:{size}"
             if not w.linked("owner_policy", ours=mark) and w.linked("owner_policy_now", ours="now") != f"{self._pilot_cents(product)}:{size}":
                 if self._once("owner_policy", mark, "owner_policy", cents=self._pilot_cents(product), size=size) is not None:
@@ -1009,6 +1079,9 @@ class Session:
             self.world._note({"write": "ask_person", "args": args, "result": out, "error": wrong})
             self.store.db.execute("UPDATE sim_calls SET state=?, result=? WHERE key=?", ("unknown" if wrong else "done", json.dumps(out if wrong is None else {"error": wrong}), key))
             if said:
+                n = self.world.linked("week_question", ours=key)
+                if n and (m := re.match(r"\W*(yes|no)\b", said, re.I)) and not re.search(r"\bweek", said, re.I):     # a bare yes or no to our own question
+                    said = f"Week {n} is {'open' if m.group(1).lower() == 'yes' else 'closed'} for a pilot start. {said}"
                 self._person_answered(address, said, key)
             else:
                 self._notice(f"ask:{key}", f"{address} was asked and gave no answer ({wrong or 'an empty answer'}); they are not asked twice.")

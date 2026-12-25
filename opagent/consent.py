@@ -24,7 +24,7 @@ _NOT = r"(?:do not|don'?t|never|no longer|please not)"
 _MAIL = r"(?:e-?mails?|messages?|mails?|follow-?ups?|outreach)"
 
 # The writer and their colleagues: "all of us", "everyone here", "our team" (D96).
-_GROUP = (r"(?:(?:all|any|both|each|either) of us|(?:us|me) (?:all|both)|(?:every|any)(?:one|body) (?:here|at our \w+|in our \w+|on our \w+)|"
+_GROUP = (r"(?:(?:all|any|both|each|either) of us(?: (?:at|in|from) our company)?|(?:us|me) (?:all|both)|(?:every|any)(?:one|body) (?:here|at our \w+|in our \w+|on our \w+)|"
           r"(?:people|staff|colleagues) (?:here|at our \w+)|our (?:whole |entire )?(?:team|company|office|staff))\b")
 _ASK = r"(?:^|[.!?,;]\s*|\bplease\s+|\band\s+)"
 
@@ -46,6 +46,12 @@ _CLEAR = [
     r"\b(?:i|we)(?:'d| would) (?:rather|prefer) (?:you )?not (?:be contacted|hear from you|to be contacted|to hear from you|contact (?:me|us)|e-?mail (?:me|us))",
     r"\blose (?:my|our) (?:address|e-?mail|number|contact)",
     r"\bcease and desist\b",
+    # Without "me" or "us", but with a word that makes it final (D115).
+    rf"\b{_NOT}\s+(?:ever\s+)?(?:{_VERB}|get in touch|reach out|be in touch)\s+(?:with (?:me|us)\s+)?(?:again|any ?more|ever again|in (?:the )?future)\b",
+    r"\b(?:nobody|no ?one|none of us|not one of us)\b[^.!?\n]{0,30}\b(?:wants?|wishes|cares?|needs?|likes?) to (?:hear from you|be (?:contacted|e-?mailed|messaged)|(?:talk|write|speak) to you|(?:receive|get|read) (?:your|these|more|any(?: more)?) (?:e-?mails?|messages?|mails?))\b",
+    r"\b(?:nobody|no ?one|none of us)\b[^.!?\n]{0,30}\b(?:wants?|needs?) (?:your|these|any more|more) (?:e-?mails?|messages?|mails?)\b",
+    rf"\bleave\s+(?:{_GROUP}|our (?:people|colleagues|department)\b)\s+(?:alone|be|in peace)\b",
+    rf"\b(?:{_NOT}\s+(?:ever\s+)?(?:{_VERB}|get in touch with)|(?:stop|quit|cease)\s+{_ING})\s+(?:anyone|anybody|any(?: one)? of us|everyone|all of us)\s+(?:at|in|from) our company\b",
     # The same request in other languages, only as whole phrases about the writer (D91).
     r"\barr[e\u00ea]te[zr]? (?:de |d')(?:m'|me |nous )", r"\bne (?:m'|me |nous )(?:\w+) plus\b", r"\blaisse[zr]?[- ](?:moi|nous) tranquilles?\b",
     r"\b(?:retirez|enlevez|supprimez|d[e\u00e9]sabonnez|d[e\u00e9]sinscrivez)[- ](?:moi|nous)\b",
@@ -72,6 +78,8 @@ _UNCLEAR = [
     r"\b(?:off|from) your (?:mailing |contact )?list\b",
     r"\b(?:bugger|buzz|piss|sod|f\W*(?:u\W*c\W*k)?|naff) off\b|\bget lost\b|^\W*go away\b|\bdrop dead\b",
     r"\bour last (?:exchange|conversation|e-?mail|message|contact)\b|\bnot (?:another|one more) (?:e-?mail|message)\b",
+    r"\b(?:delete|erase|remove|drop|scrub)\b[^.!?\n]{0,20}\b(?:my|our) (?:e-?mail(?: address)?|address(?:es)?|details|contact(?: details)?|name|number|data)\b(?!\s+(?:from|on|in|off) (?:the|this|that|your) (?:quote|order|form|draft|doc\w*|invoice|page|site|contract|proposal|agreement))",
+    r"\b(?:hear|contact|mail|message|write|writing|touch|call)\b[^.!?\n]{0,40}\b(?:never again|from now on|ever again)\b|\bfrom now on\b[^.!?\n]{0,40}\b(?:contact|mail|message|write|call|hear)\b",
     r"\btake (?:me|us) off (?:this|these|your) (?:thing|crap|e-?mails?|messages?|mailings?)\b",
     r"\b(?:i'?m|we'?re|i am|we are) done with (?:you|this|these)\b|\bharass(?:ing|ment)\b",
     r"\bd[e\u00e9]sabonn|\bd[e\u00e9]sinscri|\babmelden\b|\babbestellen\b|\buitschrijven\b|\bdescadastr|\bcancelar (?:la )?suscripci|\bdisiscriv|\bcancellate?mi\b",
@@ -105,8 +113,17 @@ def own_words(text: str) -> str:
     return "\n".join(lines).strip()
 
 
-def read(text: str) -> Consent:
-    words = own_words(text)
+def _as_ours(text: str, company: str | None) -> str:
+    """Their own company's name reads as "our company" (D115): "anyone at Kestrel DevTools" is the writer's own team."""
+    name = (company or "").strip()
+    for n in dict.fromkeys([name, name.split()[0] if name else ""]):
+        if len(n) >= 4 and n.lower() not in _COMMON:
+            text = re.sub(rf"(?<!\w)(?:the )?{re.escape(n)}(?![\w'\u2019]|@|\.\w)", "our company", text, flags=re.I)
+    return text
+
+
+def read(text: str, company: str | None = None) -> Consent:
+    words = _as_ours(own_words(text), company)
     named = [a.lower().rstrip(".") for a in _NAMED_ADDR.findall(words)]
     unclear = bool(named)
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", words):

@@ -263,9 +263,21 @@ def wants_call(text: str) -> bool:
                for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
 
 
-def asks_discount(text: str) -> bool:
-    """A figure in percent that they want off the price."""
-    return bool(re.search(r"\d\s?(?:%|percent)\s*(?:off|discount|less|reduction|lower)|\b(?:discount|reduction)\b[^.!?\n]{0,15}\d\s?(?:%|percent)", text or "", re.I))
+_SEEMS_PILOT = re.compile(r"\b(?:want|need|like|love|agreed|approved)\b[^.!?\n]{0,40}\bpilot\b", re.I)
+
+
+def seems_to_order(text: str) -> bool:
+    """It may be an order (D115): enough to ask the model to look once more, never enough to act on."""
+    return wants_pilot(text) or any(_SEEMS_PILOT.search(s) and not _NOT_YET.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
+
+
+_PCT = r"(\d{1,3}(?:[.,]\d+)?)\s?(?:%|percent\b|per cent\b)"
+
+
+def discount_asked(text: str) -> list[float]:
+    """The percentages they want off the price, each once: only a figure that stands with "off" or "discount" (D115)."""
+    found = re.findall(rf"{_PCT}\s*(?:off\b|discount|less\b|reduction|lower\b|cheaper)|\b(?:discount|reduction)\b(?: of| by|:)?(?: about| around| at least)? {_PCT}", text or "", re.I)
+    return list(dict.fromkeys(float((a or b).replace(",", ".")) for a, b in found))
 
 
 _CALLS_OFF = re.compile(

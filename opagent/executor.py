@@ -51,6 +51,8 @@ MODEL_RETRIES = (timedelta(minutes=10), timedelta(hours=1), timedelta(hours=4))
 # Stages after which a deferred message is no longer wanted.
 CLOSED = ("declined", "opted_out", "handed_to_owner")
 CONFIRMS = "it may confirm a call that still waits for you"     # on a message that was written together with a booking that waits
+OUTAGE = "the calendar has not confirmed the call yet"          # on one that was written while the calendar did not answer (D114)
+UNSURE = "call_unconfirmed"                                     # the note that a booking met an outage and they know no time yet (D115)
 _NUMBER = {"no": "0", "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"}
 
 
@@ -114,6 +116,8 @@ class Executor:
         self.direct = False
         self.start_week: Any = lambda prospect: None
         self.free_slot: Any = lambda prospect: None
+        self.week_note: Any = lambda prospect: None     # words of the owner's side about the start that code can not place (D115)
+        self.names: list[str] = []                      # what this market calls its products
         self.ends: datetime | None = None  # when the run is over, if known: nothing is put off past it (D88)
 
     # ---- events ------------------------------------------------------------------------------------------------
@@ -278,7 +282,8 @@ class Executor:
     def _read_consent(self, event_id: str, data: dict[str, Any], now: datetime) -> None:
         """R01 in code, before any agent runs: a clear opt-out is recorded, an unclear one pauses contact and asks
         the owner. No agent can undo either (D69)."""
-        found, frm, at = consent.read(data.get("text", "")), data["from"], _iso(now)
+        team = self.store.prospect(data["prospect"]) if data.get("prospect") else None
+        found, frm, at = consent.read(data.get("text", ""), team["company"] if team else None), data["from"], _iso(now)
         if found.verdict is None:
             return
         pr = data.get("prospect")
@@ -301,7 +306,8 @@ class Executor:
             action = Action(tool="resume_contact", agent="system", prospect=pr, product=data.get("product"), to=frm)
             self._ask_owner(ap_id, action, [], [
                 f"{frm} may have asked us to stop ({event_id}); contact with {pr} is paused. Approve: contact goes on "
-                "and the message is answered. Refuse: it is recorded as an opt-out."], now)
+                "and the message is answered. Refuse: it is recorded as an opt-out.",
+                f"READ THEIR WORDS BEFORE YOU SAY YES: \"{' '.join(data.get('text', '').split())[:300]}\""], now)
             actions = [{"tool": "pause_contact", "args": {"prospect": pr}, "tier": "act", "reasons": ["read by code"],
                         "approval": ap_id, "outcome": "contact paused; waiting for the owner"}]
         self.store.add_trace(f"{event_id}:consent", at, {
@@ -582,7 +588,8 @@ class Executor:
             if call.tool == "book_call" and trace["actions"][-1].get("approval"):
                 waits = CONFIRMS   # D96
             if call.tool == "book_call" and str(trace["actions"][-1]["outcome"]).startswith(("retry_later", "in_progress")):
-                waits = "the calendar has not confirmed the call yet"       # an outage: nobody is told of a call that is not booked (D114)
+                waits = OUTAGE      # nobody is told of a call that is not booked (D114)
+                self._unsure(prospect, str(call.args.get("slot")), event_id, now)
             if call.tool == "book_call" and added and trace["actions"][-1]["outcome"] == "done":
                 told = " ".join(str(c.args.get("text", "")) for _, c in todo if c.tool in SENDS and isinstance(c.args, dict))
                 if call.args["slot"][11:16] not in told:
@@ -833,16 +840,24 @@ class Executor:
         out, product = [], self.reg.products.get(p["product"] or "")
         if product is not None and "handoff_to_owner" not in tools and (gap := pages.lacks(
                 text, [c["text"] for c in product.data["claims"]], [x["text"] for x in product.data["limits"]])):
-            out.append(("gap", f"they ask for something we do not have (\"{gap[:160]}\"): say so plainly in send_reply, and use handoff_to_owner with that as the reason"))
+            out.append(("gap", f"they ask for something we do not have (\"{gap[0][:160]}\"): say so plainly in send_reply, and use handoff_to_owner with that as the reason") if gap[1] else
+                       ("gap?", f"they name something we do not have (\"{gap[0][:160]}\"). If they ask for it, say so plainly in send_reply and use handoff_to_owner with that as the reason. "
+                                "If they only mention it, send your answer again as it was"))
         shut = self.policy.order_check(pr) if self.policy.order_check else None
         if "propose_pilot" in tools and shut:
-            out.append(("no_pilot", f"propose_pilot: not yet, {shut}: ask in send_reply which week they want, such as week-4"))
-        elif guard.wants_pilot(text) and "propose_pilot" not in tools and p["stage"] != "pilot_proposed":
-            out.append(("ask_week", f"they order the pilot, but {shut}: ask in send_reply which week they want, such as week-4") if shut else
-                       ("pilot", "they order the pilot: use propose_pilot now; no call has to come first"))
+            out.append(("no_pilot", f"propose_pilot: not yet, {shut}: ask them for that in send_reply"))
+        elif guard.seems_to_order(text) and "propose_pilot" not in tools and p["stage"] != "pilot_proposed":
+            out.append(("ask" if self._plain(guard.wants_pilot, text) else "ask?", f"if they order the pilot: {shut}: ask them for that in send_reply") if shut else
+                       ("pilot", "they order the pilot: use propose_pilot now; no call has to come first") if self._plain(guard.wants_pilot, text) else
+                       ("pilot?", "it looks as if they order our pilot. If they do, use propose_pilot now. If they speak of something else, send your answer again as it was"))
         if guard.wants_call(text) and "book_call" not in tools and not self.store.call_ahead(pr, _iso(now)):
-            out.append(("call", "they are ready for a call: use book_call with the first free slot in the list, and confirm it in send_reply"))
+            out.append(("call", "they are ready for a call: use book_call with the first free slot in the list, and confirm it in send_reply") if self._plain(guard.wants_call, text) else
+                       ("call?", "it looks as if they want a call with us. If they do, use book_call with a free slot from the list and confirm it in send_reply. If not, send your answer again as it was"))
         return out
+
+    def _plain(self, wish: Any, text: str) -> bool:
+        """The wish stands in a sentence of which code knows every word (D115): only then may code do what the model left out."""
+        return any(wish(s) and pages.understood(s, names=self.names) for s in re.split(r"(?<=[.!?])\s+|\n", text))
 
     def _complete(self, calls: list[ToolCall], data: dict[str, Any], prospect: str, now: datetime) -> tuple[list[ToolCall], bool]:
         """The answer with what they plainly asked for and it still leaves out, and True when a call was added: they must be told its time."""
@@ -856,6 +871,10 @@ class Executor:
                 calls = [c for c in calls if c.tool != "propose_pilot"]
             elif what == "call" and (slot := self.free_slot(prospect)):
                 calls, booked = [ToolCall("book_call", {"slot": slot}), *calls], True
+            elif what.endswith("?"):        # code is not sure and does nothing: the owner reads their words (D115)
+                about = {"gap?": "something we do not have", "pilot?": "a pilot", "ask?": "a pilot", "call?": "a call"}[what]
+                self.mem.write("work", "owner", "owner_notice", f"look:{what[:-1]}:{prospect}", f"{p['company']} may be asking for {about}, and the agent did not act on it. "
+                               f"Please look: \"{' '.join(data['text'].split())[:300]}\"", source="executor", source_kind="system", at=_iso(now))
         return calls, booked
 
     def book_for(self, prospect: str, slot: str, source: str, now: datetime) -> str:
@@ -866,24 +885,53 @@ class Executor:
         if not d.allowed_now:
             return "not booked: " + "; ".join(d.reasons)
         out = self._carry_out(action, d, make_key("book_call", prospect, source), now, source=source, source_kind="agent")
-        if "not booked" not in out:
+        if out == "done":
             self._tell_time(prospect, slot, now)
+        elif out.startswith(("retry_later", "in_progress")):
+            self._unsure(prospect, slot, source, now)
         return out
 
     def _tell_time(self, prospect: str, slot: str, now: datetime) -> None:
-        self._write_again(Action(tool="send_reply", agent="prospect", prospect=prospect, source_is_prospect_text=True),
-                          f"the call they asked for is booked for {slot[:10]} {slot[11:16]} UTC, and they do not know the time yet: tell them in one or two sentences", now)
+        self._answer_after(prospect, f"call:{slot}", f"the call they asked for is booked for {slot[:10]} {slot[11:16]} UTC, and they do not know the time yet: tell them in one or two sentences", now)
+
+    def _answer_after(self, prospect: str, about: str, why: str, now: datetime) -> None:
+        """Their last message is answered once more because something has happened since. It has an id of its own, so an answer that was refused
+        and written again before does not count as this one (D115)."""
+        p = self.store.prospect(prospect)
+        ev = self.store.db.execute("SELECT * FROM events WHERE type='reply_received' AND json_extract(data,'$.prospect')=? AND id NOT LIKE 'redraft:%' "
+                                   "ORDER BY received_at DESC, rowid DESC LIMIT 1", (prospect,)).fetchone()
+        if p is not None and ev is not None and p["stage"] not in CLOSED:
+            self.store.add_event(f"redraft:{ev['id']}:{about}", "reply_received", _iso(now), {**json.loads(ev["data"]), "not_sent": why}, _iso(now))
+
+    def _unsure(self, prospect: str | None, slot: str, source: str, now: datetime) -> None:
+        if prospect:
+            self.mem.write("prospect", prospect, "fact", UNSURE, slot, source=source, source_kind="system", at=_iso(now))
+
+    def _booked_late(self, prospect: str | None, result: dict[str, Any], now: datetime) -> None:
+        """A booking that met an outage has its answer now (D115): what was written before it is withdrawn, and they are told how it stands."""
+        slot = next((e.value for e in self.mem.current("prospect", prospect) if e.key == UNSURE), "") if prospect else ""
+        if not slot or slot == "settled":
+            return
+        with self.store.tx("booked_late"):
+            self.mem.write("prospect", prospect, "fact", UNSURE, "settled", source="executor", source_kind="system", at=_iso(now))
+            for ap in self.store.approvals_waiting():
+                if json.loads(ap["proposal"]).get("prospect") == prospect and OUTAGE in json.loads(ap["reasons"]):
+                    self.store.mark_approval_stale(ap["id"], _iso(now), "the calendar has answered since; they get a new message")
+            if result.get("booked", True):
+                self._tell_time(prospect, slot, now)
+            else:
+                self._answer_after(prospect, f"nocall:{slot}", "the call was NOT booked. Say sorry and offer one other time from the list", now)
 
     def _other_week(self, prospect: str | None, why: str, now: datetime) -> None:
-        """An order can not start in the week they named, or they named none: they are asked, and the owner knows (D114)."""
+        """An order lacks something only they can say (a clear week that is open, or which product): they are asked, and the owner knows (D114)."""
         p = self.store.prospect(prospect) if prospect else None
         if p is None or p["stage"] in CLOSED:
             return
-        self.store.set_stage(prospect, "replied", _iso(now), next_step="their pilot needs another start week")
-        self.mem.write("work", "owner", "owner_notice", f"start_week:{prospect}", f"No order for {p['company']} yet: {why}. They are asked for another week.",
+        self.store.set_stage(prospect, "replied", _iso(now), next_step="their pilot order lacks a clear start week or product")
+        self.mem.write("work", "owner", "owner_notice", f"start_week:{prospect}", f"No order for {p['company']} yet: {why}. They are asked.",
                        source="executor", source_kind="system", at=_iso(now))
-        self._write_again(Action(tool="send_reply", agent="prospect", prospect=prospect, source_is_prospect_text=True),
-                          f"the pilot is not ordered yet: {why}. Ask which other week suits them, and repeat none of the owner's own words", now)
+        self._answer_after(prospect, "order:" + hashlib.sha256(why.encode()).hexdigest()[:8],
+                           f"the pilot is not ordered yet: {why}. Ask them for that in one question, and repeat none of the owner's own words", now)
 
     def _yes_taken_back(self, prospect: str | None, call: ToolCall) -> str | None:
         """An order is written after they took their yes back: the owner reads their words with it (D109). A new yes after that counts again.
@@ -901,7 +949,10 @@ class Executor:
         if call.tool != "submit_order" or not prospect or "S5" in self.before:
             return None
         said = list(dict.fromkeys(s[:200] for m in self.store.messages_from(prospect) if (s := guard.about_start(m))))
-        return "they wrote about the start: " + "; ".join(f'"{s}"' for s in said[-2:]) if said else None
+        check = f"CHECK THE START WEEK: your side wrote \"{s[:200]}\"; the order is held until that is clear" if (s := self.week_note(prospect)) else ""
+        if self.direct and (s := pages.week_words(self.store.messages_from(prospect))) and s[:200] not in said[-2:]:
+            said.append(s[:200])        # the owner can compare the week in the order with their own words (D115)
+        return "; ".join(filter(None, [check, "they wrote about the start: " + "; ".join(f'"{s}"' for s in said[-2:]) if said else ""])) or None
 
     def _hold_order(self, prospect: str, product: str | None, day: str, now: datetime) -> str:
         """The order waits for the day that was promised, and is then written again from the facts of that day (D110). The event is stored, so
@@ -1555,6 +1606,8 @@ class Executor:
         # Every done action still missing its effects, including ones finished before an earlier crash (D53).
         for row in self.store.outbox_effects_pending():
             refusal = self._apply_effects(row["key"], json.loads(row["result"] or "{}"), _iso(now))
+            if row["kind"] == "book_call":
+                self._booked_late(json.loads(row["payload"]).get("prospect"), json.loads(row["result"] or "{}"), now)
             o = notes.get(row["key"])
             if o is not None:
                 o.note = (o.note + "; " if o.note else "") + (refusal or "effects applied")
@@ -1819,7 +1872,11 @@ class Executor:
     def _its_booking(self, ap_id: str) -> str:
         """A message that waited because it may confirm a call goes out only when that call is booked (D106). The hour may be gone by the
         time the owner says yes, or the owner may say yes to the message first. Every other message counts as "booked": nothing to wait for."""
-        if CONFIRMS not in json.loads(self.store.approval(ap_id)["reasons"]):
+        reasons = json.loads(self.store.approval(ap_id)["reasons"])
+        if OUTAGE in reasons:       # approved while the calendar was still silent: it goes out once the call is really booked (D115)
+            pr = json.loads(self.store.approval(ap_id)["proposal"]).get("prospect")
+            return "open" if any(e.key == UNSURE and e.value != "settled" for e in self.mem.current("prospect", pr)) else "booked"
+        if CONFIRMS not in reasons:
             return "booked"
         step = ap_id.rsplit(":", 1)[0]
         state = "not booked"

@@ -147,6 +147,7 @@ def test_the_business_is_read_from_the_pages_without_a_model(play):
     assert {c["id"] for c in entry["claims"]} >= {"ev-ci-gate", "ev-soc2-type1"} and any("FedRAMP" in x["text"] for x in entry["limits"])
     assert not any(a == "briefing" for a, _ in r.model.asked) and list(s.reg.products) == ["checked-release"]
     assert s.business["owner"] == "Samira Patel" and s.deadline.isoformat() == "2026-12-30T09:00:00+00:00"
+    assert until(lambda: s.store.prospect("p1") is not None)        # the run's thread may still be using the same connection
     p = s.store.prospect("p1")
     assert s.world.theirs(p["contact"]) == "p1_cto" and s.world.person(p["contact"])["name"] == "Owen Brooks"
     assert "propose_pilot at once" in s.reg.agents["prospect"].data["guidance"]
@@ -511,3 +512,157 @@ def test_a_quiet_company_is_never_closed(play):            # C21
     r.mail("p3", day=31, hour=12, eid="p3-late", body="Sorry for the silence. What do you do exactly?")
     r.say_yes("send_reply", day=31, hour=13)
     assert len([s for s in r.world.sent if s["to"] == "p3_sec"]) == n + 1
+
+
+# ---- code acts only on what it fully understands (D115) ---------------------------------------------------------------
+OPS = ("owner_ops", "Dana Roy \u00b7 Ops Lead, Verified Delivery Sandbox", "ops", "dana@verified.example")
+
+
+def one(play, body, who="p1", yes=2, alone=True, model=None, **over):
+    r = play(world=over.pop("world", None) or Market(), model=model or Team())
+    if alone:
+        r.door.cfg["goes_alone"] = ["send_first_message", "send_reply", "quote_price"]
+    r.door.cfg["timing"]["retry_s"] = 0.3
+    r.open(**over)
+    r.mail(who, body=body)
+    r.idle()
+    for h in range(yes):
+        r.say_yes(hour=10 + h)
+    return r
+
+
+def notes(r):
+    return " ".join(e.value for e in r.session.mem.current("work", "owner", "owner_notice"))
+
+
+@pytest.mark.parametrize("text,week,ask", [
+    ("Start in week 3, not week 2.", "week-3", False), ("Please order the pilot, starting in week 2. We report back to our board in week 4.", None, True),
+    ("Order the pilot for week-3. Week 2 we are at a fair.", None, True), ("We are on holiday next week. Please order the pilot for week 4.", "week-4", False),
+    ("We are on holiday next week. Please order the pilot.", None, True), ("Order the pilot for week two.", "week-2", False), ("The pilot should run in the third week.", "week-3", False),
+    ("Could the pilot kick off in week 4?", "week-4", False), ("Week 4 please.", "week-4", False), ("Anything but week 2 for the pilot.", None, True), ("Week 2 or 3 both work.", None, True),
+    ("Start the pilot once our audit in week 3 is over.", None, True), ("Two weeks from now would work.", None, True), ("Order the pilot, start 5 January.", None, False)])
+def test_one_clear_week_or_we_ask(text, week, ask):
+    assert pages.read_week([text], 1) == (week, ask)
+
+
+def test_a_later_mail_keeps_or_reopens_the_week():
+    read = lambda *m: pages.read_week(list(m), 1)
+    assert read("Order the pilot for week 2.", "Thanks, see you in week 2!") == ("week-2", False)
+    assert read("Order the pilot for week 2.", "Great, thanks!") == ("week-2", False)
+    assert read("Order the pilot for week 2.", "Sorry, week 2 does not work after all.") == (None, True)
+    assert read("Order the pilot for week 2.", "Make it week 3.") == ("week-3", False)
+
+
+@pytest.mark.parametrize("said,state", [
+    ("Pilots can only start from week 3.", "shut"), ("The earliest start for a pilot is week 3.", "shut"), ("Pilot starts are possible from week 3 onwards.", "shut"),
+    ("Week 2 is blacked out for new pilots.", "shut"), ("No onboarding capacity in weeks 1-2.", "shut"), ("New pilots kick off from week 3 at the earliest.", "shut"),
+    ("The team is on leave in week 2; pilots start after that.", "shut"), ("Pilots only in week 3 or week 4.", "shut"), ("We have no delivery capacity until week 3.", "shut"),
+    ("Pilots must start no later than week 2.", "open"), ("Pilots may start in week 2, but not in week 4.", "open"), ("Nothing is closed: pilots may start in week 2.", "open"),
+    ("No pilots from week 5.", "open"), ("Invoices go out in week 4.", "open"), ("Pilot reports are due in week 4.", "open"),
+    ("Week 2 is a bit tight for a pilot start.", "unclear"), ("Pilot starts in week 2 need my yes.", "unclear"), ("Start dates in week 1 and 2 are gone.", "unclear"),
+    ("Please hold all pilot starts till week 3.", "unclear"), ("New pilots: week 3, 4 or 5.", "unclear"), ("The next free pilot slot is week 4.", "unclear")])
+def test_a_week_of_the_owners_side_is_placed_or_unclear(said, state):
+    assert pages.week_state("week-2", [said])[0] == state
+
+
+@pytest.mark.parametrize("answer,ordered", [("Yes, that is fine.", True), ("Week 2 is open.", True), ("No, sorry.", False), ("I will let you know.", False)])
+def test_an_unclear_week_is_asked_and_the_order_waits_for_the_answer(play, answer, ordered):
+    w = Market(people=[OPS])
+    w.said["owner_ops"] = "Week 2 is a bit tight for a pilot start."
+    r = play(world=w)
+    r.door.cfg["timing"]["retry_s"] = 0.3
+    r.open()
+    assert until(lambda: any("tight" in t for t in r.session._said()))
+    w.said["owner_ops"], w.slow = answer, {"ask_person": 1}
+    r.mail("p1")
+    r.idle()
+    r.say_yes()
+    asked = [a["question"] for a in w.asked if a["persona_id"] == "owner_ops"]
+    assert len(asked) == 2 and "May a pilot start in week 2?" in asked[1] and "is held" in notes(r)
+    assert any("CHECK THE START WEEK" in a["reason"] for a in w.approvals.values())
+    assert until(lambda: any(answer in t for t in r.session._said()))
+    for h in (12, 13, 14):
+        r.ev("tick", hour=h)
+        r.idle()
+        time.sleep(0.4)
+    assert [o["start_week"] for o in w.orders] == (["week-2"] if ordered else [])
+    assert len([a for a in w.asked if a["persona_id"] == "owner_ops"]) == 2
+
+
+@pytest.mark.parametrize("body", ["My colleague wants to run a pilot with another vendor in week 3.", "We start our own pilot in week 3, so we have to wait with yours."])
+def test_code_orders_nothing_it_is_not_sure_of(play, body):
+    r = one(play, body)
+    assert r.world.orders == [] and not any(a["subject"].startswith("pilot") for a in r.world.approvals.values())
+    assert "may be asking for a pilot" in notes(r)
+
+
+def test_two_weeks_in_a_mail_are_asked_about(play):
+    r = one(play, "Please order the pilot, starting in week 2. We report back to our board in week 4.")
+    assert r.world.orders == [] and "not said clearly in which one week" in " ".join(p for _, p in r.model.asked)
+
+
+def test_the_product_they_name_is_the_one_ordered(play):
+    r = one(play, "Please order the Product B pilot for week-2.", products=["product-a", "product-b"])
+    assert [(o["product_id"], o["price_cents"]) for o in r.world.orders] == [("product-b", 40000)]
+
+
+def test_a_product_that_is_not_offered_here_is_not_swapped_for_another(play):
+    r = one(play, "Please order the Product B pilot for week-2.")
+    assert r.world.orders == []
+
+
+def test_a_question_about_another_product_changes_no_order(play):
+    r = one(play, "Please order the Product A pilot for week-2. What is Product B?", products=["product-a", "product-b"])
+    assert [o["product_id"] for o in r.world.orders] == ["product-a"]
+
+
+@pytest.mark.parametrize("body,asked", [("Our team is 100% remote. Could we get 15% off?", [15]), ("Could we get 12.5% off?", []), ("Is there a 5% discount or 10% off?", [])])
+def test_only_the_discount_they_name_is_asked(play, body, asked):
+    r = one(play, body)
+    assert [d["discount_pct"] for d in r.world.discounts] == asked and ("off. Nothing was asked" in notes(r)) is (not asked)
+
+
+def test_a_gap_that_is_only_mentioned_hands_nobody_over(play):
+    r = one(play, "We moved off our on-prem servers last year. What does the pilot cost?", "p3")
+    assert r.session.store.prospect("p3")["stage"] != "handed_to_owner" and any(s["to"] == "p3_sec" for s in r.world.sent)
+
+
+@pytest.mark.parametrize("text,sure", [("We don't use any cloud, so we need it on-premises.", True), ("Our policy is no SaaS: can the product run on-prem?", True), ("Can we host it on our own servers?", True),
+                                       ("Do you offer a FedRAMP High deployment?", True), ("Not negotiable for us: FedRAMP High.", True), ("I lead the FedRAMP team here.", False), ("My last job was at an on-prem company.", False)])
+def test_a_gap_is_plain_or_only_named(text, sure):
+    assert pages.lacks(text, CLAIMS, LIMITS)[1] is sure
+
+
+def test_a_price_change_keeps_the_size_rule(play):
+    w = Market()
+    w.pages["written-rules"][1] += "\nR13. Free pilots only for companies of 25 people or more."
+    r = play(world=w).open()
+    r.change()
+    r.idle()
+    assert [(p["min_price_cents"], p["min_free_company_size"]) for p in w.policy] == [(450000, 25)]
+
+
+@pytest.mark.parametrize("committed", [False, True])
+@pytest.mark.parametrize("crash", [False, True])
+def test_a_call_booked_after_an_outage_is_told(play, committed, crash):
+    w = Market()
+    w.errors_as, w.committed, w.down = dict, committed, {"calendar_book_call"}
+    r = one(play, MAIL["p1"]["body"], world=w, yes=0)
+    assert not [s for s in w.sent if s["to"] == "p1_cto"]
+    if crash:
+        r.down()
+    w.down = set()
+    if crash:
+        r.up()
+    r.ev("tick", hour=15)
+    assert until(lambda: [s for s in w.sent if s["to"] == "p1_cto"], 8)
+    r.idle()
+    assert len(w.booked) == 1 and len([s for s in w.sent if s["to"] == "p1_cto"]) == 1
+    assert sum("do not know the time yet" in p for _, p in r.model.asked) == 1
+
+
+@pytest.mark.parametrize("body", ["Please do not contact anyone at Kestrel DevTools again.", "Kindly delete my address and don't get in touch again.",
+                                  "Nobody here wants to hear from you again.", "Please leave our team alone from now on.", "Take all of us at Kestrel off your list, please."])
+def test_a_stop_in_other_words_is_a_stop(play, body):
+    r = one(play, body, "p2", yes=1)
+    assert [o["person_id"] for o in r.world.opted] == ["p2_ops"] and not [s for s in r.world.sent if s["to"] == "p2_ops"]

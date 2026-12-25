@@ -1238,3 +1238,11 @@ Checked offline on a second fake market with the real 24 tools (`tests/fake_mark
 Not shown: the real market. Still guesses: which channel and address form it wants for a message, which name it wants for the approval channel, that day 1 of a slot code is the first day, and whether anybody there answers an approval.
 Open, and Samuel's: whether first messages, answers and prices may go out in Sim Hours without a yes. The setting `goes_alone` is empty, so all of them wait. Orders and discounts wait whatever it says.
 Lesson: a connection that passes every contract check can still understand nothing. Read what the other side really sends. Connects to: S1, S5, D84, D85, D99, D110, D113.
+
+**D115. Code acts only on a sentence it fully understands; otherwise it asks.** (25 Dec)
+A second reader tried D114 with sentences it had never seen and found ten faults: "week 3, not week 2" ordered week 2, "a pilot with another vendor" ordered ours, "100% remote, could we get 15% off?" asked for 100% off, a closed week was not seen, and a call booked after an outage was never told to the customer. All ten were repeated here before anything was changed.
+The cause was the same each time: lists of forbidden words can not be complete. Now code acts on a customer's sentence only when it knows every word in it. One strange word, and the model is asked once more; if it still does nothing, the owner gets a note with the customer's own words. Two weeks, or a "not" beside the only one, is a question to the customer.
+When the owner's side writes about a week and code can not place it, that person is asked once for a plain yes or no, and an order for that week is held until then. The product they name is the one ordered. A size rule in the pages is kept when the price changes. More ways of saying "stop" pause contact.
+Options: longer word lists (the next wording slips through as well), let the model decide alone (it often answers in words and forgets the action), or known words and a question (chosen).
+Cost: more questions to customers and more notes for the owner; English only. Known to be read wrongly still: "Our team lead starts in week 2. We order the pilot." gives week 2; the owner sees that sentence with the order.
+Connects to: S1, S5, D89, D100, D114.

@@ -87,3 +87,12 @@ def test_what_our_checks_cannot_read_waits_for_the_owner(text):
 @pytest.mark.parametrize("text", NEITHER + ["Yes, 2027-01-11 09:00 works for a call.", "Tomas Reyes, operations lead", "OK", "Merci!", "Thanks Zo\u00eb, sounds good."])
 def test_ordinary_messages_can_be_read(text):
     assert consent.unreadable(text) is None
+
+
+@pytest.mark.parametrize("text,verdict", [
+    ("Please never write to us in future.", "clear"), ("No one at Solis Analytics wants to be contacted.", "clear"), ("Take Solis off your list.", "clear"), ("Never contact us again.", "clear"),
+    ("Erase our contact details please.", "unclear"), ("Please do not call again before Friday.", "unclear"), ("Please do not contact our finance team, write to me instead.", "unclear"),
+    ("Please remove my name from the order form, use Owen's.", None), ("Can you get in touch again in March?", None), ("Solis Analytics wants to order the pilot.", None),
+    ("Nobody here needs to talk to legal first, go ahead.", None), ("Nobody here wants to get a surprise invoice.", None), ("Our data is stored in the EU, is that fine?", None)])
+def test_their_company_by_name_and_words_that_make_it_final(text, verdict):       # D115
+    assert consent.read(text, "Solis Analytics").verdict == verdict

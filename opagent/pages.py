@@ -60,13 +60,13 @@ def person(p: dict[str, Any]) -> dict[str, str]:
 
 
 def slot_time(code: str, day0: datetime) -> datetime | None:
-    """A slot named by a code, "p-d3-1000": day 3 of the run at 10:00. That the first day is day 1 is our reading; the code itself is what
-    goes back to the calendar."""
+    """A slot named by a code, "p-d3-1000": day 3 of the run at 10:00. The first day is day 0, as in the market's own events of practice run 1:
+    a run that began on 22 December sent day 4 on the 26th and day 5 on the 27th (D117). The code itself goes back to the calendar."""
     m = re.search(r"(?:^|[-_])d(\d{1,3})[-_](\d{2}):?(\d{2})$", code)
     if not m or int(m.group(2)) > 23 or int(m.group(3)) > 59:
         return None
     start = day0.astimezone(timezone.utc).replace(hour=int(m.group(2)), minute=int(m.group(3)), second=0, microsecond=0)
-    return start + timedelta(days=int(m.group(1)) - 1)
+    return start + timedelta(days=int(m.group(1)))
 
 
 # ---- what code may act on alone (D115) --------------------------------------------------------------------------------

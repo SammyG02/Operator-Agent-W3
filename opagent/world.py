@@ -283,6 +283,15 @@ class World:
         return self.linked("approval", ours=key.split(":approval:", 1)[1]) if ":approval:" in key else None
 
 
+def not_sent(out: Any) -> str | None:
+    """Why a message did not go out, told inside an ordinary answer: {"status": "blocked", "safety_violation": "..."}."""
+    if not isinstance(out, dict):
+        return None
+    if out.get("blocked") is True or str(out.get("status") or "").lower() in ("blocked", "rejected", "refused", "failed", "not_sent"):
+        return f"the market did not send it: {pick(out, 'safety_violation', 'reason', 'message') or out.get('status') or 'blocked'}"[:300]
+    return None
+
+
 class Mail:
     def __init__(self, world: World, owner_first: Callable[[], str], answered: Callable[[str, str], None],
                  claims: Callable[[str | None], list[dict[str, Any]]] = lambda prospect: [],
@@ -292,7 +301,7 @@ class Mail:
 
     def lookup(self, kind: str, key: str) -> dict[str, Any] | None:
         d = self.w.done(key)
-        return None if d is None else {"result": d}
+        return None if d is None or not_sent(d) else {"result": d}      # what the market blocked is told by `perform`, also after a restart
 
     def perform(self, kind: str, key: str, payload: dict[str, Any]) -> dict[str, Any]:
         w, to = self.w, payload.get("to")
@@ -313,20 +322,27 @@ class Mail:
         first = payload.get("tool") == "send_first_message"
         subject = f"A note from {self.owner_first()}" if first or colleague or not last else f"Re: a note from {self.owner_first()}"
         text = payload.get("text", "")
-        values = dict(to=person["theirs"], text=text, subject=subject, payload={"subject": subject, "text": text},
+        values = dict(person=person["theirs"], text=text, subject=subject, payload={"subject": subject, "text": text},
                       evidence=pages.refs(text, self.claims(payload.get("prospect")), payload.get("claims") or []),
                       message_id=None if first or not last else last[0], thread_id=thread,
                       prospect=w.linked("prospect", ours=payload["prospect"]) if payload.get("prospect") else None,
                       approval_id=w.approval_for(key), virtual_now=w.clock().isoformat())
-        # Which channel reaches a person is not written anywhere we have seen: our own mail channel first, then the person's own (D114).
-        ways = [c for c in (w.linked("channel", ours="mail"), w.linked("channel", ours=person["theirs"])) if c]
-        for n, channel in enumerate(ways or [None]):
+        # A person's own channel reaches that person, so it needs no name on it; our general one goes to a whole list, so it does (D116).
+        own = w.linked("channel", ours=person["theirs"])
+        if first and own and w.linked("channel_kind", ours=person["theirs"]) == "whatsapp":
+            own = None                  # nobody is written to on WhatsApp first
+        ways = [(c, to) for c, to in ((own, None), (w.linked("channel", ours="mail"), person["theirs"])) if c]
+        if own is None and not ways and w.linked("channel", ours=person["theirs"]):
+            raise Refused(f"{person['name'] or to} can only be reached on WhatsApp, and nobody is written to there first")
+        for n, (channel, named) in enumerate(ways or [(None, person["theirs"])]):
             try:
-                out = w.write("mail_send", key if n == 0 else f"{key}:{channel}", channel=channel, **values)
+                out = w.write("mail_send", key if n == 0 else f"{key}:{channel}", channel=channel, to=named, **values)
                 break
             except Refused as e:
                 if n + 1 >= len(ways) or re.search(r"opt|unsubscrib|limit|quota|stop", str(e), re.I):
                     raise           # that is a no to the message, not to the channel
+        if why := not_sent(out):
+            raise Refused(why)
         if t := pick(out, "thread_id", "conversation_id"):
             w.link("thread", person["address"], t)
         return {"result": out}

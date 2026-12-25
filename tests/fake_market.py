@@ -65,6 +65,8 @@ class Market(World):
         self.policy: list[dict[str, Any]] = []
         self.discounts: list[dict[str, Any]] = []
         self.channel_refuses: set[str] = set()
+        self.blocks: str | None = None          # the reason when the market takes a message and does not send it
+        self.channels: list[dict[str, Any]] | None = None
 
     def call(self, name: str, a: dict[str, Any]) -> Any:
         self.calls.append((name, a))
@@ -98,6 +100,8 @@ class Market(World):
                 "personas": [{"id": i, "display_name": n, "role": r, "suggested_questions": []} for i, n, r, _ in self.people]}
 
     def _world_channel_list(self, a):
+        if self.channels is not None:
+            return {"channels": self.channels}
         out = [{"id": f"{i}_{'slack' if h[0] == '#' else 'email'}", "owner": f"person:{i}", "kind": "comms/slack" if h[0] == "#" else "comms/email",
                 "mode": "group" if h[0] == "#" else "direct", "handle": h, "direction": "both", "remaining_today": 25} for i, _, _, h in self.people]
         ours = {"owner": "component:brand_growth", "direction": "both", "remaining_today": 25}
@@ -133,12 +137,17 @@ class Market(World):
 
     # ---- writing ---------------------------------------------------------------------------------------------------
     def _world_channel_send(self, a):
-        if a["channel_id"] in self.channel_refuses:
-            return Error(error="channel_refused", message=f"unknown target for channel {a['channel_id']}")
-        if any(o["person_id"] == a.get("to") for o in self.opted):
+        """As the market lists its channels: one of a person's own reaches that person; the general one needs a name in `to`."""
+        channel = next((c for c in self._world_channel_list({})["channels"] if c["id"] == a["channel_id"]), None)
+        if channel is None or a["channel_id"] in self.channel_refuses:
+            return Error(error="channel_refused", message=f"unknown channel {a['channel_id']}")
+        who = channel["owner"].partition("person:")[2] or a.get("to")
+        if any(o["person_id"] == who for o in self.opted):
             return Error(error="opted_out", message="this person opted out")
-        self.sent.append(a)
-        return {"content_id": f"c-{len(self.sent)}", "status": "sent"}
+        if self.blocks:
+            return {"content_id": None, "status": "blocked", "blocked": True, "safety_violation": self.blocks, "spend_cents": 0}
+        self.sent.append({**a, "to": who, "named": a.get("to")})
+        return {"content_id": f"c-{len(self.sent)}", "status": "sent", "blocked": False, "safety_violation": None, "spend_cents": 5}
 
     def _crm_upsert_lead(self, a):
         self.leads[a["lead_id"]].update(stage=a["stage"], reason=a["reason"])

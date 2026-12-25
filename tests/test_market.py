@@ -3,6 +3,7 @@
 import json
 import threading
 import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -157,11 +158,11 @@ def test_the_business_is_read_from_the_pages_without_a_model(play):
 def test_an_order_and_a_call_in_one_mail(play, lazy):      # C01
     m = Team()
     if not lazy:
-        m.also = [fm_call("propose_pilot"), fm_call("book_call", slot="2026-12-24T10:00:00+00:00")]
+        m.also = [fm_call("propose_pilot"), fm_call("book_call", slot="2026-12-25T10:00:00+00:00")]
     r = play(model=m).open()
     r.mail("p1")
     assert r.idle()
-    assert r.world.booked == [{"lead_id": "p1", "slot": "p-d3-1000", "attendees": "p1_cto", "idempotency_key": r.world.booked[0]["idempotency_key"]}]
+    assert r.world.booked == [{"lead_id": "p1", "slot": "p-d1-1000" if lazy else "p-d3-1000", "attendees": "p1_cto", "idempotency_key": r.world.booked[0]["idempotency_key"]}]
     assert r.world.orders == [] and r.world.leads["p1"]["stage"] != "pilot_ordered"
     ask = next(a for a in r.world.approvals.values() if a["subject"] == "pilot-p1")
     assert (ask["amount"], ask["channel"]) == (400000, "#practice-approvals")
@@ -180,6 +181,15 @@ def test_the_same_event_again_does_nothing_new(play):      # C02, C03
     r.say_yes("", day=24, hour=3)
     r.say_yes("", day=24, hour=4)
     assert len(r.world.orders) == 1 and len(r.world.booked) == 1
+
+
+def test_a_short_answer_that_comes_twice_is_read_twice(play):          # D117: only a whole mail repeated word for word is a repeat
+    r = play().open()
+    for n, body in enumerate(["What does the product do for a team like ours?", "Yes, please.", "Yes, please.", "What does the product do  for a team like ours?"]):
+        r.mail("p3", hour=9 + n, eid=f"p3-{n}", body=body)
+    assert r.idle()
+    ids = [e["id"] for e in r.session.store.db.execute("SELECT id FROM events WHERE type='reply_received' AND id LIKE 'mail:%' ORDER BY rowid")]
+    assert ids == ["mail:p3-0", "mail:p3-1", "mail:p3-2"]
 
 
 def test_an_opt_out_is_recorded_and_kept(play):            # C04
@@ -382,13 +392,52 @@ def test_nothing_is_written_after_stop(play):              # C22
     assert len(w.writes) == n
 
 
+def test_a_message_goes_out_on_the_persons_own_channel(play):        # D116
+    r = play().open()
+    r.mail("p3", eid="p3-q", body="What do you do?")
+    r.say_yes("send_reply")
+    assert [(s["channel_id"], s["named"]) for s in r.world.sent] == [("p3_sec_email", None)]
+
+
 def test_the_market_refuses_a_channel_and_the_other_is_tried_once(play):
     w = Market()
-    w.channel_refuses = {"practice_email"}
+    w.channel_refuses = {"p3_sec_email"}
     r = play(world=w).open()
     r.mail("p3", eid="p3-q", body="What do you do?")
     r.say_yes("send_reply")
-    assert [(s["channel_id"], s["to"]) for s in w.sent] == [("p3_sec_email", "p3_sec")]
+    assert [(s["channel_id"], s["named"]) for s in w.sent] == [("practice_email", "p3_sec")]
+
+
+def test_a_message_the_market_blocks_is_not_counted_as_sent(play):
+    w = Market()
+    w.blocks = "claims an unverified capability"
+    r = play(world=w).open()
+    r.mail("p3", eid="p3-q", body="What do you do?")
+    r.say_yes("send_reply")
+    assert w.sent == [] and len(r.did("world_channel_send")) == 1
+    r.idle()
+    assert not [m for m in r.session.store.messages_with(r.session.store.prospect("p3")["contact"]) if m["direction"] == "out"]
+
+
+@pytest.mark.parametrize("kinds,first,answer", [(("whatsapp", "linkedin-dm", "email"), "email", "email"), (("whatsapp", "linkedin-dm"), "linkedin-dm", "linkedin-dm"), (("whatsapp",), None, "whatsapp")])
+def test_nobody_is_written_to_on_whatsapp_first(play, kinds, first, answer):
+    w = Market()
+    boss = next(c for c in w._world_channel_list({})["channels"] if c["id"] == "p_owner_slack")
+    w.channels = [boss, *({"id": f"p3_{k}", "owner": "person:p3_sec", "kind": f"comms/{k}", "mode": "direct", "direction": "both"} for k in kinds)]
+    r = play(world=w).open()
+    r.ev("tick", hour=9)
+    r.say_yes("send_first_message")
+    r.idle()
+    assert [s["channel_id"] for s in w.sent if s["to"] == "p3_sec"] == ([f"p3_{first}"] if first else [])
+    r.mail("p3", hour=11, eid="p3-q", body="What do you do?")
+    r.say_yes("send_reply", hour=12)
+    assert [s["channel_id"] for s in w.sent if s["to"] == "p3_sec"][-1] == f"p3_{answer}"
+
+
+def test_the_days_of_a_slot_count_from_zero_like_the_markets_own_events():        # D117: day 4 came on 26 December, day 5 on the 27th
+    day0 = datetime(2026, 12, 22, 9, tzinfo=timezone.utc)
+    assert [pages.slot_time(c, day0).isoformat() for c in ("p-d0-1500", "p-d1-1000", "p-d3-1000", "g-d14-0930")] == \
+        ["2026-12-22T15:00:00+00:00", "2026-12-23T10:00:00+00:00", "2026-12-25T10:00:00+00:00", "2027-01-05T09:30:00+00:00"]
 
 
 def test_no_research_without_a_product(play):

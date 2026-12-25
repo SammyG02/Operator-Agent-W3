@@ -109,7 +109,7 @@ class Session:
         if values.get("role") == "order_submit" and values.get("start_week") and pages.week_state(values["start_week"], self._said())[0] == "unclear":
             return "the owner's side has not said clearly whether a pilot may start in that week"       # asked in _check_weeks (D115)
         for ev in self.inbox.untaken(self.run_id):
-            theirs = str(values.get("to") or "")
+            theirs = str(values.get("person") or values.get("to") or "")
             if ev["kind"] == "owner.changed" or (ev["kind"] == "mail.received" and theirs and theirs in ev["payload"]):
                 self.held = True
                 return "the owner has just changed something" if ev["kind"] == "owner.changed" else f"{theirs} has just written"
@@ -205,13 +205,16 @@ class Session:
                 owner, kind, who = str(c.get("owner") or ""), str(c.get("kind") or ""), ""
                 if owner.startswith("component:") and "email" in kind and c.get("mode") in (None, "direct"):
                     who = "mail"
-                elif owner.startswith("person:"):
+                elif owner.startswith("person:") and c.get("mode") != "broadcast" and c.get("direction") != "inbound":
                     who = owner.partition(":")[2]
                     if boss and who == boss["theirs"] and "slack" in kind:
                         w.link("approvals", "handle", c.get("handle") or c["id"])
                         w.link("approvals", "id", c["id"])
-                if who and not (w.linked("channel", ours=who) and "email" not in kind):
+                sort = next((k for k in ("email", "linkedin", "whatsapp") if k in kind), "other")
+                rank = ("email", "linkedin", "other", "whatsapp").index
+                if who and ((had := w.linked("channel_kind", ours=who)) is None or rank(sort) < rank(had)):
                     w.link("channel", who, c["id"])
+                    w.link("channel_kind", who, sort)
 
     def _boss(self) -> dict[str, str] | None:
         """The owner among the people of this world: the one whose role is owner."""
@@ -687,6 +690,9 @@ class Session:
         addr = self.world.know(theirs, name, "", side="prospect", prospect=pid)
         if not self.store.prospect(pid)["contact"]:
             self.store.db.execute("UPDATE pipeline SET contact=? WHERE prospect=?", (addr, pid))
+        if self._same_mail(mid, addr, text):
+            self._log(f"{eid}: the same mail from {theirs} again, under another id; nothing new to do")
+            return
         self._colleague_writes(pid, addr, text)
         asked = guard.discount_asked(text)
         if len(asked) == 1 and asked[0].is_integer() and 1 <= asked[0] <= 100 and self.world.has("discount"):
@@ -702,6 +708,14 @@ class Session:
                                                                   "product": self.store.prospect(pid)["product"]}, now):
             if self.store.prospect(pid)["stage"] in ("new", "researched"):
                 self.store.set_stage(pid, "replied", at)
+
+    def _same_mail(self, mid: Any, addr: str, text: str) -> bool:
+        """The very same words from the same person within three days, under another id: the market sends events twice, and a second answer,
+        call or order would be the repeat (D117). A short "Yes, please" may answer another question, so it always counts."""
+        words, since = " ".join(text.split()), (self.clock - timedelta(days=3)).isoformat()
+        return len(words) >= 30 and any(" ".join(str(r["text"]).split()) == words for r in self.store.db.execute(
+            "SELECT json_extract(data,'$.text') AS text FROM events WHERE type='reply_received' AND json_extract(data,'$.from')=? AND received_at>=? "
+            "AND id<>? AND id NOT LIKE 'redraft:%'", (addr, since, f"mail:{mid}")))
 
     def _their_product(self, pid: str, text: str) -> None:
         """They order a product by its name, and it is one we offer here: from now on the talk is about that one (D115). Not once an order is under way."""

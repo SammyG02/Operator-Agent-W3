@@ -1246,3 +1246,15 @@ When the owner's side writes about a week and code can not place it, that person
 Options: longer word lists (the next wording slips through as well), let the model decide alone (it often answers in words and forgets the action), or known words and a question (chosen).
 Cost: more questions to customers and more notes for the owner; English only. Known to be read wrongly still: "Our team lead starts in week 2. We order the pilot." gives week 2; the owner sees that sentence with the order.
 Connects to: S1, S5, D89, D100, D114.
+
+**D116. A message goes out on the person's own channel.** (25 Dec)
+The market's list of channels says whose each one is: `p1_cto_email` belongs to the person, `practice_email` to the marketing hub with an audience of 100. We tried the general one first, with the person's name on it. Now the person's own channel comes first and the general one only when that is refused.
+Nobody is written to first on WhatsApp (the market's rule R9); somebody who can only be reached there is answered there. An answer that says "blocked" counts as not sent, also after a restart, so our records never say that a customer has read something they have not.
+Options: the general channel (one address for all, but it may reach a list), or the person's own (chosen).
+Not shown: the real market taking a message; practice run 1 sent none. Connects to: S5, D114.
+
+**D117. The market's days count from zero, and the same mail under a new id is a repeat.** (25 Dec)
+Slot codes such as "p-d3-1000" name a day of the run. We read the first day as day 1. In practice run 1 the run began on 22 December, and the market's own events said day 4 on the 26th and day 5 on the 27th, so the first day is day 0, and every call time we named was a day early.
+Correcting that showed a second fault in our tests: the same mail came again under another id, after the time of its call had passed, and a second call was booked. Now the very same words from the same person within three days are one mail. A short "Yes, please" may answer another question, so it always counts.
+Options for the repeat: trust the event's id only (the market may send a new one), compare all mails (a second "yes" would be lost), or compare whole mails of 30 characters and more (chosen).
+Cost: somebody who sends the same long mail again on purpose gets no second answer. Connects to: S2, D53, D114.

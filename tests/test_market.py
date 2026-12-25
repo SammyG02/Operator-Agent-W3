@@ -358,6 +358,7 @@ def test_an_outage_told_inside_the_answer_to_an_order(play, committed):    # C16
     r.door.cfg["timing"]["retry_s"] = 0.3
     r.open()
     r.mail("p1")
+    assert until(lambda: any(a["subject"] == "pilot-p1" for a in w.approvals.values()))         # nobody can say yes before we ask
     w.down = {"crm_submit_delivery_order"}
     r.say_yes("pilot-p1")
     assert committed or r.world.leads["p1"]["stage"] != "pilot_ordered"

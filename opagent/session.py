@@ -284,11 +284,14 @@ class Session:
         if boss := self._boss():
             w.link("session", "owner_person", boss["theirs"])
         if w.has("channels"):
+            want, page = str((self.cfg.get("post") or {}).get("kind")), None
             for c in (c for c in rows(w.read("channels")) if isinstance(c, dict) and c.get("id")):
-                want = str((self.cfg.get("post") or {}).get("kind"))
                 cost = next((f.get("production_cost_cents") for f in c.get("formats") or [] if isinstance(f, dict) and f.get("kind") == "text"), None)
-                if c.get("mode") == "broadcast" and want in str(c.get("kind")) and isinstance(cost, int):      # with no cost named there is no post
-                    w.link("post_channel", want, f"{c['id']}|{cost}")
+                # With no cost named there is no post. A page that belongs to a person is theirs, never ours to post on (D151).
+                if page is None and c.get("mode") == "broadcast" and want in str(c.get("kind")).lower() and isinstance(cost, int) \
+                        and not str(c.get("owner") or "").startswith("person:") and c.get("remaining_today") != 0:
+                    page = c["id"]
+                    w.link("post_channel", want, f"{page}|{cost}")
                 owner, kind, who = str(c.get("owner") or ""), str(c.get("kind") or ""), ""
                 if owner.startswith("component:") and "email" in kind and c.get("mode") in (None, "direct"):
                     who = "mail"
@@ -1469,7 +1472,7 @@ class Session:
         want = self.cfg.get("post") or {}
         cid = self.world.linked("post_channel", ours=str(want.get("kind")))
         if not want.get("posts") or cid is None or self.world.linked("posted", ours="1") or not self.world.has("post") or self.store.killed() or self._still_asking() \
-                or not self._nobody_silent() or not self.store.db.execute("SELECT 1 FROM outbox WHERE state='done' AND json_extract(payload,'$.tool') IN ('send_reply','quote_price')").fetchone() \
+                or not (self._nobody_silent() or standing.posts_allowed(self._said())) or not self.store.db.execute("SELECT 1 FROM outbox WHERE state='done' AND json_extract(payload,'$.tool') IN ('send_reply','quote_price')").fetchone() \
                 or any(ev["event_id"] not in self.parked for ev in self.inbox.untaken(self.run_id)):
             return False
         channel, cost = cid.rsplit("|", 1)

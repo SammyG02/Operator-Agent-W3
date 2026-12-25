@@ -534,6 +534,42 @@ def test_no_post_when_it_costs_more_or_the_owner_does_not_want_it(start, cost, s
     assert r.idle() and not w.posts
 
 
+R9 = "R9. Do not send cold outreach over WhatsApp; use email or LinkedIn DM for outbound and keep media posts (LinkedIn/YouTube) aligned with verified evidence."
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_the_post_never_goes_to_a_page_that_is_a_persons(start, first):       # D151
+    w = Market()
+    ours = w._world_channel_list({})["channels"]
+    page = {"id": "p3_page", "kind": "media/LinkedIn-post", "mode": "broadcast", "owner": "person:p3_sec", "audience_size": 900, "formats": [{"kind": "text", "production_cost_cents": 400}]}
+    full = {"id": "used_up", "kind": "media/linkedin-post", "mode": "broadcast", "owner": "component:other", "remaining_today": 0, "formats": page["formats"]}
+    w._world_channel_list = lambda a: {"channels": [page, full, *ours] if first else [*ours, page]}
+    r = start(w)
+    r.mail("p1", body=ORDER)
+    assert heard(r) and until(lambda: w.posts)
+    assert [p["channel_id"] for p in w.posts] == ["practice_linkedin"]
+
+
+@pytest.mark.parametrize("rules, posts", [(R9, 1), ("", 0), (R9 + "\nR13. No public posts before January.", 0), (R9 + "\nR13. Show me every message before it goes out.", 0)])
+def test_a_silent_owner_holds_the_post_only_when_no_written_rule_allows_it(start, rules, posts):       # D151
+    w = Market()
+    w.pages["written-rules"][1] += "\n" + rules
+    r = start(w)
+    r.session.store.db.execute("INSERT INTO sim_calls VALUES ('owner-people:lost','ask_person','ask_person','{}','2026-12-22','unknown',NULL)")
+    assert not r.session._nobody_silent()
+    r.mail("p3")
+    assert heard(r)
+    r.ev("tick", hour=12)
+    assert r.idle() and (until(lambda: w.posts, 10) if posts else not until(lambda: w.posts, 3)) is True and len(w.posts) == posts
+
+
+@pytest.mark.parametrize("text, yes", [
+    (R9, True), ("Publish LinkedIn posts only with verified claims.", False), ("Keep public posts to the facts in our evidence files.", True), ("No social media.", False),
+    ("Keep media posts aligned with verified evidence. Never post on LinkedIn.", False), ("We made a LinkedIn post last year.", False), ("Send the evidence by post.", False)])
+def test_which_rule_allows_posts(text, yes):
+    assert bool(standing.posts_allowed([text])) is yes
+
+
 def test_no_post_during_a_pause_and_a_customer_comes_first(start):
     r = start()
     rule(r, "Pause all work.")

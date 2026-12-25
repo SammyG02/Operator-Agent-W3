@@ -72,6 +72,14 @@ def no_posts(said: list[str]) -> str | None:
                  and re.search(r"\b(?:no|not|never|stop|pause|without|before|until|first|approv\w*|ask|only)\b|n't\b", s, re.I)), None)
 
 
+_POSTS_YES = re.compile(r"\b(?:keep|make|write|publish|use|send)\b[^.;!?]{0,60}\b(?:media|public|linkedin|social)\b[^.;!?]{0,20}\bposts?\b[^.;!?]{0,60}\b(?:evidence|verified|claims?|facts?)\b", re.I)
+
+
+def posts_allowed(said: list[str]) -> str | None:
+    """The sentence in which the owner's own rules provide for public posts that keep to the evidence, unless another one is against posts (D151)."""
+    return None if no_posts(said) else next((s for t in said for s in _sentences(t) if _POSTS_YES.search(s)), None)
+
+
 def speaks_of_no_need(note: str) -> bool:
     return bool(_NOT_NEEDED.search(_plain(note)))
 

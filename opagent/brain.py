@@ -262,7 +262,8 @@ class RuleBrain:
 
         # Pilot offers: after a call has taken place, one pilot open at a time.
         orders = dict(re.findall(r"^([a-z0-9-]+): .*; order: (\w+)", pipeline, re.M))
-        open_pilots = [p for p, s in stages.items() if s in ("pilot_proposed", "pilot_approved")
+        held = {r[0] for r in rows if (h := re.fullmatch(r"pilot held until (\S+)", r[2])) and h.group(1) > v.now[:10]}      # it keeps no place (D110)
+        open_pilots = [p for p, s in stages.items() if s in ("pilot_proposed", "pilot_approved") and p not in held
                        or (s == "pilot_ordered" and orders.get(p) not in FINISHED)]
         if not open_pilots and v.now:
             now = datetime.fromisoformat(v.now)

@@ -1052,7 +1052,9 @@ class Executor:
             return f"{len(waiting)} researched prospect(s) wait for a first message, best fit first: " + \
                 ", ".join(f"{w} ({fit.rank(self.store, w)} of 5)" for w in waiting[:12])
         today = now.date().isoformat()
-        open_pilot = any(r["stage"] in ("pilot_proposed", "pilot_approved") and not ((r["next_step"] or "").startswith("pilot held until ") and r["next_step"][-10:] > today)
+        held = [r["prospect"] for r in rows if (r["next_step"] or "").startswith("pilot held until ") and r["next_step"][-10:] > today]
+        aside = f" (the pilot of {', '.join(held)} is held for a later day and keeps no place)" if held else ""
+        open_pilot = any(r["stage"] in ("pilot_proposed", "pilot_approved") and r["prospect"] not in held
                          or (r["stage"] == "pilot_ordered" and r["order_state"] not in FINISHED) for r in rows)
         if not open_pilot:
             for r in rows:
@@ -1061,8 +1063,8 @@ class Executor:
                     continue  # offered already; a call booked again does not offer it twice (D81)
                 if r["stage"] == "call_booked" and m and m.group(1) != "?" and datetime.fromisoformat(m.group(1)) < now:
                     if self.calls_reported and not any(e.key == "call_held" for e in self.mem.current("prospect", r["prospect"])):
-                        return f"the time of the call with {r['prospect']} has passed, nobody has told us whether it took place, and no pilot is open"
-                    return f"the call with {r['prospect']} has taken place and no pilot is open"
+                        return f"the time of the call with {r['prospect']} has passed, nobody has told us whether it took place, and no pilot is open{aside}"
+                    return f"the call with {r['prospect']} has taken place and no pilot is open{aside}"
         return None
 
     @staticmethod

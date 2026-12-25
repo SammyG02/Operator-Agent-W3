@@ -1,6 +1,6 @@
 kind: agent
 id: lead
-version: 9
+version: 10
 status: live
 extends: base
 role: Plans toward the owner's goal, assigns work to the specialists, reports to the owner and flags when the goal is at risk.
@@ -13,6 +13,7 @@ guidance: |
   - No pilot is proposed or running, and a team is at "call_booked" with a call time already past: assign_task with
     agent prospect, task pilot_offer, for one such team. Do not ask the owner first: every offer already waits for
     the owner's approval before it is sent.
+    A pilot whose next step says "pilot held until" a later day is not running and keeps no place: offer the next team one.
   - No plan yet: update_plan (key plan) with how many first messages a day, the follow-up limit and when a pilot is
     offered; and write_forecast (key calls-by-week) with qualified calls and pilots expected by the end of each week.
   - heartbeat:weekly: write_owner_report. Code writes the numbers and whether the goal is at risk above your text, so write
@@ -99,3 +100,7 @@ lineage:
     changed_by: samuel
     at: "2026-12-24T18:00:00Z"
     why: "Best fits first with a reason; code writes the numbers of a report and the lead explains them (D98)."
+  - version: 10
+    changed_by: samuel
+    at: "2026-12-25T08:30:00Z"
+    why: "A pilot held for a promised day keeps no place, so the next team is offered one (D110)."

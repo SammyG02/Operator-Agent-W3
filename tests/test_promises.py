@@ -124,6 +124,21 @@ def test_a_team_with_no_date_is_not_slowed_down_and_a_held_one_keeps_no_place():
     assert "juniper" not in (before or "") and "juniper" in (after or "")
 
 
+def test_the_lead_offers_the_next_team_a_pilot_while_one_is_held():
+    from opagent.brain import RuleBrain
+    ex, store, mem, svc = team()
+    store.upsert_prospect("juniper", "Juniper", NOW.isoformat(), product="delivery-harness", stage="call_booked")
+    store.set_next_step("juniper", f"call at {(NOW - timedelta(days=1)).isoformat()}", NOW.isoformat())
+    mem.write("work", "business", "plan", "plan", "Plan v1", source="hb", source_kind="agent", at=NOW.isoformat())
+    ex.model = RuleBrain()
+
+    def offered(n, held):
+        store.set_next_step(TEAM, f"pilot held until {held}", NOW.isoformat())
+        out = ex.step("lead", f"hb:{n}", "heartbeat", {"kind": "hourly"}, NOW)
+        return [a["args"]["prospect"] for a in out["actions"] if a["args"].get("task") == "pilot_offer"]
+    assert offered(1, NOW.date().isoformat()) == [] and offered(2, DAY) == ["juniper"]
+
+
 @pytest.mark.parametrize("words", ["We have a code freeze from 10 to 20 January; a pilot must start after that.", "Apologies, we need to push the pilot start by a week.",
                                    "We can begin on 4 February.", "The pilot can only start after our quarter closes.", "Please don't start before March.",
                                    "We can't take on outside work until February.", "Nothing new before the holiday, please.", "We are only free from April.", "The earliest we could begin is 1 March."])

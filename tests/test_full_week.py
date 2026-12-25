@@ -92,7 +92,7 @@ def test_the_compaction_check_still_sees_a_missing_open_promise(tmp_path):
     from opagent.store import Store
     mem = Memory(Store(":memory:"))
     e = mem.commit("a", "start", "nothing starts before then", by="us", source="m", at="2027-01-05T08:00:00+00:00")
-    step = {"step_id": "s1:prospect:a", "agent_id": "prospect", "compacted": {}, "at": "2027-01-06T08:00:00+00:00", "context": {"prompt": "nothing here"}}
+    step = {"step_id": "s1:prospect:a", "agent_id": "prospect", "compacted": {"notes_folded": 2}, "at": "2027-01-06T08:00:00+00:00", "context": {"prompt": "nothing here"}}
     run = SimpleNamespace(db=mem.db, traces=lambda: [step])
     assert not c_compaction_keeps_commitments(run)["pass"]
     mem.close_commitment(e.id, "kept", source="order", at="2027-01-05T20:00:00+00:00")

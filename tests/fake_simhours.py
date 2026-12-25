@@ -41,6 +41,10 @@ COMPANIES = [
 ]
 
 
+class Error(dict):
+    """An answer sent with isError true."""
+
+
 def _tool(name: str, props: dict[str, Any], required: list[str]) -> dict[str, Any]:
     return {"name": name, "inputSchema": {"type": "object", "properties": props, "required": required}}
 
@@ -172,7 +176,7 @@ class FakeSimHours:
                         self.close_connection = True
                         self.connection.close()
                         return None
-                    result = {"content": [{"type": "text", "text": json.dumps(out)}], "isError": False}
+                    result = {"content": [{"type": "text", "text": json.dumps(out)}], "isError": isinstance(out, Error)}
                 self._send(200, {"jsonrpc": "2.0", "id": body["id"], "result": result})
 
             def _send(self, code, data):

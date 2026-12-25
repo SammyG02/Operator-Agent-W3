@@ -11,10 +11,12 @@ import http.client
 import json
 import re
 import threading
+import time
 from typing import Any
 from urllib.parse import urlsplit
 
 PROTOCOL = "2025-06-18"
+IDLE_S = 45     # Sim Hours closed a connection that had been unused for 75 s and kept one for 62 s (practice run 1): ours is replaced before that
 _TEMPORARY = re.compile(r"unavailable|temporar|timed? ?out|try again|rate.?limit|brownout|overloaded|too many|slow down", re.I)
 _STATUS = re.compile(r"(?<![\w-])(429|50[0234])(?![\w-])")  # only a code on its own, never part of an id
 
@@ -31,6 +33,17 @@ class McpError(Exception):
 
 def _over(text: str) -> bool:
     return bool(re.search(r"run_ended|run has ended|token_expired|run_closed", text))
+
+
+def _fault(data: Any) -> McpError | None:
+    """An outage told inside an ordinary answer: {"error": "service_unavailable", "status": 503} (D114). Sim Hours may have done the work
+    before that answer, so it counts as sent: the call is made again only with the same key."""
+    if not isinstance(data, dict) or not data.get("error") or not isinstance(data.get("status"), int) or data["status"] < 400:
+        return None
+    e = _refusal(json.dumps(data))
+    e.temporary = not e.over and (data["status"] >= 500 or data["status"] in (408, 429))
+    e.sent = data["status"] >= 500
+    return e
 
 
 def _refusal(text: str) -> McpError:
@@ -66,6 +79,7 @@ class McpClient:
         self._session: str | None = None
         self._ready = False
         self._id = 0
+        self._used = 0.0
 
     # ---- one HTTP exchange ---------------------------------------------------------------------------------------
     def _post(self, body: dict[str, Any], timeout: float) -> dict[str, Any] | None:
@@ -78,6 +92,8 @@ class McpClient:
             headers["MCP-Protocol-Version"] = PROTOCOL
         path = (self.url.path or "/") + (f"?{self.url.query}" if self.url.query else "")
         sent = False
+        if self._con is not None and time.monotonic() - self._used > IDLE_S:
+            self._drop()
         try:
             if self._con is None:
                 self._con = kind(self.url.hostname, self.url.port, timeout=timeout)
@@ -87,6 +103,7 @@ class McpClient:
             self._con.request("POST", path, json.dumps(body), headers)
             r = self._con.getresponse()
             raw = self._read(r, body.get("id"))
+            self._used = time.monotonic()
         except (OSError, http.client.HTTPException, AttributeError) as e:
             self._drop()
             raise McpError(f"no answer: {type(e).__name__}", temporary=True, sent=sent) from None
@@ -179,7 +196,11 @@ class McpClient:
                 data = json.loads(text)
             except ValueError:
                 data = text
+        if fault := _fault(data):
+            raise fault
         data = unwrap(data)
+        if fault := _fault(data):
+            raise fault
         if r.get("isError"):
             raise _refusal(data if isinstance(data, str) else json.dumps(data))
         return data

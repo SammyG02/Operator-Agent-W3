@@ -22,6 +22,7 @@ from .store import Store
 
 SETTINGS = "simhours.yaml"
 _SECRET = re.compile(r"token|secret|password|authorization|headers", re.I)
+_COUNTS = re.compile(r"tokens(?:_details)?$", re.I)      # "prompt_tokens": 812 is a number we need, not a key
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sim_calls (
@@ -50,7 +51,8 @@ class RunOver(Exception):
 
 def redact(x: Any) -> Any:
     if isinstance(x, dict):
-        return {k: "<redacted>" if _SECRET.search(str(k)) else redact(v) for k, v in x.items()}
+        return {k: "<redacted>" if _SECRET.search(str(k)) and not (_COUNTS.search(str(k)) and not isinstance(v, str)) else redact(v)
+                for k, v in x.items()}
     return [redact(v) for v in x] if isinstance(x, list) else x
 
 

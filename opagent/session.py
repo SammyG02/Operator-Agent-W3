@@ -34,8 +34,11 @@ from .world import SETTINGS, Calendar, Delivery, Mail, Refused, RunOver, World, 
 # A sentence that names a company beside words like these is about leaving it alone: contact waits for the owner.
 _LEAVE = re.compile(r"\b(?:do not|don't|never|stop|avoid|not to|no more)\b.{0,60}\b(?:contact|write|e-?mail|message|approach|call|sell|pitch|"
                     r"outreach)\b|\bleave\b.{0,40}\balone\b|off[- ]limits|do[- ]not[- ]contact|hands off", re.I)
-_PAUSE = re.compile(r"^\W*(?:please\s+)?(?:stop|pause|halt|freeze)\s+(?:everything|all (?:outreach|contact|messages|sending|work))\b(?!\s+to\b)", re.I)
-_RESUME = re.compile(r"^\W*(?:please\s+)?(?:resume|restart|unpause|carry on)\b", re.I)
+_AT_ONCE = r"^\W*(?:(?:effective|starting|as of)?\s*(?:now|immediately|today|right away)\s*[:,\u2013-]*\s*)?(?:please\s+)?"
+_ALL_WORK = r"(?:outreach|contact(?:ing)?|messages?|messaging|sending|work|orders?|ordering|e-?mails?|activity|sales)"
+_PAUSE = re.compile(_AT_ONCE + rf"(?:(?:stop|pause|halt|freeze|hold)\s+(?:everything|(?:all )?(?:the |your |our )?{_ALL_WORK}(?:(?:,| and| or)+ (?:all )?{_ALL_WORK})*)|(?:do not|don't) (?:send|do|contact) (?:anything|anyone|anybody|any more messages|any messages))\b"
+                    r"(?!\s+(?:to|with|for|on|about|from|over|above|under|at|in)\b)|^\W*(?:stop|pause|halt)\W*$", re.I)
+_RESUME = re.compile(_AT_ONCE + r"(?:resume|restart|unpause|carry on)\b(?!\s+(?:all )?\w+\s+(?:to|with)\b)", re.I)
 HOOK = "hook:"                  # events that came as the market's web messages, not through `deliver`
 _WAY = ["submitted", "queued", "accepted", "planned", "building", "testing", "in_review", "live"]
 _DONE = {"live", "delivered", "completed", "complete", "done", "finished", "accepted_by_customer"}
@@ -48,6 +51,10 @@ DISCOVERY = (("rules", None, "Which rules does the written brief leave out?"),
 NEEDS = "What do you need from us, and what could you not do without?"
 
 
+# What may stand beside an order in a sentence about it, more than the words that may give the order.
+_BESIDE_ORDER = pages.PLAIN | frozenset("""this that it these those great perfect good looks sounds works fine best regards cheers all everything team week's soon asap possible possibly send me confirmation
+confirmed confirm invoice invoices details information about more much very really kind regards again quick thing pilot's fits fit what who how does do you offer ordered as discussed described above below per mentioned
+price listed usd dollars paid pay by card transfer on in time done helps help useful interesting""".split())
 _START = re.compile(r"\b(?:weeks?|start\w*|begin\w*|how soon|when (?:can|could|would|do|will))\b", re.I)
 _OURS_ONLY = re.compile(r"\s*[(\[]?\blimit-\d+\b[)\]]?")       # our own numbers for what we do not have mean nothing to anybody else
 
@@ -200,6 +207,8 @@ class Session:
         saved = self.dir / "business.json"
         if saved.exists():      # after a restart: the same business, never read again
             self.business = json.loads(saved.read_text())
+            if (kept := self.dir / "pages.json").exists():      # else the products' names are unknown after a restart (D137)
+                self.pages = json.loads(kept.read_text())
             reg = registry_mod.load(self.dir / f"registries-v{self.business['version']}")
             if reg.errors:
                 raise ValueError("; ".join(reg.errors)[:500])
@@ -294,6 +303,7 @@ class Session:
             parts.append(json.dumps(self.view, indent=1))
         text = "\n\n".join(p for p in parts if p)[:40000]
         (self.dir / "brief.md").write_text(text)
+        (self.dir / "pages.json").write_text(json.dumps(self.pages))
         return text
 
     def _write(self, records: dict[str, Any], version: int, why: str) -> Any:
@@ -880,6 +890,8 @@ class Session:
             return False
         note = str(pick(a, "note", "reason", "comment", "message", "feedback") or "")
         verdict = self._meant(ours, verdict, note)
+        if verdict is None:
+            return False
         before = self.store.approval(ours)
         if before is not None and before["state"] in ("approved", "refused") and verdict != (before["state"] == "approved"):
             self._notice(f"decision:{eid}", f"A second decision on {ours} came after it was already {before['state']}; the first one stands.")
@@ -896,18 +908,30 @@ class Session:
         text = pick(p, "new_rule", "text", "message", "change", "description", "summary", "note", "body", "instruction")
         text = text if isinstance(text, str) else json.dumps(p)
         if not self.store.db.execute("SELECT 1 FROM traces WHERE step=?", (f"owner-change:{eid}",)).fetchone():
-            if _PAUSE.search(text) or _RESUME.search(text):
-                self.store.set_kill(bool(_PAUSE.search(text)), at, "owner")
-                what = "the owner paused all work" if _PAUSE.search(text) else "the owner resumed the work"
-            elif (day := p.get("effective_day")) and isinstance(day, int) and day > (now - self.origin).days + 1 and not re.search(r"\b(?:now|immediately|today)\b", text, re.I):
+            day, parts = p.get("effective_day"), re.split(r"(?<=[.!?;])\s+|\n", text.replace("\u2019", "'"))
+            day = int(day) if str(day or "").strip().isdigit() else None
+            stop, go_on = any(map(_PAUSE.search, parts)), any(map(_RESUME.search, parts))
+            if stop or go_on:
+                self.store.set_kill(stop, at, "owner")
+                what = "the owner paused all work" if stop else "the owner resumed the work"
+            if (stop or go_on) and not money_in(text) and not any("price" in k for k in p):       # a price in the same message counts too (D137)
+                pass
+            elif day and day > (now - self.origin).days + 1 and not re.search(r"\b(?:now|immediately|today)\b", text, re.I):
                 self.world.link("later_change", eid, json.dumps(p))     # applied on its day, not before (D130)
                 self._notice(f"later:{eid}", f"Your change counts from day {day} on, so nothing changes before: \"{text[:200]}\"")
                 what = f"kept until day {day}"
             else:
-                version = self.business["version"]
-                what = self._change_business(p, text)
-                if self.business["version"] != version:
-                    self.world.link("change_applied", f"change:{eid}", "yes")
+                was = self._prices(self.business["records"])
+                what = self._change_business({**p, "effective_day": day} if day else p, text)
+                now_is = self._prices(self.business["records"])
+                moved = next((v for k, v in now_is.items() if v != was.get(k)), None)
+                pid = p.get("product_id")
+                if pid and all(q.get("their_id") not in (None, pid) for q in self.business["records"]["products"]):
+                    self.world.link("change_applied", f"change:{eid}", "other product")
+                elif moved is None and (same := briefing.plain_price(text, self._our_names(), [])) and same[1] in now_is.values():
+                    self.world.link("change_applied", f"change:{eid}", f"{same[1]:g}")      # it says again what is already in force
+                elif moved is not None:
+                    self.world.link("change_applied", f"change:{eid}", f"{moved:g}")
                 self.mem.write("business", "business", "rule_learned", f"change:{eid}", text[:1200], source="owner change",
                                source_kind="owner", at=at)
                 self._leave_alone()
@@ -919,23 +943,30 @@ class Session:
     def _later_changes(self) -> None:
         for r in self.store.db.execute("SELECT ours, theirs FROM sim_links WHERE kind='later_change' AND theirs<>'done'").fetchall():
             p = json.loads(r["theirs"])
-            if (self.clock - self.origin).days >= p["effective_day"]:
+            if (self.clock - self.origin).days + 1 >= int(p["effective_day"]):
                 self._owner_change(f"{r['ours']}:due", {k: v for k, v in p.items() if k != "effective_day"})
                 self.world.link("later_change", r["ours"], "done")
 
     def _price_doubt(self, pid: str | None, product: str | None) -> str | None:
         """The owner's words that may give this team another price than the one in force, newest first, until a change that code has applied (D130)."""
-        for e in sorted((e for e in self.mem.current("business", "business", "rule_learned") if e.key.startswith("change:")), key=lambda e: e.at, reverse=True):
-            part = briefing.partial(e.value)
-            if part and (rule := briefing.sizes(part)) and briefing.only_size(part) and (size := self._size(pid)) is not None and not briefing.fits_size(rule, size):
+        for e in sorted((e for e in self.mem.current("business", "business", "rule_learned") if e.key.startswith("change:")), key=lambda e: (e.at, e.id), reverse=True):
+            applied = self.world.linked("change_applied", ours=e.key)
+            if applied == "other product":
                 continue
-            if part:
+            part = briefing.doubt(e.value, self._our_names(), float(applied) if applied else None)
+            if part and (rule := briefing.sizes(part)) and briefing.only_size(part) and (size := self._size(pid)) is not None and not briefing.fits_size(rule, size):
+                part = None         # clearly not for them
+            if part or applied:
                 return part
-            if self.world.linked("change_applied", ours=e.key):
-                return None
-            if briefing.about_price(e.value):
-                return e.value
         return None
+
+    def _our_names(self) -> list[str]:
+        """What the products of this run's own entry are called; another product of the owner's is not ours to price."""
+        return [str(n) for q in self.business["records"]["products"] for n in (q["name"], q.get("their_id"), str(q.get("their_id") or "").replace("-", " "), q.get("called")) if n]
+
+    @staticmethod
+    def _prices(records: dict[str, Any]) -> dict[tuple[str, str], float]:
+        return {(q["name"], k): float(q[k]["amount"]) for q in records["products"] for k in ("price", "pilot_price") if k in q}
 
     def _size(self, pid: str | None) -> int | None:
         """How many people the market's record says work there."""
@@ -1077,7 +1108,9 @@ class Session:
             return "more than one person there has written"
         since, live = [w["text"] for w in wrote[n:]], self._pilot_cents(p["product"])
         since += [e.value for e in self.mem.current("prospect", p["prospect"], "fact") if e.key.startswith("asked:")]      # what they told us when we asked (D123)
-        if held := next(filter(None, map(standing.holds_back, since)), None):
+        known = lambda s: pages.understood(s, _BESIDE_ORDER, self.ex.names)
+        if held := next(filter(None, [*map(standing.holds_back, since), *(standing.about_the_order(w["text"], known) for w in wrote[n:]),
+                                      *(standing.others_agree(w["text"]) for w in wrote[:n])]), None):
             return f"they wrote: \"{held[:200]}\""
         if any(guard.discount_asked(w["text"]) for w in wrote) or any(round(m * 100) != live for t in since for m in money_in(t)):
             return "they speak of another price"
@@ -1223,14 +1256,21 @@ class Session:
                 got = {**got, **got["approval"]} if isinstance(got, dict) and isinstance(got.get("approval"), dict) else got
                 if isinstance(got, dict) and (v := _verdict(got)) is not None:
                     note = str(pick(got, "note", "reason_decided", "comment") or "")
+                    v = self._meant(ap["id"], v, note)
+                    if v is None:
+                        continue
                     self.ex.receive(f"dec:{ap['id']}", "owner_decision", self.clock,
-                                    {"approval": ap["id"], "approved": self._meant(ap["id"], v, note), "by": "samuel", "note": note[:1000]}, self.clock)
+                                    {"approval": ap["id"], "approved": v, "by": "samuel", "note": note[:1000]}, self.clock)
 
-    def _meant(self, ours: str, verdict: bool, note: str) -> bool:
+    def _meant(self, ours: str, verdict: bool, note: str) -> bool | None:
         """"Not approved: an order at the price in force needs no approval" is no refusal of the order (D118). It counts as a yes to this one
         order, which is checked again in full before it is placed; never for a message, never after a trick, and never where a rule asks for a yes."""
         ap = self.store.approval(ours)
         a = json.loads(ap["proposal"]) if ap is not None else {}
+        live = (self._pilot_cents(a.get("product")) or 0) / 100
+        if verdict and a.get("tool") == "submit_order" and (tied := standing.tied_yes(note, live)):       # None: it goes on waiting (D137)
+            self._notice(f"tied:{ours}", f"The yes to the order for {a.get('prospect')} has a condition that code can not check: \"{tied[:200]}\". The order waits; say yes without it when it is met.")
+            return None
         if not verdict and a.get("tool") == "submit_order" and not standing.not_needed(note) and standing.speaks_of_no_need(note):
             self._notice(f"refused:{ours}", f"The order for {a.get('prospect')} was refused with a note that also says an order may need no approval. The refusal "
                          f"stands: \"{note[:300]}\". Say so in plain words if it should go ahead.")

@@ -72,7 +72,7 @@ def slot_time(code: str, day0: datetime) -> datetime | None:
 # ---- what code may act on alone (D115) --------------------------------------------------------------------------------
 # Code acts on a customer's sentence only when it knows every word in it. One strange word ("another vendor", "last year") and it only asks
 # or tells the owner. Lists of forbidden words can not be complete; with a list of known words, a word we never thought of leads to a question.
-_PLAIN = frozenset("""a an the and or so also then now yes ok okay hi hello thanks thank you please we i us our me it is are be for to of in on at by with from this that your
+PLAIN = _PLAIN = frozenset("""a an the and or so also then now yes ok okay hi hello thanks thank you please we i us our me it is are be for to of in on at by with from this that your
 let's lets go ahead start starting starts begin beginning order ordering book booking take run do get started proceed move forward ready happy glad want wants like would we'd i'd we'll i'll need
 pilot standard week weeks next first one can could may will price listed brief's brief product agreed schedule arrange set up have call meeting jump hop us time slot""".split())
 _ASKED = frozenset("""a an the and or so also then yes hi hello thanks please we i us our it is are there any be for to of in on at with your you do does did have has hold offer support
@@ -86,6 +86,7 @@ def understood(text: str, known: frozenset[str] = _PLAIN, names: list[str] = ())
     """Every word is one we know: no other company, person, time or condition can hide in the sentence. Figures and product names count as known."""
     for n in sorted(filter(None, names), key=len, reverse=True):
         text = re.sub(rf"(?<!\w){re.escape(n)}(?!\w)", " ", text, flags=re.I)
+    text = re.sub(r"\b(weeks?)[ -](?:one|two|three|four|five|six|seven|eight|nine|ten)\b", r"\1", text, flags=re.I)
     return all(w in known for w in re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", text.replace("\u2019", "'").lower()))
 
 
@@ -161,6 +162,7 @@ _NTH = {w: n for n, w in enumerate("first second third fourth fifth sixth sevent
 _N = r"(?:\d{1,2}(?!\d|[.,]\d)|" + "|".join(_COUNT) + r")\b"
 _WEEKS = re.compile(rf"\b(?:weeks?|wks?)[ -]?(?:no\.? ?|number )?({_N})((?:\s*(?:,\s*(?:and|or)|,|and|or|&|to|-|\u2013|through|/)\s*(?:weeks?[ -]?|wks?[ -]?)?{_N})*)", re.I)
 _NTH_WEEK = re.compile(rf"\b({'|'.join(_NTH)}|\d{{1,2}}(?:st|nd|rd|th)) week\b(?! (?:of|in) )", re.I)
+_CALENDAR = re.compile(rf"\b(?:calendar|iso) (?:week|wk)|\b(?:kw|cw)[ -]?\d|\bweeks? ?{_N} (?:of|in) (?:the (?:year|month)|(?:next|this) (?:month|year)|20\d\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", re.I)
 _TOKEN = re.compile(r"<([\d ]+)>")
 _ABOUT = r"\b(?:start|begin|kick|launch|onboard|pilot|order|works?\b|suits?\b|fine\b|prefer|best\b|better\b|agreed\b|make (?:it|that)\b|let'?s\b|go live)"
 _SHORT = frozenset("then in for how about the from it is be to at so and would great good perfect thanks thank you sounds us we please yes ok okay no".split())
@@ -194,6 +196,8 @@ def read_week(messages: list[str], week_now: int, weeks: list[int] | None = None
     or a "not" beside the only one, is a question to them and never a guess."""
     mentioned: set[int] = set()
     for n, text in reversed(list(enumerate(messages))):
+        if _CALENDAR.search(text):      # a week of the year or of a month, not of this run (D136)
+            return None, True
         wrote = weeks[n] if weeks else week_now         # "next week" counts from the day they wrote it (D131)
         text = _weeks_as_tokens(text)
         if not re.search(r"\bwhy not\b", text, re.I):       # "week 3, not week 2" leaves one week

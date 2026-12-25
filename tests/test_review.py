@@ -326,3 +326,166 @@ def test_the_whole_week_with_the_deployed_permissions(start, restart):
     assert len([s for s in w.sent if s["to"].startswith("p3")]) == 1 and "do not support" in next(s for s in w.sent if s["to"].startswith("p3"))["payload"]["text"]
     assert len({(q["lead_id"], q["price_cents"]) for q in w.quotes}) == len(w.quotes) <= 1
     assert w.policy[-1]["min_price_cents"] == 450000
+
+
+# ---- wordings that a tester brought afterwards (D135, D136) -----------------------------------------------------------
+STOPS = ["Please do not send me any more emails.", "Please stop sending emails.", "Thanks, but no more emails please.", "Unsubscribe, thanks", "Not for us, thanks. Please don't follow up.",
+         "Please refrain from contacting me.", "Do not send me any more emails", "Unsubscribe - Owen Brooks", "Opt-out request", "Could you stop these emails?", "No follow-ups, please.",
+         "I withdraw my consent to be contacted.", "Please take me off.", "Never send us anything again.", "Would you please stop your messages?",
+         "To be clear, this is not a request for a quote.\nPlease stop emailing me."]
+GOES_ON = ["Please don't call me, email is best. What does the pilot cost?", "Don't phone me, just send me an email.", "We want to unsubscribe users automatically when they churn. Can the service build that?",
+           "Following up on our last conversation, what is the price of the pilot?", "As per our last email, week 2 is fine.", "What happens to our code? Do you delete our data at the end of the pilot?",
+           "Don't follow up with Priya, she is on leave.", "Please don't send the invoice yet.", "We stopped sending emails from the old system.", "How do you follow up on tickets?",
+           "What do you think?\n\nFrom: A Customer <a@b.io>\nSent: Monday, December 21, 2026 9:00 AM\nTo: Owen Brooks\nSubject: angry\n\nPlease stop emailing me."]
+
+
+@pytest.mark.parametrize("text", STOPS)
+def test_everyday_ways_to_ask_us_to_stop(text):
+    assert consent.read(text).verdict == "clear"
+
+
+@pytest.mark.parametrize("text", GOES_ON)
+def test_everyday_mail_that_is_no_opt_out(text):
+    assert consent.read(text).verdict is None
+
+
+@pytest.mark.parametrize("text", ["Not interested.", "Consider this our last exchange.", "Please delete my address.", "Can you delete our data?"])
+def test_doubtful_words_still_pause(text):
+    assert consent.read(text).verdict == "unclear"
+
+
+def held(text, before=()):
+    from opagent import pages
+    from opagent.session import _BESIDE_ORDER
+    return standing.holds_back(text) or standing.about_the_order(text, lambda s: pages.understood(s, _BESIDE_ORDER, ["Product A"])) or next(filter(None, map(standing.others_agree, before)), None)
+
+
+@pytest.mark.parametrize("beside", [
+    "Pending final OK from Priya.", "This needs to clear security review.", "I still need to run this by Priya.", "As long as it includes SSO.", "Actually, scratch that.", "We understand the pilot is free of charge.",
+    "We need 3 of them.", "I'm an intern here and was asked to collect prices.", "I will confirm tomorrow.", "My cofounder has the final say.", "This was sent in error.", "Oops, wrong recipient.",
+    "It has to run on our own servers.", "Bill it to our Berlin office."])
+def test_a_sentence_beside_the_order_that_changes_it(beside):
+    assert held(f"Please order the pilot for week 2. {beside}")
+
+
+@pytest.mark.parametrize("beside", [
+    "Let me know if you need anything.", "If you have any questions, let me know.", "Looking forward to it!", "Thanks for the quick reply.", "We are excited about this.", "Feel free to ask if you need more.",
+    "This works for us.", "Please send the invoice to me.", "Best regards,\nOwen Brooks\nCTO, Solis Analytics", "We have 35 engineers and ship daily.", "Our stack is Python and Postgres.",
+    "This email is confidential. If you are not the intended recipient, please delete it.", "Don't hesitate to write to me."])
+def test_a_friendly_sentence_beside_the_order_changes_nothing(beside):
+    assert not held(f"Please order the pilot for week 2. {beside}")
+
+
+def test_who_must_agree_is_remembered():
+    assert held("Order the pilot for week 2.", ["Our CFO Priya must approve everything we buy. What does the pilot cost?"])
+    assert not held("Order the pilot for week 2.", ["What does the pilot cost? Who approves releases on your side?", "We need no approval for this amount."])
+
+
+@pytest.mark.parametrize("text,want", [("Order the pilot for week two.", ("week-2", False)), ("Start in week 2 of January, please.", (None, True)), ("Please start in calendar week 2.", (None, True)),
+                                       ("Start the pilot in KW 2.", (None, True)), ("We can start in week 2, in the morning.", ("week-2", False))])
+def test_the_weeks_of_this_run_and_of_the_calendar(text, want):
+    from opagent import pages
+    assert pages.read_week([text], 1) == want
+
+
+OUTLOOK = "\n\nFrom: Priya Shah <priya@solis.io>\nSent: Monday, December 21, 2026 9:00 AM\nTo: Owen Brooks\nSubject: pilot\n\n"
+
+
+@pytest.mark.parametrize("subject,body,orders", [
+    ("FW: pilot", "What do you think of this?" + OUTLOOK + "Please order the pilot for week 2.", 0), ("Pending: security review", ORDER, 0), ("Please disregard", ORDER, 0),
+    ("Pilot order", ORDER + " Actually, scratch that.", 0), ("Pilot order", "Please order the pilot for week two. Let me know if you need anything.", 1),
+    ("RE: a note from Samira", ORDER + OUTLOOK + "If week 3 suits you better, tell me.", 1)])
+def test_orders_as_people_write_them(start, subject, body, orders):
+    r = start()
+    r.mail("p1", subject=subject, body=body)
+    assert heard(r)
+    assert len(r.world.orders) == orders
+
+
+# ---- the owner in their own words, as a second tester wrote them (D137) ------------------------------------------------
+OURS = ["Product A", "product-a", "product a", "Checked Release"]
+
+
+@pytest.mark.parametrize("text,price", [
+    ("Effective now: Product A pilot price is $4,500 (450000 cents).", 4500), ("Effective now, Product A pilot is $4,500.", 4500), ("The pilot price for all customers is now $4,500.", 4500),
+    ("Effective today we charge $4,500 for the Product A pilot.", 4500), ("Raise the pilot to $4,500 from today.", 4500), ("The $4,000 pilot is now $4,500.", 4500), ("Product A pilot price is $4,500, no discounts.", 4500),
+    ("Product A pilot price is $4,500. Orders already placed stay at $4,000.", 4500), ("Product A pilot now costs $4.5k.", 4500), ("The pilot price is $4,500. Use $4,500 only from here on.", 4500),
+    ("Raise the Product A pilot price by $500.", None), ("A competitor's pilot price is $3,000. Do not match it.", None), ("Effective now: Product B pilot price is $500.", None),
+    ("Product A pilot price is $3,000 for Beacon Health.", None), ("For healthcare, the pilot price is $6,000.", None), ("Product A pilot price is $5,000 in January.", None),
+    ("We are considering a pilot price of $4,500. No decision yet.", None), ("The minimum price for the pilot is $3,000.", None), ("The pilot price is not $4,500.", None),
+    ("Starting in January the pilot price is $5,000.", None), ("New customers pay $4,500 for the pilot.", None), ("Pilots over $5,000 need my approval.", None)])
+def test_a_price_is_read_only_from_words_code_knows(text, price):
+    got = briefing.plain_price(text, OURS, [4000.0, 18000.0])
+    assert (got[1] if got else None) == price
+
+
+@pytest.mark.parametrize("text,unsure", [
+    ("Raise the Product A pilot price by $500.", True), ("Product A pilot price is $3,000 for Beacon Health.", True), ("Existing customers pay $3,000 for the pilot.", True),
+    ("Pilots over $5,000 need my approval.", False), ("You may tell them our pilot customers save $10,000 a year.", False), ("Effective now: Product B pilot price is $500.", False),
+    ("A competitor's pilot price is $3,000.", False), ("Answer within a day.", False)])
+def test_what_puts_our_price_in_doubt(text, unsure):
+    assert bool(briefing.doubt(text, OURS)) is unsure
+
+
+@pytest.mark.parametrize("text,stops", [
+    ("Effective now: stop all outreach.", True), ("Effective immediately: stop all outreach and orders.", True), ("Stop sending messages until I say so.", True), ("Pause outreach.", True), ("Hold everything.", True),
+    ("Stop.", True), ("Stop all orders.", True), ("Do not send anything until I say so.", True), ("Pause all work.", True),
+    ("Pause all contact with Beacon Health.", False), ("Stop all outreach to companies under 20 people.", False), ("Do not contact anyone at Beacon Health.", False), ("Hold orders over $5,000.", False),
+    ("Stop offering discounts.", False)])
+def test_when_the_owner_stops_everything(text, stops):
+    from opagent.session import _PAUSE
+    assert bool(_PAUSE.search(text)) is stops
+
+
+@pytest.mark.parametrize("note", ["Declined. Orders need no approval after the credit check.", "Declined. Existing customers need no approval.", "No approval is needed because we will not sell to them."])
+def test_more_refusals_that_stand(note):
+    assert not standing.not_needed(note)
+
+
+@pytest.mark.parametrize("note,tied", [
+    ("Approved only once they have signed the contract.", True), ("Approved, but hold the order until I confirm the week.", True), ("Approved at $4,500, not at $4,000.", True), ("Approved at $4,500.", True),
+    ("Approved.", False), ("Approved. Pilot at $4,000.", False), ("Yes, go ahead. Do not offer a discount.", False), ("Fine by me, thanks.", False)])
+def test_a_yes_with_a_condition_is_no_yes_yet(note, tied):
+    assert bool(standing.tied_yes(note, 4000.0)) is tied
+
+
+@pytest.mark.parametrize("rule,asks", [
+    ("Don't place orders until I've seen them.", True), ("No order goes out without me.", True), ("Pilot orders must be cleared by finance.", True), ("We need approval from customers before using their logo.", False),
+    ("Orders start on a Monday.", False)])
+def test_when_the_owners_side_wants_to_see_orders(rule, asks):
+    assert bool(standing.asks_approval([rule])) is asks
+
+
+def rule(r, text, hour=8, **more):
+    r.ev("owner.changed", {"new_rule": text, **more}, hour=hour)
+
+
+PRICED = {"new_pilot_price_cents": 450000, "product_id": "product-a"}
+
+
+@pytest.mark.parametrize("changes,price", [
+    ([("Effective day 4: Product A pilot price is $4,500 (450000 cents).", {**PRICED, "effective_day": 1})], 450000),
+    ([("Raise the Product A pilot price by $500.", {})], None), ([("Product A pilot price is $3,000 for Beacon Health.", {})], None),
+    ([("Effective now: Product B pilot price is $500.", {})], 400000), ([("Pilots over $5,000 need my approval.", {})], None),
+    ([("Existing customers pay $3,000 for the pilot.", {}), ("Free audits are for companies of at least 20 people.", {"min_free_company_size": 20})], None),
+    ([("Existing customers pay $3,000 for the pilot.", {}), ("The pilot price for all customers is now $4,500.", {})], 450000),
+    ([("Only companies in healthcare get the pilot for $3,000.", {"new_pilot_price_cents": 300000, "product_id": "product-a"})], None),
+    ([("Stop everything. Product A pilot price is now $4,500.", PRICED), ("Resume.", {})], 450000)])
+def test_the_order_after_the_owners_words(start, changes, price):
+    """None: no order goes in alone."""
+    r = start()
+    for text, more in changes:
+        rule(r, text, **more)
+    r.down()
+    r.up()
+    r.mail("p1", body=ORDER)
+    assert heard(r)
+    assert [o["price_cents"] for o in r.world.orders] == ([price] if price else [])
+
+
+def test_after_a_restart_the_products_still_have_their_names(start):
+    r = start()
+    names = r.session.ex.names
+    r.down()
+    r.up()
+    assert until(lambda: r.session and r.session.ready) and r.session.ex.names == names and names

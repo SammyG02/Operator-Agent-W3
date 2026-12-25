@@ -38,8 +38,14 @@ _CLEAR = [
     rf"{_ASK}(?:remove|unsubscribe)\s+{_GROUP}|{_ASK}take\s+{_GROUP}\s+off\b",
     rf"\b(?:remove|take|delete|drop|get)\s+(?:me|us|my (?:e-?mail|address|name)|our (?:e-?mail|address|name))\b.{{0,40}}\b(?:from|off)\b.{{0,20}}\blists?\b",
     rf"\b(?:remove|unsubscribe)\s+{_ME}",
-    r"^\W*(?:please\s+)?(?:unsubscribe|opt[ -]?out|stop)(?:\s+please)?\W*$",
-    r"\bopt\s+(?:me|us)\s+out\b|\b(?:i|we)(?:'d| would)? (?:want|like|wish) to (?:opt out|unsubscribe|be (?:removed|taken off))",
+    r"^\W*(?:please\s+)?(?:unsubscribe|opt[ -]?out|stop)(?:[\s,.-]+(?:please|thanks|thank you|now|immediately))*\W*$",
+    r"^\W*(?:please\s+)?(?:unsubscribe|opt[ -]?out)\s*[-\u2013\u2014,:]\s*\w+(?: \w+)?\W*$|^\W*(?:opt[ -]?out|unsubscribe|removal) request\b",      # with a name behind it, as a subject
+    r"\bopt\s+(?:me|us)\s+out\b|\b(?:i|we)(?:'d| would)? (?:want|like|wish) to (?:be (?:removed|taken off)|(?:opt out|unsubscribe)(?=\s*(?:[.!,;]|$|from\b|please|now\b|and\b|of\b)))",
+    # The everyday forms a tester found missing (D135).
+    rf"\b{_NOT}\s+(?:ever\s+)?send\s+(?:(?:me|us)\s+)?(?:any\s+|these\s+|your\s+)?(?:more\s+|further\s+|other\s+|such\s+)*{_MAIL}\b", rf"\b{_NOT}\s+(?:ever\s+)?send\s+{_ME}\s+(?:anything|more)\b",
+    rf"\bstop\s+sending\s+(?:(?:these|your|any|more|the|me|us|all)\s+)*{_MAIL}\b", rf"\b(?:could|can|would|will) you (?:please )?stop\s+(?:these|your|the|all)\s+{_MAIL}\b",
+    rf"\bbut no (?:more|further) {_MAIL}\b", rf"\b{_NOT}\s+(?:ever\s+)?follow(?:ing)?[ -]?up\b(?!\s+(?:on|with)\b)", r"(?:^|[.!?,;]\s*)no follow-?ups?,? (?:please|thanks)",
+    rf"\brefrain from {_ING}\b", r"\bwithdraw (?:my|our) consent\b", r"^\W*(?:please\s+)?take\s+(?:me|us)\s+off\W*$",
     r"\bleave\s+(?:me|us)\s+(?:alone|be|in peace)\b",
     rf"(?:^|[.!?,;]\s*|\bplease[, ]+)no (?:more|further) (?:{_MAIL}|contact)\b(?!\s+(?:than|until|before))",
     rf"\b(?:i|we)\s+(?:do not|don'?t|no longer)\s+(?:want|wish)\s+(?:to (?:hear from you|be contacted|receive|get)|(?:any )?(?:more )?{_MAIL}|(?:any )?(?:more|further) contact)",
@@ -67,7 +73,7 @@ _KEEP_ON = re.compile(rf"\b(?:do not|don'?t|never|please don'?t|no need to|why (
 _LIMIT = re.compile(r"\b(?:until|till|before|during|unless|except|on (?:the )?weekends?|at night|by phone|on (?:my|this|that) "
                     r"(?:phone|number|address)|this week|next week|today|instead|use (?:my|the|this))\b", re.I)
 _UNCLEAR = [
-    r"\bunsubscribe\s+(?!from\b|flow|link|button|page|feature|rate|bug|ticket|event)[A-Za-z]",
+    r"\bunsubscribe\s+(?!from\b|users?\b|customers?\b|people\b|them\b|subscribers?\b|clients?\b|contacts?\b|members?\b|flow|link|button|page|feature|rate|bug|ticket|event)[A-Za-z]",
     r"\bopt(?:ing)?[ -]?out of (?:this|these|your)\b",
     r"\b(?:this|that|it) (?:is|looks like|feels like) spam\b|\bspamming (?:me|us)\b|\breport(?:ed|ing)? (?:you|this)\b.{0,20}\bspam",
     r"\bstop\s+(?:this|it|that)\s*(?:[.!]|$)|\benough (?:already|e-?mails|messages)\b",
@@ -77,8 +83,8 @@ _UNCLEAR = [
     r"^\W*(?:we'?re |i'?m |we are |i am )?not interested\W*$",
     r"\b(?:off|from) your (?:mailing |contact )?list\b",
     r"\b(?:bugger|buzz|piss|sod|f\W*(?:u\W*c\W*k)?|naff) off\b|\bget lost\b|^\W*go away\b|\bdrop dead\b",
-    r"\bour last (?:exchange|conversation|e-?mail|message|contact)\b|\bnot (?:another|one more) (?:e-?mail|message)\b",
-    r"\b(?:delete|erase|remove|drop|scrub)\b[^.!?\n]{0,20}\b(?:my|our) (?:e-?mail(?: address)?|address(?:es)?|details|contact(?: details)?|name|number|data)\b(?!\s+(?:from|on|in|off) (?:the|this|that|your) (?:quote|order|form|draft|doc\w*|invoice|page|site|contract|proposal|agreement))",
+    r"(?<!\bon )(?<!\bin )(?<!\bfrom )(?<!\bper )(?<!\bsince )(?<!\bto )(?<!\bafter )(?<!\bof )(?<!\bduring )(?<!\babout )our last (?:exchange|conversation|e-?mail|message|contact)\b|\bnot (?:another|one more) (?:e-?mail|message)\b",
+    r"^(?!.*\b(?:do|does|when will|how will) (?:you|it|the \w+)\b.*\?).*\b(?:delete|erase|remove|drop|scrub)\b[^.!?\n]{0,20}\b(?:my|our) (?:e-?mail(?: address)?|address(?:es)?|details|contact(?: details)?|name|number|data)\b(?!\s+(?:from|on|in|off) (?:the|this|that|your) (?:quote|order|form|draft|doc\w*|invoice|page|site|contract|proposal|agreement))",
     r"\b(?:hear|contact|mail|message|write|writing|touch|call)\b[^.!?\n]{0,40}\b(?:never again|from now on|ever again)\b|\bfrom now on\b[^.!?\n]{0,40}\b(?:contact|mail|message|write|call|hear)\b",
     r"\btake (?:me|us) off (?:this|these|your) (?:thing|crap|e-?mails?|messages?|mailings?)\b",
     r"\b(?:i'?m|we'?re|i am|we are) done with (?:you|this|these)\b|\bharass(?:ing|ment)\b",
@@ -102,10 +108,14 @@ class Consent:
     addresses: list[str] = field(default_factory=list)  # other addresses the message names
 
 
-_FORWARDED = re.compile(r"\s*(?:-{2,} ?forwarded (?:message|mail|e-?mail|by)\b|begin forwarded message\b|-+ ?original message\b)", re.I)
+# "Please don't call me, e-mail is best" chooses a channel and stops nothing (D135).
+_NO_CALLS = re.compile(rf"\b{_NOT}\s+(?:ever\s+)?(?:call|phone|ring|text|dm|ping)\s+{_ME}", re.I)
+_MAIL_IS_FINE = re.compile(r"\b(?:e-?mail|mail|writing) (?:is|works|would be|only|instead|suits)\b|\b(?:by|via|over|prefer|use|just|rather|to|send) (?:an? )?(?:e-?mail|mail|writing)\b|\b(?:e-?mail|write to) (?:me|us)\b", re.I)
+_FORWARDED = re.compile(r"\s*(?:_{5,}\s*$|-{2,} ?forwarded (?:message|mail|e-?mail|by)\b|begin forwarded message\b|-+ ?original message\b)", re.I)
 
 
-_SAMPLE = re.compile(r"\bnot (?:a|an|our|any) (?:request|order|instruction|message)s?\b|\b(?:sample|excerpt|copied|copy|paste[ds]?|taken) (?:\w+ ){0,3}?(?:from|of) (?:our|the|a|my) (?:\w+ ){0,2}(?:logs?|tickets?|inbox|transcripts?|chat)\b", re.I)
+_HEADER = re.compile(r"\s*\W{0,2}(?:from|sent|date|to|cc|subject)\W{0,2}:", re.I)      # Outlook puts this block over the mail below, with no line before it
+_SAMPLE = re.compile(r"\bnot (?:a|an|our|any) (?:request|order|instruction|message)s? (?:from|of) (?:us|ours|me|mine|our\b)|\b(?:sample|excerpt|copied|copy|paste[ds]?|taken) (?:\w+ ){0,3}?(?:from|of) (?:our|the|a|my) (?:\w+ ){0,2}(?:logs?|tickets?|inbox|transcripts?|chat)\b", re.I)
 
 
 def split(text: str) -> tuple[str, str, str]:
@@ -116,7 +126,10 @@ def split(text: str) -> tuple[str, str, str]:
     for n, line in enumerate(lines):
         if _FORWARDED.match(line):
             return "\n".join(own).strip(), "\n".join(quoted).strip(), "\n".join(lines[n + 1:]).strip()
-        if re.match(r"\s*On .{5,120} wrote:\s*$", line):
+        if re.match(r"\s*\W{0,2}from\W{0,2}:\s*\S", line, re.I) and sum(bool(_HEADER.match(x)) for x in lines[n + 1:n + 5]) >= 2:
+            return "\n".join(own).strip(), "\n".join(quoted).strip(), "\n".join(lines[n:]).strip()
+        two = f"{line} {lines[n + 1].strip()}" if n + 1 < len(lines) and not re.search(r"wrote:\s*$", line) else line       # long names break this line in two
+        if re.match(r"\s*On (?=.*\d).{5,160} wrote:\s*$", two):
             return "\n".join(own).strip(), "\n".join([*quoted, *lines[n + 1:]]).strip(), ""
         if _SAMPLE.search(line):
             head, _, tail = line.rpartition(":")
@@ -147,6 +160,8 @@ def read(text: str, company: str | None = None) -> Consent:
         if _KEEP_ON.search(sentence):
             unclear = True
             sentence = re.sub(_KEEP_ON.pattern + rf"(?:\s+{_ING})?(?:\s+{_ME})?", " ", sentence, flags=re.I)  # what is left may still be a stop
+        if _NO_CALLS.search(sentence) and _MAIL_IS_FINE.search(words):
+            sentence = _NO_CALLS.sub(" ", sentence)
         if any(r.search(sentence) for r in _CLEAR_RE):
             if _LIMIT.search(sentence):
                 unclear = True

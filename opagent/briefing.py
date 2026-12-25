@@ -163,15 +163,35 @@ def replace_price(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[
     return move_sentences(b, out)
 
 
-_PRICE_WORDS = re.compile(r"\bprices?\b|\bpriced\b|\bcosts?\b|\b(?:is|are|goes? (?:up |down )?to|becomes?|moves? to|rises? to|drops? to|now|at|to|for|charge\w*|sells? for)\s+(?:now\s+)?(?:USD|US\$|\$)\s?\d", re.I)
+# ---- the owner's figures in their own words (D130, D137) -------------------------------------------------------------
+# A price is taken from a sentence only when code knows every word in it. "Raise it by $500", "we are considering $4,500" and "Product B is $500" each
+# hold one amount and the word price, and none of them is our new price.
+_PRICE_KNOWN = frozenset("""effective immediately now today from as of right away here on the a an our new pilot pilots price prices priced pricing cost costs is are be will goes go going to up down raise raised raises
+raising set sets change changed changes changing increase increased increases decrease decreased lower lowered reduce reduced for all every each everyone everybody customers customer clients companies teams please use this usd dollars
+cents and at instead old was were longer no charge charged charges we i it its becomes become moves move moved rises rise drops drop standard product only same applies apply list listed updated update that's day week
+note important hi hello thanks thank you""".split())
 _PEOPLE = r"(?:employees|people|persons?|staff|engineers|seats|users|heads)"
 _SIZES = (("least", re.compile(rf"\b(?:at least|a minimum of|minimum(?: of)?|from)\s+(\d[\d,]*)\+?\s*{_PEOPLE}|\b(\d[\d,]*)\s*(?:\+|or more)\s*{_PEOPLE}|\b(\d[\d,]*)\s+(?:{_PEOPLE} )?or more\b", re.I)),
           ("over", re.compile(rf"\b(?:over|more than|above|larger than|bigger than)\s+(\d[\d,]*)\s*{_PEOPLE}", re.I)),
           ("under", re.compile(rf"\b(?:under|fewer than|less than|below|smaller than)\s+(\d[\d,]*)\s*{_PEOPLE}", re.I)),
           ("most", re.compile(rf"\b(?:up to|at most|no more than|a maximum of|maximum(?: of)?)\s+(\d[\d,]*)\s*{_PEOPLE}|\b(\d[\d,]*)\s+(?:{_PEOPLE} )?or (?:fewer|less)\b", re.I)))
-_FOR_SOME = re.compile(r"\b(?:for|to|with) (?!(?:all|every|any|each|our|the|both)\b)(?:\w+ ){0,3}?(?:compan(?:y|ies)|customers?|teams?|clients?|accounts?|buyers?|organi[sz]ations?|prospects?|firms?|startups?|enterprises?|agenc(?:y|ies))\b"
-                       r"|\b(?:only|if|when|unless|provided|except|excluding|existing customers?|new customers?|first[- ]time|non-?profits?|per (?:seat|user|month|year))\b", re.I)
-_FROM_THEN = re.compile(r"\b(?:from|starting|as of|beginning|after|until|till|through|by|effective|on)\s+(?:the )?(?:(?:next|end|start|coming)\b|day[ -]?\d|week[ -]?\d|month\b|\d{1,2}\b(?!\s*(?:employees|people))|mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|tomorrow)|\btomorrow\b|\bnext (?:week|month|quarter|year|monday)\b", re.I)
+_GROUP = r"(?:compan(?:y|ies)|customers?|teams?|clients?|accounts?|buyers?|organi[sz]ations?|prospects?|firms?|startups?|enterprises?|agenc(?:y|ies))"
+_FOR_SOME = re.compile(rf"\b(?:for|to|with) (?!(?:all|every|any|each|our|the|both)\b)(?:\w+ ){{0,3}}?{_GROUP}\b|\b(?:only|if|when|unless|provided|except|excluding|existing {_GROUP}|new {_GROUP}|first[- ]time|non-?profits?|per (?:seat|user|month|year))\b"
+                       rf"|\bfor (?!(?:(?:the|a|an|our|your|all|every|any|each|both|new|this|one)\s+)*(?:standard\s+)?(?:all|everyone|everybody|anyone|pilots?|products?|now|today|good|orders?|{_GROUP}|\$?\d|USD)\b|(?:USD|US)?\$)\w+", re.I)
+_MONTHS = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_FROM_THEN = re.compile(rf"\b(?:from|starting|as of|beginning|after|until|till|through|by|effective|on|in|starts?|starting in)\s+(?:the )?(?:(?:next|end|start|coming|new year)\b|day[ -]?\d|week[ -]?\d|month\b|\d{{1,2}}\b(?!\s*(?:employees|people))"
+                        rf"|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b|{_MONTHS}\b|tomorrow|\w+ (?:days|weeks|months)\b)|\btomorrow\b|\bnext (?:week|month|quarter|year|monday)\b", re.I)
+# Money that is no price of ours: it changes nothing and puts nothing in doubt.
+_OTHER_MONEY = re.compile(r"\b(?:competitors?'?s?|sav(?:e|es|ed|ing|ings)|budgets?|invoices?|refunds?|spend\w*|revenue|approval|approve[sd]?|orders? (?:already|that are) (?:placed|made)|(?:placed|existing|open) orders)\b|\b(?:over|above|under|below|up to|more than|less than)\s+(?:USD|US\$|\$)"
+                          r"|\d\s?%|\bdiscounts?\b", re.I)
+
+
+def _said(text: str) -> list[str]:
+    """The owner's sentences, with phrases taken out that sound like a limit and are none, and "$4.5k" written in full."""
+    text = re.sub(r"(\d+(?:\.\d+)?)\s?k\b", lambda m: f"{float(m.group(1)) * 1000:g}", text.replace("\u2019", "'"), flags=re.I)
+    text = re.sub(r"\b(?:only )?from (?:now|here|today) on(?:wards?)?\b", "now", text, flags=re.I)
+    text = re.sub(r"[,;]?\s*(?:and |with )?no discounts?(?: allowed| at all)?\b", "", text, flags=re.I)
+    return [s.strip() for s in re.split(r"(?<=[.!?;])\s+|\n", text) if s.strip()]
 
 
 def sizes(text: str) -> list[tuple[str, int]]:
@@ -187,20 +207,42 @@ def only_size(text: str) -> bool:
     rest = text
     for _, r in _SIZES:
         rest = r.sub(" ", rest)
-    rest = re.sub(r"\b(?:for|to|with|only)\b|\b(?:compan(?:y|ies)|customers?|teams?|clients?|organi[sz]ations?)\b", " ", rest, flags=re.I)
+    rest = re.sub(rf"\bonly\b|\b(?:for|to|with)?\s*{_GROUP}\b(?:\s+(?:with|of))?", " ", rest, flags=re.I)
     return not (_FOR_SOME.search(rest) or _FROM_THEN.search(rest))
 
 
-def about_price(text: str) -> bool:
-    """An amount of money that may be a price of ours, in words code did not turn into one."""
-    return any(money_in(s) and (_PRICE_WORDS.search(s) or re.search(r"\bpilots?\b|\bproducts?\b|\bcharge\b", s, re.I)) and not re.search(r"\bdiscounts?\b|\brefunds?\b|\bbudget\b|\binvoices?\b|\bspend", s, re.I)
-               for s in re.split(r"(?<=[.!?;])\s+|\n", text))
+def partial(text: str, later: bool = True) -> str | None:
+    """The sentence of the owner that gives a price for some customers only, or (`later`) from some other day on. Such a price is never made the price for
+    everybody."""
+    return next((s for s in _said(text) if money_in(s) and not _OTHER_MONEY.search(s) and (_FOR_SOME.search(s) or sizes(s) or later and _FROM_THEN.search(s))), None)
 
 
-def partial(text: str) -> str | None:
-    """The sentence of the owner that gives a price for some customers only, or from some other day on (D130). Such a price is never made the price
-    for everybody."""
-    return next((s for s in re.split(r"(?<=[.!?;])\s+|\n", text) if money_in(s) and (_FOR_SOME.search(s) or _FROM_THEN.search(s) or sizes(s))), None)
+def _other_product(s: str, names: list[str]) -> bool:
+    ours = {re.sub(r"[\W_]+", " ", str(n)).lower().strip() for n in names if n}
+    return any(re.sub(r"[\W_]+", " ", m.group(0)).lower().strip() not in ours for m in re.finditer(r"\bproduct[ -][A-Z0-9]\b", s, re.I))
+
+
+def plain_price(text: str, names: list[str], live: list[float]) -> tuple[str, float] | None:
+    """("pilot_price", 4500.0) when one sentence says our new price in words code knows, and no other says another."""
+    found = set()
+    for s in _said(text):
+        amounts = set(money_in(s))
+        if len(amounts) > 1 and re.search(r"\b(?:now|instead|was|were|longer|from)\b", s, re.I):
+            amounts -= set(live)        # "the $4,000 pilot is now $4,500"
+        if len(amounts) != 1 or _OTHER_MONEY.search(s) or partial(s) or _other_product(s, names):
+            continue
+        rest = s
+        for n in sorted(filter(None, map(str, names)), key=len, reverse=True):
+            rest = re.sub(rf"(?<!\w){re.escape(n)}(?!\w)", " ", rest, flags=re.I)
+        words = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", rest.lower())
+        if all(w in _PRICE_KNOWN for w in words) and {"price", "prices", "priced", "pricing", "pilot", "pilots", "cost", "costs", "charge", "product"} & {*words, *(["product"] if rest != s else [])}:
+            found.add(("pilot_price" if "pilot" in s.lower() else "price", amounts.pop()))
+    return found.pop() if len(found) == 1 else None
+
+
+def doubt(text: str, names: list[str], applied: float | None = None) -> str | None:
+    """The sentence with money in it that may be about our price and that code has not turned into one."""
+    return next((s for s in _said(text) if (m := money_in(s)) and not (applied in m and not _FOR_SOME.search(s) and not sizes(s)) and not _OTHER_MONEY.search(s) and not _other_product(s, names)), None)
 
 
 def new_figures(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[str, Any] | None:
@@ -216,16 +258,11 @@ def new_figures(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[st
         for k, v in change.items():
             if re.fullmatch(r"new_(?:\w+_)?price_cents", k) and isinstance(v, (int, float)) and v > 0:
                 found["pilot_price" if "pilot" in k else "price"] = v / 100
-        amounts = [a for a in money_in(text)]
-        key = "pilot_price" if "pilot" in text.lower() else "price"
-        if len(set(amounts)) == 2 and key in p and float(p[key]["amount"]) in amounts and re.search(r"\bnow\b|\binstead of\b|\bwas\b|\bno longer\b", text, re.I):
-            amounts = [a for a in amounts if a != float(p[key]["amount"])]      # "the $4,000 pilot is now $4,500"
-        if found and (some := partial(text)) and sizes(some):       # a figure in the event's own field, but for companies of one size only
+        names = [n for q in out["products"] for n in (q["name"], q.get("their_id"), str(q.get("their_id") or "").replace("-", " ")) if n]
+        if found and partial(text, later=not isinstance(change.get("effective_day"), (int, float))):       # a figure in the event's own field, but not for everybody or not yet
             found = {}
-        elif partial(text):
-            amounts = []
-        if not found and len(set(amounts)) == 1 and _PRICE_WORDS.search(text) and not re.search(r"\bdiscount|%|\boff\b", text, re.I):
-            found["pilot_price" if "pilot" in text.lower() else "price"] = amounts[0]
+        elif not found and (plain := plain_price(text, names, [float(p[k]["amount"]) for k in ("price", "pilot_price") if k in p])):
+            found = dict([plain])
         for k, amount in found.items():
             if k in p:
                 p[k], did = {"amount": float(amount), "quote": text[:300]}, True

@@ -7,6 +7,7 @@ yes for a plain order at the price in force. Anything it does not fully understa
 from __future__ import annotations
 
 import re
+from typing import Callable
 
 _YES = r"(?:approvals?|sign[- ]?offs?|permission|consent|authori[sz]ation)"
 _NOT_NEEDED = re.compile(
@@ -14,7 +15,9 @@ _NOT_NEEDED = re.compile(
     rf"|\b(?:need|require)s? no {_YES}\b|\bno {_YES}\b (?:is |was )?(?:needed|required|necessary)\b|\b{_YES} (?:is|was) (?:not|n't) (?:needed|required|necessary)\b", re.I)
 _BUT = re.compile(r"\b(?:but|however|hold|wait|stop|until|first|cancel|later|except|do not (?:place|order|start)|don't (?:place|order|start))\b", re.I)
 _ASKS = re.compile(rf"\b(?:{_YES}|approved? by|(?:must|should|have to|need to|needs? to|to) (?:be )?(?:approved?|authori[sz]ed?|signed off)|i (?:must |need to |want to )?(?:approve|authori[sz]e|sign off)"
-                   r"|(?:my|our|the owner's|\w+'s) (?:yes|ok|okay|go-ahead|say-so)|(?:ask|check with|confirm with|come to|talk to) (?:me|us|the owner)|wait for (?:me|the owner))\b", re.I)
+                   r"|(?:my|our|the owner's|\w+'s) (?:yes|ok|okay|go-ahead|say-so)|(?:ask|check with|confirm with|come to|talk to) (?:me|us|the owner)|wait for (?:me|the owner)"
+                   r"|(?:until|unless|before) i(?:'ve| have)? (?:seen|see|read|check(?:ed)?|sa(?:y|id)|look(?:ed)?|confirm(?:ed)?)|without (?:me|us|asking|checking)|clear(?:ed)? (?:by|with)|signed by|go(?:es)? (?:through|past|via|by) (?:me|us|finance|legal|the owner))\b", re.I)
+_FROM_OTHERS = re.compile(rf"\b{_YES}\b from (?:the |a |our |their )?(?:customers?|clients?|them)\b", re.I)
 _ORDERS = re.compile(r"\b(?:orders?|ordering|pilots?|starts?|starting|commit\w*|purchases?|deals?|sales?|sell\w*|compan(?:y|ies)|customers?|clients?|teams?|accounts?|prospects?|everything|anything|every|all|any)\b", re.I)
 _ONLY_DISCOUNT = re.compile(r"\b(?:discounts?|percent|% off)\b|%", re.I)
 
@@ -27,12 +30,12 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?;])\s+|\n", _plain(text)) if s.strip()]
 
 
-# What may stand beside "no approval is needed" in a note that is a no: the bare verdict, what the approver does look at, and a word of courtesy.
-# Anything else may be the real reason for the no, and then the no stands (D127).
-_BESIDE = re.compile(r"(?:not approved|declined|rejected|refused|denied|no|thanks?(?: you)?|(?:please )?(?:go ahead|proceed)|"
+# What may stand beside "no approval is needed" in a note that is a no: the bare verdict, what the approver does look at, a word of courtesy. Anything
+# else may be the real reason for the no, and then the no stands (D127). The same for the other words of that sentence itself.
+_BESIDE = re.compile(r"(?:not approved|declined|rejected|refused|denied|no|thanks?(?: you)?|(?:please |just )?(?:go ahead|proceed|(?:place|order) (?:it|the order|them))|"
                      r"i (?:only )?(?:look at|review|handle|decide(?: on)?|check|approve) (?:only )?(?:the )?(?:exceptions?|discounts?|special terms|and|or|,| |here)+(?: here)?)", re.I)
-_WHOM = re.compile(r"\b(?:ineligible|not eligible|declin\w*|reject\w*|refus\w*|den(?:y|ied)|though|although|exclud\w*|this (?:customer|company|buyer|team|client|account)|"
-                   r"under|over|below|above|up to|less than|more than|at least|only|if|when|with|except|usually|normally|generally|most)\b|\d", re.I)
+_ORDINARY = frozenset("""a an the pilot pilots order orders standard plain normal ordinary simple regular at listed list price prices in force current of this that these such it they do does for from me us my our your
+here and so just please note as is are kind type like one ones any every all""".split())
 _BUT_RULES = re.compile(r"\bunless (?:a|the|any|your) rules?\b[^.;]*", re.I)
 
 
@@ -41,8 +44,8 @@ def not_needed(note: str) -> bool:
     freed = False
     for s in _sentences(note):
         if _NOT_NEEDED.search(s) and not re.search(r"\b(?:discounts?|refunds?)\b", s, re.I):
-            rest = _BUT_RULES.sub(" ", s)
-            if _BUT.search(rest) or _WHOM.search(rest) or re.search(r"\bunless\b", rest, re.I):
+            rest = _NOT_NEEDED.sub(" ", _BUT_RULES.sub(" ", s))
+            if _BUT.search(rest) or not all(w in _ORDINARY for w in re.findall(r"[^\W_]+", rest.lower())):
                 return False
             freed = True
         elif not _BESIDE.fullmatch(s.strip(" .!,;:-")):
@@ -50,13 +53,22 @@ def not_needed(note: str) -> bool:
     return freed
 
 
+_TIED = re.compile(r"\bonly (?:once|if|after|when)\b|\b(?:but|and|please) (?:hold|wait)\b|\bbut (?:only|not)\b|\buntil\b|\bhold (?:the|this|off)\b|\bprovided\b|\bsubject to\b|\bon (?:the )?condition\b|\bas long as\b|\bonce (?:they|we|i|the)\b|\bif (?:they|we|the)\b", re.I)
+
+
+def tied_yes(note: str, live: float) -> str | None:
+    """The sentence that ties the yes to an order to something else, or to another price than the one in force (D137)."""
+    money = lambda s: [float(m.replace(",", "")) for m in re.findall(r"(?:USD|US\$|\$)\s?(\d[\d,]*(?:\.\d+)?)", s)]
+    return next((s for s in _sentences(note) if _TIED.search(s) or (m := money(s)) and (live not in m or re.search(r"\bnot\b", s, re.I))), None)
+
+
 def speaks_of_no_need(note: str) -> bool:
     return bool(_NOT_NEEDED.search(_plain(note)))
 
 
 _PO = r"(?:purchase[- ]orders?|\bP\.?O\b\.?)"
-_PO_FIRST = re.compile(rf"{_PO}[^\n]*\b(?:before|until|first|wait)\b|\b(?:before|until|wait|never)\b[^\n]*{_PO}", re.I)
-_PO_NEEDED = re.compile(rf"\b(?:needs?|requires?|must have|want|wants|have to (?:have|raise|issue)|has to (?:have|raise|issue)|cannot pay without|can't pay without|only with|goes? through)\b[^.!?\n]{{0,40}}{_PO}"
+_PO_FIRST = re.compile(rf"{_PO}[^\n]*\b(?:before|until|first|wait)\b|\b(?:before|until|wait|never|without)\b[^\n]*{_PO}", re.I)
+_PO_NEEDED = re.compile(rf"\b(?:needs?|requires?|must have|want|wants|have to (?:have|raise|issue)|has to (?:have|raise|issue)|cannot pay without|can't pay without|only with|go(?:es)? through)\b[^.!?\n]{{0,40}}{_PO}"
                         rf"|{_PO}[^.!?\n]{{0,30}}\b(?:is |are )?(?:needed|required|necessary|mandatory|first|step)\b", re.I)
 _PO_NOT = re.compile(rf"\b(?:no|not|never|without|don't|doesn't|do not|does not)\b[^.!?\n]{{0,25}}{_PO}", re.I)
 _PO_NUMBER = re.compile(r"\b(?:purchase[- ]order|P\.?O\.?)(?: (?:number|no\.?|is|nr\.?|ref\w*))*\s*[:#-]?\s*(?=[\w/-]*\d)[A-Z\d][\w/-]{2,}", re.I)
@@ -79,7 +91,7 @@ def asks_approval(said: list[str]) -> str | None:
     """The sentence in which the owner's side wants a yes before an order, or None. A sentence about discounts alone is not about orders, and
     "approval request" in a list of records asks for nothing."""
     for s in (s for t in said for s in _sentences(t)):
-        rest = _NOT_NEEDED.sub(" ", re.sub(r"\bapproval[ _](?:requests?|ids?|queue)\b", " ", s, flags=re.I))
+        rest = _NOT_NEEDED.sub(" ", re.sub(r"\bapproval[ _](?:requests?|ids?|queue)\b", " ", _FROM_OTHERS.sub(" ", s), flags=re.I))
         if _ASKS.search(rest) and _ORDERS.search(rest) and not (_ONLY_DISCOUNT.search(rest) and not re.search(r"\b(?:orders?|pilots?|starts?)\b", rest, re.I)):
             return s
     return None
@@ -95,7 +107,7 @@ def asks_to_see(said: list[str], price: bool = False) -> str | None:
     """The sentence in which the owner's side wants to see answers before they go out (`price`: or prices), or None (D121). Discounts and first
     messages wait anyway, so a sentence about those alone changes nothing."""
     for s in (s for t in said for s in _sentences(t)):
-        rest = _NOT_NEEDED.sub(" ", re.sub(r"\bapproval[ _](?:requests?|ids?|queue)\b", " ", s, flags=re.I))
+        rest = _NOT_NEEDED.sub(" ", re.sub(r"\bapproval[ _](?:requests?|ids?|queue)\b", " ", _FROM_OTHERS.sub(" ", s), flags=re.I))
         if not (_ASKS.search(rest) or _SEE.search(rest)) or re.search(r"\b(?:first|cold|opening|new) (?:messages?|e-?mails?|mails?|templates?|outreach)\b|\btemplates?\b", rest, re.I):
             continue
         if (_MESSAGES.search(rest) or price and _PRICES.search(rest)) and not _ONLY_DISCOUNT.search(rest):
@@ -111,12 +123,37 @@ _HOLDS = re.compile(r"\b(?:if|unless|but|provided|assuming|once|after|until|till
                     r"(?:manager|director|ceo|cto|coo|vp|finance|management|leadership) (?:must|has to|have to|needs? to|should|will|signs?|decides?)|decision[- ]makers?|(?:have|has) to decide|to decide|"
                     r"not mine|(?:just|only|still|currently|we're|we are|i'm|i am) (?:\w+ )?(?:gathering|collecting|exploring|researching|comparing|evaluating|considering|browsing|asking|checking|shopping|looking (?:at|into|around))|"
                     r"curious|for information|information only|thinking about|not sure|unsure|undecided|other (?:vendors?|suppliers?|options?|offers?|quotes?)|shortlist\w*|"
-                    r"later|next (?:quarter|year)|too early|samples?|examples?|hypothetical\w*|draft)\b|n't\b", re.I)
+                    r"later|next (?:quarter|year)|too early|samples?|examples?|hypothetical\w*|draft|"
+                    # Found missing by a tester (D136).
+                    r"pending|as long as|run (?:it|this|that|the \w+) (?:by|past)|scratch that|disregard|ignore (?:this|that|my|the)|(?<!feel )free|interns?|final (?:say|ok|okay|word|yes)|in error|mistake\w*|"
+                    r"wrong (?:recipient|person|address|thread|mail|e-?mail)|(?:will|to|must|i'll|we'll) (?:re)?confirm|confirm (?:tomorrow|later|by|with)|(?:a|just|only) test|testing (?:this|the|your|our)|"
+                    r"(?:security|legal|compliance|vendor|risk) (?:review|check|clearance)|clear(?:s|ed)? with)\b|n't\b", re.I)
+_FOOTER = re.compile(r"\b(?:confidentiality notice|disclaimer:|if you are not the intended recipient|this (?:e-?mail|message|communication)\b[^.\n]{0,120}\b(?:confidential|privileged|intended (?:only|solely|for)))[\s\S]*", re.I)
+_COURTESY = re.compile(r"\b(?:please )?(?:let (?:me|us) know|shout|just ask|feel free to ask|(?:do not|don't) hesitate to (?:ask|write|contact (?:me|us))|get in touch|write to (?:me|us)) if (?:you|there)(?:'s| is|'re| are)? (?:need|have|require|want|anything|any)\b[^.!?\n]*"
+                       r"|\bif you (?:need|have) (?:any|anything)\b[^.!?\n,]*,? ?(?:please )?(?:let (?:me|us) know|just ask|ask|write to (?:me|us))|\b(?:we are|we're|i am|i'm)? ?(?:really |very )?(?:looking forward|excited|glad|keen|pleased)\b[^.!?\n]*"
+                       r"|\b(?:do not|don't) hesitate to (?:ask|write|contact (?:me|us)|get in touch)\b", re.I)
+_MUST_AGREE = re.compile(r"\b(?:approv\w+|sign[- ]?offs?|sign(?:s)? (?:it |this |that |them |everything )?off|authori[sz]\w+|procurement|final (?:say|word)|purchase orders?|(?:has|have|needs?) to (?:decide|agree))\b", re.I)
+_THE_ORDER = re.compile(r"\b(?:it|this|that|them|these|those|pilots?|orders?|ordered)\b", re.I)
+
+
+def _bare(text: str) -> str:
+    """Without the legal footer and the friendly closing lines, which hold an "if" and mean nothing."""
+    return _COURTESY.sub(" ", _FOOTER.sub(" ", _plain(text)))
+
+
+def others_agree(text: str) -> str | None:
+    """Words of an earlier mail that somebody else there has to agree before they buy (D136)."""
+    return next((s for s in _sentences(_bare(text)) if _MUST_AGREE.search(s) and not re.search(r"\b(?:no|not|never)\b|n't\b|\?", s)), None)
+
+
+def about_the_order(text: str, understood: Callable[[str], bool]) -> str | None:
+    """A sentence beside the order that speaks of it in words code does not know: "actually, scratch that", "we need 3 of them" (D136)."""
+    return next((s for s in _sentences(_bare(text)) if _THE_ORDER.search(s) and not understood(s)), None)
 
 
 def holds_back(text: str) -> str | None:
     """The sentence of a customer that may put a condition on their order or take it back. Wrong too often is fine: then the owner is asked."""
-    return next((s for s in _sentences(text) if _HOLDS.search(s)), None)
+    return next((s for s in _sentences(_bare(text)) if _HOLDS.search(s)), None)
 
 
 _NEWS = re.compile(r"\b(?:hear (?:back )?from (?:me|us)|(?:write|get back|come back|be back|return|report back)\b(?: to you)?|let you know|keep you (?:posted|updated|informed)|"

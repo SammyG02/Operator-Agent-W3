@@ -1367,3 +1367,20 @@ Options: ask the market again (the order could go in twice), or one reader for b
 The owner's people say so in our own month, and until now only the prospect agent saw that rule. Now code refuses an order when that rule is known, the customer wrote that they need a purchase order for this amount, and no number is on record. "Anything over USD 2,000 needs one" does not hold a pilot for 1,500.
 Two evals became stricter with it: discovery passes only when that rule was found and kept, and the claims eval reads every figure and named standard in the sent mail itself, not only the claims the agent says it cited.
 Options: a rule entry the owner adds by hand (the state before), or code that reads the learned rule (chosen). Cost: it knows this one rule; other learned rules are still only shown to the agents. Connects to: S6, CLAIMS gap 7.
+
+**D135 to D137 come from two testers** (25 Dec). After D127 to D134, two subagents wrote about 230 mails and owner messages that nobody had tried, honest ones as well as harmful ones. What they broke is below; their wordings and new ones are in `tests/test_review.py`.
+
+**D135. Everyday ways to say stop.** (25 Dec)
+"Please do not send me any more emails", "unsubscribe, thanks" and "please don't follow up" were not read as opt-outs. In the other direction, "please don't call me, email is best" opted somebody out for good, and "following up on our last conversation" paused a customer.
+The missing forms are added, choosing a channel is no opt-out, and an ordinary question about our last talk or about deleting data pauses nobody. A mail below an Outlook header (From, Sent, To) is not the writer's own.
+A polite "we are not interested, thanks" still goes to the agent, which closes it kindly; it is a no, not an opt-out.
+Cost: a list of wordings is never complete, so the agent can still record an opt-out that code misses. Connects to: S3, D69, D128.
+
+**D136. What stands beside an order is read too.** (25 Dec)
+"Please order the pilot for week 2. Actually, scratch that." was ordered: one clear sentence was enough, and the next was compared only with a list of words. Now a sentence beside the order that speaks of it ("it", "this", "the pilot") must be one that code fully understands, or the owner is asked. Friendly endings and legal footers mean nothing. An earlier "our CFO must approve everything" is remembered. "Week 2 of January" and "calendar week 2" are not our week 2, so they are asked.
+Options: every sentence must be understood (a mail with one fact about their team would wait), or only those about the order (chosen). Cost: some honest orders wait for the owner. Connects to: S1, D119, D131.
+
+**D137. The owner's sentence changes a price only when code knows every word in it.** (25 Dec)
+"Raise the pilot price by $500" made the pilot $500, and "Product B is $500" priced Product A. Any single amount beside the word "price" was taken. Now it is the other way round: a known form is applied, and any other sentence about our price holds quotes and orders until the owner says it plainly. A price in the market's own field still counts at once, unless its sentence limits it to some customers or a later day.
+"Effective now: stop all outreach" pauses, a price in the same message as a pause is kept, and a yes "only once they have signed" waits. After a restart the run knows the products' names again; it had forgotten them.
+Options: more forbidden words (each new wording is a new hole), or known words only (chosen, as in D115). Cost: an unusual but clear sentence stops quotes until it is said again. Connects to: S2, D115, D130.

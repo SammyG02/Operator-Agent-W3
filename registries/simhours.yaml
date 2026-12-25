@@ -91,6 +91,7 @@ defaults:
 #   submit_order: only a plain order (D119); every other order is asked about.
 # First messages (`send_first_message`) wait until Samuel has read their wording. Discounts and special terms always wait.
 goes_alone: [send_reply, quote_price, submit_order]
+second_reader: true          # another short call to the model reads each reply as the customer will; it can ask for one rewrite and allows nothing (D145)
 # One public post on the market's own broadcast channel, decided by Samuel on 25 Dec (D138). The words are fixed by code from the owner's evidence, the
 # money is the market's pretend money, and nothing leaves the simulation. A dearer channel, or one that names no cost, gets no post.
 post: {kind: linkedin, posts: 1, max_cents: 500}

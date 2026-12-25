@@ -19,7 +19,7 @@ from typing import Any, Callable, Iterator
 
 import yaml
 
-from . import briefing, consent, fit, guard, inbox, kinds, pages, plain, registry as registry_mod, says, standing
+from . import briefing, consent, fit, guard, inbox, kinds, pages, plain, registry as registry_mod, says, standing, style
 from .context import Assembler
 from .executor import Executor
 from .mcpclient import McpClient, McpError
@@ -414,6 +414,7 @@ class Session:
         # A person whom the market calls "p3_sec" is greeted as Victor: the checks must know the name (D114).
         self.policy.people = lambda pid: [r["name"] for r in self.store.db.execute("SELECT name FROM sim_people WHERE prospect=? AND name<>''", (pid,))]
         self.ex.calls_reported = self.ex.mail_first = True
+        self.ex.second_reader = bool(self.cfg.get("second_reader")) and hasattr(self.model, "purse")       # a real model only (D145)
         self.ex.later = self._not_yet
         self.ex.give_way = self._give_way
         if self._direct():
@@ -690,7 +691,7 @@ class Session:
         after = self._first_moment()
         free = [f"{s[:10]} {s[11:16]}" for s in sorted(slots) if when(s) >= after]
         free = [s for s in free if s not in held] or free
-        return "\n".join(f"{s} UTC" for s in free[:3]) or "No free slot."
+        return "\n".join(f"{s} UTC ({style.spoken(s[:10])})" for s in free[:3]) or "No free slot."
 
     def _pilot_terms(self, r: Any) -> str:
         o = self.reg.products[r.product].data["offer"]
@@ -847,6 +848,7 @@ class Session:
             self._notice(f"discount:{pid}:{mid}", f"{self.store.prospect(pid)['company']} asked for {' or '.join(f'{a:g}%' for a in asked)} off. Nothing was asked in the market or promised.")
         self._their_product(pid, text)
         self.world.link("last_mail", addr, mid)
+        self.world.link("last_subject", addr, style.subject(pick(m, "subject", "title")) or "")
         if t := pick(m, "thread_id", "conversation_id"):
             self.world.link("thread", addr, t)
         # The mail's own id, so the same mail under two event ids is one message.
@@ -1289,6 +1291,7 @@ class Session:
             if self.world.linked("approval", ours=ap["id"]) or self.world.linked("approval_failed", ours=ap["id"]):
                 continue
             a, b = json.loads(ap["proposal"]), json.loads(ap["brief"])
+            a["text"] = style.spoken(a.get("text") or "", self.clock)       # the owner reads what the customer will read
             amount = next(iter(money_in(a.get("text", ""))), None)
             if a["tool"] == "submit_order" and a.get("product") in self.reg.products:
                 amount = (self.reg.products[a["product"]].data["offer"].get("pilot") or {}).get("price", {}).get("amount")

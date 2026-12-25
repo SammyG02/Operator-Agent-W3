@@ -15,11 +15,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import consent, fit, guard, inbox, pages, plain, talk, tools as toolbox, voices
+from . import consent, fit, guard, inbox, pages, plain, style, talk, tools as toolbox, voices
 from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, StoodAside, ToolCall
@@ -117,6 +117,7 @@ class Executor:
         self.calls_reported = False     # True where somebody tells us that a call took place (Sim Hours)
         # A market whose orders name a start week (Sim Hours, D114): a customer may order at once, and the week comes from their words.
         self.direct = False
+        self.second_reader = False                      # another call to the model says how a reply reads, before it goes (D145)
         self.says_price = False                         # the answer to an order names the price (D119)
         self.start_week: Any = lambda prospect: None
         self.free_slot: Any = lambda prospect: None
@@ -568,7 +569,8 @@ class Executor:
             self.model.give_way = (lambda: self.give_way(event_type, data)) if self.give_way else None
             reply, notes = self._answer(step_id, agent, context.prompt, now, product, self._must_act(event_type, data), asked_ai,
                                         lambda calls: self._misses(calls, agent, event_type, data, now),
-                                        lambda calls: self._not_plain(calls, agent_id, event_type, data, product))
+                                        lambda calls: self._not_plain(calls, agent_id, event_type, data, product) + self._style(calls, data),
+                                        (lambda calls: self._read_over(calls, event_type, data)) if self.second_reader else None)
         except ModelUnavailable as exc:
             return self._no_model(step_id, agent_id, event_id, event_type, data, trace, tries, str(exc), now)
         finally:
@@ -687,7 +689,7 @@ class Executor:
 
     def _answer(self, step_id: str, agent: Any, prompt: str, now: datetime,
                 product: str | None = None, must_act: str | None = None, asked_ai: bool = False,
-                misses: Any = lambda calls: [], better: Any = lambda calls: []) -> tuple[ModelReply, dict[str, Any]]:
+                misses: Any = lambda calls: [], better: Any = lambda calls: [], read_over: Any = None) -> tuple[ModelReply, dict[str, Any]]:
         """The model's answer for this step, asked for once. It is saved before any of it is acted on, so a restart
         carries on with the same answer instead of paying for a new, different one (D72). A malformed call gets one
         more try with the errors shown; a second bad one is refused in _act (D73)."""
@@ -715,7 +717,11 @@ class Executor:
 
         reply, notes = ask(prompt), {}
         bad = wrong(reply)
+        fine, first = not bad, reply
         bad += better(reply.calls)  # worth one rewrite, but no error: if the second is no better, the owner reads it first (D96)
+        if not bad and read_over and reply.cost_usd is not None:
+            bad, cost = read_over(reply.calls)
+            reply.cost_usd += cost
         if bad and reply.cost_usd is not None:
             notes["retried_for"] = bad
             try:
@@ -728,6 +734,8 @@ class Executor:
             reply = ModelReply(second.calls, second.reason, second.model, reply.tokens_in + second.tokens_in,
                                reply.tokens_out + second.tokens_out, cost, second.meta)
             bad = wrong(reply)
+            if bad and fine:        # only its wording was to be improved, and the rewrite broke something: the first answer stands (D144)
+                reply, bad = replace(reply, calls=first.calls, reason=first.reason), []
         if bad:
             notes["invalid_calls"] = bad
         if must_act and must_act in bad:
@@ -926,6 +934,40 @@ class Executor:
         calls = self._say_price(calls, p) if p is not None and self.says_price else calls
         return [self._own_voice(c) for c in calls], booked
 
+    def _style(self, calls: list[ToolCall], data: dict[str, Any]) -> list[str]:
+        """How the message reads, worth one rewrite and never a reason to hold it (D144). Only where the owner is known from a brief: the stand-in
+        of our own sales month can not write anything twice."""
+        pr = data.get("prospect")
+        if not self.calls_reported or not pr:
+            return []
+        me = next(iter(self.reg.owners.values())).data["name"].split()[0]
+        rows = self.store.db.execute("SELECT direction, body FROM messages WHERE prospect_id=?", (pr,)).fetchall()
+        theirs = [r["body"] for r in rows if r["direction"] == "in"] + [str(data.get("text") or "")]
+        told = any(guard.says_ai(r["body"]) for r in rows if r["direction"] == "out")
+        return [f"{c.tool}: {x}" for c in calls if c.tool in SENDS and c.tool != "send_followup" and isinstance(c.args, dict)
+                for x in style.notes(str(c.args.get("text", "")), me, theirs, told)]
+
+    def _read_over(self, calls: list[ToolCall], event_type: str, data: dict[str, Any]) -> tuple[list[str], float]:
+        """A second call to the model reads the reply as the customer will (D145). It can ask for one rewrite and allow nothing. When it does not
+        answer in time, the reply goes on as it is: it had passed every check of code already."""
+        sends = [c for c in calls if c.tool in SENDS and c.tool != "send_followup" and isinstance(c.args, dict)]
+        if len(sends) != 1 or not data.get("prospect") or self._is_trick(data):
+            return [], 0.0
+        rows = [(r["direction"], r["body"]) for r in self.store.db.execute(
+            "SELECT direction, body FROM messages WHERE prospect_id=? ORDER BY id", (data["prospect"],)).fetchall()]
+        text = str(data.get("text") or "") if event_type == "reply_received" else ""
+        if text and text not in [b for _, b in rows[-3:]]:
+            rows.append(("in", text))
+        try:
+            r = self.model.complete(agent="reader", system=style.READER, prompt=style.talk(rows, style.spoken(str(sends[0].args.get("text", "")))),
+                                    tools=["judge_reply"], max_output_tokens=300, profile="small", quick=12)
+        except ModelUnavailable:
+            return [], 0.0
+        said = next((c.args for c in r.calls if c.tool == "judge_reply" and isinstance(c.args, dict)), {})
+        fault = " ".join(str(said.get("fault") or "").split())[:300]
+        return ([f"{sends[0].tool}: a second reader found this in the wording: \"{fault}\" Put that right. Change no fact, price, time or promise, and keep your other calls"]
+                if said.get("verdict") == "rewrite" and fault else []), r.cost_usd or 0.0
+
     def _own_voice(self, c: ToolCall) -> ToolCall:
         """The owner signs, so a sentence that they will tell themselves something is taken out: "I'll let Samira know. Samira" (D124)."""
         me = next(iter(self.reg.owners.values())).data["name"].split()[0]
@@ -949,7 +991,7 @@ class Executor:
         if n is None:
             people, boss = self.policy.people(p["prospect"]) if self.policy.people else [], next(iter(self.reg.owners.values())).data["name"].split()[0]
             hello = f"Hello {people[0].split()[0]}," if len(people) == 1 else "Hello,"
-            return [*calls, ToolCall("quote_price", {"text": f"{hello}\n\nThank you for your order. {line} I will write to you if the start changes.\n\n{boss}", "template": "reply-v1"})]
+            return [*calls, ToolCall("quote_price", {"text": f"{hello}\n\nThank you for your order. {line}\n\n{boss}", "template": "reply-v1"})]
         a = calls[n].args
         if float(price["amount"]) not in money_in(str(a["text"])):
             a = {**a, "text": self._above_question(str(a["text"]), line)}

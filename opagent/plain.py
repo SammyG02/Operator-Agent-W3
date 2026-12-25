@@ -59,6 +59,8 @@ _THEIRS = re.compile(r"\b(?:you|your|you're|you've|yours)\b", re.I)
 # "I'll ask him about spend", "Samuel will answer that himself", "We can talk through your backlog": what somebody will say or look at.
 _WILL_TALK = re.compile(r"^(?:\w+,? )?(?:(?:i|we|samuel|he|she|they|\w+)(?: will|'ll| can|'d)|i've|i have|happy to|glad to|let's) (?:also |then |be glad to |be happy to |personally |just )?"
                         r"(?:ask|write|written|asked|answer|walk|talk|look|keep|come back|get back|be in touch|call|reply|pass(?:ed)?|speak|discuss|find out|check with|go through|show you how)\b(?![^.]*\b(?:pay|send|money|free)\b)", re.I)
+# "Our call is booked for 2026-12-23 10:00 UTC": whether it really is, is checked where the call is booked (D114).
+_CALL_SET = re.compile(r"^(?:\w+,? )?(?:our|the|your) call is (?:now |all )?(?:booked|set|scheduled|down|confirmed)\b(?![^.]*\b(?:pay|send|money|free)\b)", re.I)
 _NOTED = re.compile(r"\b(?:noted|good to know|useful to know|thank\w*|you (?:said|mentioned|wrote|told)|telling me|sharing|understood|i understand)\b", re.I)
 # A claim made only of ordinary words that still promises: on their own things, on everything, always.
 _REACH = re.compile(r"\b(?:works?|worked|fits?|supports?|handles?|runs?|scored|tested|used|builds?|fixe?s|solves?|trust)\b[^.!?]{0,40}\b(?:your|yours|you)\b"
@@ -339,6 +341,10 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
             continue
         if _supported(s, units) or _claimed(_LEAD.sub("", s), units):
             continue
+        # Two claims joined by "and": each half has its own subject and stands in the offer by itself (D144).
+        halves = re.split(r",? and (?=(?:it|we|there|they) )|; ", s)
+        if len(halves) > 1 and all(_supported(h, units) or _claimed(_LEAD.sub("", h), units) for h in halves):
+            continue
         if who := [w for w in _NAME.findall(s) if _stem(w) in map(_stem, foreign)]:
             return f"it speaks of somebody who is not part of this conversation ('{who[0]}')"
         if not _about_us(s, owner, entry - said):        # about them, or small talk
@@ -351,7 +357,7 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
             continue
         if _reversed(s, units) and not re.search(r"\bonly\b", s, re.I):
             return f"the offer says the opposite ('{short}')"
-        if _HONEST.search(s) or _WILL_TALK.search(s) or _DECIDES.search(s) or (_NOTED.search(s) and not re.search(r"\bus\b|\bour (?!call|talk|conversation)", s, re.I)):
+        if _HONEST.search(s) or _WILL_TALK.search(s) or _CALL_SET.search(s) or _DECIDES.search(s) or (_NOTED.search(s) and not re.search(r"\bus\b|\bour (?!call|talk|conversation)", s, re.I)):
             if elsewhere:
                 return f"it has nothing to do with this conversation ('{short}')"
             continue

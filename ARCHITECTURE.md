@@ -13,7 +13,7 @@ executor (`opagent/executor.py`). Code, not the model, decides whether an action
 | **pilot** | Places the signed pilot on the product's delivery channel and keeps the customer informed | submit_order (wait); send_customer_update (act and tell) | pilot task, order state change |
 
 The model is configuration: `RuleBrain`, a rule-based stand-in, for the evals and the submitted week (D43, CLAIMS gap 1), or real
-models through OpenRouter (D77), chosen per agent in `registries/models.yaml`: Claude Haiku 5.5 with two keys and a money cap, and free models behind it (D142).
+models through OpenRouter (D77), chosen per agent in `registries/models.yaml`: Claude Haiku 5.5 with two keys and a money cap, and free models behind it (D142). In Sim Hours a second call may ask for one rewrite of how a reply reads; it never decides whether a message may go (D145).
 
 ## How work moves
 

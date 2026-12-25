@@ -440,10 +440,13 @@ class OpenRouter:
             raise
 
     def _complete(self, *, agent: str, system: str, prompt: str, tools: list[str], max_output_tokens: int,
-                  profile: str = "mid") -> ModelReply:
+                  profile: str = "mid", quick: float | None = None) -> ModelReply:
+        """`quick`: one try of the paid model within that many seconds, or none: for work that must hold nothing up (D145)."""
         if not self.cfg["profiles"].get(profile):
             raise ModelLimit(f"no models are configured for profile '{profile}'")
         chain = [] if self.free else self.cfg["profiles"][profile]
+        if quick and not chain:
+            raise ModelUnavailable("no paid model for a quick question")
         backup = self.cfg["backup"]
         saved = self._cache_path(chain or backup, self.request(system, prompt, tools, max_output_tokens, (chain or backup)[0]))
         if saved and saved.exists():
@@ -456,6 +459,8 @@ class OpenRouter:
             if self.stopped:
                 raise ModelLimit(self.stopped)
             self._look_up()
+            if quick and self.resting.get(chain[0], 0) > self.clock():
+                raise ModelUnavailable("no quick answer")
             main = chain if no_money is None and len(tried) < self.limits.get("tries_before_backup", 0) else []
             ready = [m for m in (*sorted(main, key=self._unreliable), *sorted(backup, key=self._unreliable)) if self.resting.get(m, 0) <= self.clock()]
             soon = min((self.resting.get(m, 0) for m in main), default=0) - self.clock()
@@ -466,6 +471,8 @@ class OpenRouter:
                 self._wait(min(self.resting[m] for m in (*main, *backup)) - self.clock() + 0.1, end, tried)
                 continue
             model = ready[0]
+            if quick and (tried or model not in chain):
+                raise ModelUnavailable("no quick answer")
             paid = model in self.cfg["prices"]
             if self.sent >= self.limits.get("requests_per_run", float("inf")):
                 raise ModelLimit(f"this run's cap of {self.limits['requests_per_run']} requests is used")
@@ -478,7 +485,7 @@ class OpenRouter:
             try:
                 left = max(5.0, end - t0)
                 body = {"model": model, **self.request(system, prompt, tools, max_output_tokens, model)}
-                reply = self._read(self._send(body, min((self.limits if paid else self.backup_limits)["timeout_s"], left)), model)
+                reply = self._read(self._send(body, min(quick or 999, (self.limits if paid else self.backup_limits)["timeout_s"], left)), model)
             except StoodAside:
                 self.log.append({"model": model, "agent": agent, "s": round(self.clock() - t0, 1), "result": "stood aside"})
                 raise

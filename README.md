@@ -22,7 +22,7 @@ and set `WEEK2_REPO` to its folder (default `/workspaces/trp2-week2-delivery-har
 ## Run the sales week
 
 ```bash
-.venv/bin/python -m opagent.evals --version v32     # every eval case on 3 seeds, plus before/after per scenario
+.venv/bin/python -m opagent.evals --version v33     # every eval case on 3 seeds, plus before/after per scenario
 .venv/bin/python -m opagent.salesweek --model free --seed 1 --out var/free-seed1   # the same week on real free models (needs OPENROUTER_API_KEY)
 .venv/bin/python tools/resume_month.py --help        # carry on a real-model month that stopped, without paying twice for its answers (D95)
 .venv/bin/python -m opagent.salesweek --publish     # 28 simulated days; writes traces/, memory/ and evals/runs/salesweek/

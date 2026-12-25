@@ -17,7 +17,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import pages
+from . import pages, style
 from .mcpclient import McpClient, McpError
 from .outbox import Held, TransientError
 from .store import Store
@@ -331,9 +331,10 @@ class Mail:
         last = w.store.db.execute("SELECT theirs FROM sim_links WHERE kind='last_mail' AND ours=?", (person["address"],)).fetchone()
         thread = w.linked("thread", ours=person["address"])
         first = payload.get("tool") == "send_first_message"
-        subject = f"A note from {self.owner_first()}" if first or colleague or not last else f"Re: a note from {self.owner_first()}"
+        subject = f"A note from {self.owner_first()}" if first or colleague or not last else f"Re: {w.linked('last_subject', ours=person['address']) or 'a note from ' + self.owner_first()}"
         text = payload.get("text", "")
-        values = dict(person=person["theirs"], text=text, subject=subject, payload={"subject": subject, "text": text},
+        said = style.spoken(text, w.clock())        # "Wednesday 23 December at 10:00 UTC"; our own record keeps the exact form (D144)
+        values = dict(person=person["theirs"], text=said, subject=subject, payload={"subject": subject, "text": said},
                       evidence=pages.refs(text, self.claims(payload.get("prospect")), payload.get("claims") or []),
                       message_id=None if first or not last else last[0], thread_id=thread,
                       prospect=w.linked("prospect", ours=payload["prospect"]) if payload.get("prospect") else None,

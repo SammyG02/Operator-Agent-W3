@@ -333,11 +333,11 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
                       # "Which small changes would you like to start with?" went to somebody who buys invoice checks (D109)
                       ("propose_pilot, with `changes` listing the small changes\n      they named, in their own words.", "propose_pilot, with `changes` listing what\n      they asked for, in their own words."),
                       ("They agree to a pilot and have named no changes yet: ask which small changes they would start with.",
-                       "They agree to a pilot: thank them and say in one sentence that the owner will confirm the next step.")):
+                       "They agree to a pilot: thank them and say in one sentence that you will confirm the next step.")):
         guidance = guidance.replace(old, fits)
     if direct:
         guidance = _ORDER_LINE.sub(ORDERS_AT_ONCE if "submit_order" not in goes_alone else ORDERS_AT_ONCE.replace(
-            "Say in send_reply that the owner\n      confirms the order.", "Say in send_reply that you have their\n      order, for which week and at what price, and that you write to them if the start changes. Do not call it\n      placed or the week confirmed, and promise no other message about it."), guidance)
+            "Say in send_reply that the owner\n      confirms the order.", "Thank them in send_reply and say that you have\n      their order, for which week and at what price. Do not call it placed or the week confirmed, and promise no\n      other message about it."), guidance)
     ap.write_text(guidance + mark + rest)
     # People in a Sim Hours world are not at sandbox.test. Only this run's copy allows that: its mail can reach only the
     # world, and only people the world itself has shown us (world.Mail).

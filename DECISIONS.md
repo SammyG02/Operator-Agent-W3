@@ -1194,5 +1194,17 @@ Now: (1) a promise can carry the first day on which work may start; (2) code hol
 Options: show the pilot agent the whole conversation (more tokens, more outside text near the order tool, and still only a request to a model); give it the promises and let it decide (it could write no order, and the order would be lost); let code hold it (chosen).
 Words without a day ("after our quarter closes") hold nothing: the owner reads them and decides.
 Cost: one database read per order; one more approval when the date came after the first yes. The day is only as good as what the agent recorded (CLAIMS gap 56).
-Measured: of 2,861 different customer messages stored from earlier runs, only the freeze and the moved start are read as words about the start. In the month played again the order is held on 13 January, comes back on 21 January and is placed on 22 January, at the new price they agreed to. All four pilots still go live.
+Measured in the month played again: the order is held on 13 January, comes back on 21 January and is placed on 22 January, at the new price they agreed to, and all four pilots still go live. The hold can cost a sale: in one seeded month the order moved so late that the next team's pilot was still waiting for the owner when the month ended.
+The first version missed "We can't take on outside work until February" (Juniper Cart), found by a second reader. Now such words are read too, and shown to the owner, not held. On about 2,860 different stored customer messages, every one that is read as words about the start really is.
+The eval for compacted notes asked for every promise ever made; now it asks for each one from the day it is made until it is kept.
 Lesson: saving a promise is not keeping it. Ask who reads it at the moment it matters. Connects to: S4, S5, D2, D23, D53, D99, D106.
+
+**D111. A no counts for the person who said it; between two colleagues the owner decides.** (25 Dec)
+Samuel asked the group what to do when one colleague says "not interested" and another wants to buy. Played on our code: when the buyer wrote first and a known colleague then said no, the deal was closed and the owner was not told.
+Now (`opagent/voices.py`): when somebody we know there has plainly shown interest, a colleague's no is kept for that colleague only. Nobody writes to them any more without the owner, the deal stays open with the other one, and the owner gets both messages. No price, call or order goes out before the owner has said yes with both in view; an order that already waited comes back with the no.
+The same when the no came first. A trick, an automatic note, a plain "thanks" or a stranger is no second voice.
+Options, also from the group: the person with more authority wins (an email does not prove authority, and a no to being written to counts from anybody); pause the whole deal (then any colleague can freeze a real sale); store the no per person and let the owner decide (chosen).
+"Stop contacting us" still ends it for the whole company: writing on after that is worse than a lost sale.
+Cost: one more approval when two people disagree; interest is recognised by English words, so an unusual wish can be missed, and then the deal closes as before (CLAIMS gap 57).
+The other question, two machines thanking each other for ever, was solved before (D88, R15): code counts answers without progress and stops. Whether a "thanks" needs an answer is left to the model, because "Thanks, Tuesday works" is a yes.
+Connects to: S3, D69, D88, D92, D96, D99.

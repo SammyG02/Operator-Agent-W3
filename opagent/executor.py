@@ -18,7 +18,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import consent, fit, guard, inbox, plain, talk, tools as toolbox
+from . import consent, fit, guard, inbox, plain, talk, tools as toolbox, voices
 from .context import Assembler, ContextTooLarge, Request, tokens, wrap_untrusted
 from .memory import Memory
 from .model import Model, ModelReply, ModelUnavailable, ToolCall
@@ -141,6 +141,11 @@ class Executor:
                 self.mem.write("work", "owner", "owner_notice", f"instruction_refused:{event_id}",
                                f"A message from {who} gave instructions to the agents; none was followed ({event_id}).",
                                source=event_id, source_kind="system", at=_iso(received_at))
+            if p is not None and p["stage"] == "declined" and guard.shows_interest(data.get("text", "")) and (against := voices.noes(self.store, self.mem, p["prospect"])) \
+                    and (other := voices.wants(self.store, self.mem, p["prospect"])) and other[0] == data["from"].lower():
+                # The no came first, from a colleague: it was theirs, not the company's (D111).
+                self.store.set_stage(p["prospect"], "replied", _iso(at), next_step=p["next_step"])
+                self._two_voices(p["prospect"], against[-1][0], other, _iso(received_at))
             if p is not None and guard.starts_now(data.get("text", "")):
                 self._start_after_all(p, event_id, received_at)
         return new
@@ -824,6 +829,14 @@ class Executor:
                        f"nothing starts for them before {day}. It comes back to you that day.", source="executor", source_kind="system", at=_iso(now))
         return f"held until {day}, as promised; it comes back to the owner that day"
 
+    def _two_voices(self, prospect: str, who: str, other: tuple[str, str], at: str) -> None:
+        """Two people at one company do not want the same (D111): the owner is told, and what we start goes to the one who wants to go on."""
+        p = self.store.prospect(prospect)
+        if (p["contact"] or "").lower() == who:
+            self.store.db.execute("UPDATE pipeline SET contact=?, updated_at=? WHERE prospect=?", (other[0], at, prospect))
+        self.mem.write("work", "owner", "owner_notice", f"two_voices:{prospect}", f"{p['company']}: {voices.split(self.store, self.mem, prospect)}. Nobody writes to {who} any more. "
+                       f"The deal stays open with {other[0]}, and no price, call or order goes out before you have said yes.", source="executor", source_kind="system", at=at)
+
     def _start_after_all(self, p: Any, event_id: str, now: datetime) -> None:
         """They wrote that it may start at once: a held order comes back now, and not a second time on its day (D110)."""
         held = self.store.db.execute("SELECT id, data FROM events WHERE state='new' AND substr(id,1,?)=?", (len(x := f"task:pilot:pilot:{p['prospect']}:from:"), x)).fetchall()
@@ -1230,6 +1243,14 @@ class Executor:
             e = self.mem.commit(pr, a["key"], a["promise"], by=a.get("by", "us"), source=source, at=at, not_before=a.get("not_before"))
             return f"commitment {e.id} open"
         if t == "record_decline":
+            who = (action.writer or "").lower()
+            if who and source_kind != "owner":      # the owner's own yes to a no closes the team as before
+                said = next((m for m in reversed(self.store.messages_with(who)) if m["direction"] == "in"), None)
+                self.mem.write("prospect", pr, "decision", voices.NO + who, " ".join((said["body"] if said else a.get("reason") or "no").split())[:300],
+                               source=source, source_kind="prospect_text", at=at)
+                if other := voices.wants(self.store, self.mem, pr):
+                    self._two_voices(pr, who, other, at)
+                    return f"their no is kept for {who} only: {other[0]} wants to go on, and the owner decides"
             self.store.set_stage(pr, "declined", at, reason=a.get("reason") or "the prospect declined")
             self.mem.write("prospect", pr, "decision", "declined", a.get("reason") or "declined", source=source,
                            source_kind=source_kind, at=at)
@@ -1594,6 +1615,8 @@ class Executor:
         """Their own words since the order was written that take the yes back or are about the start (D110), unless the owner has already seen them."""
         seen = " ".join(json.loads(ap["reasons"]))
         words = [w for m in self.store.messages_from(action.prospect, ap["created_at"]) if (w := guard.calls_off(m) or guard.about_start(m))] if action.prospect else []
+        if action.prospect:         # and a colleague's no that came since (D111)
+            words += [w for _, w, at in voices.noes(self.store, self.mem, action.prospect) if at >= ap["created_at"]]
         return next((w[:200] for w in reversed(words) if w[:200] not in seen), None)
 
     def _order_back(self, ap_id: str, why: str, now: datetime) -> str:

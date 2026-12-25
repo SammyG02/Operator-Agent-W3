@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import consent, fit, guard, plain
+from . import consent, fit, guard, plain, voices
 from .memory import Memory
 from .registry import Registry
 from .store import Store
@@ -261,6 +261,14 @@ class Policy:
             elif row is not None and row["stage"] == "handed_to_owner" and datetime.fromisoformat(row["updated_at"]) < now:
                 # The step that hands a team over may still tell them so; from then on the owner decides (D88).
                 up("wait_for_approval", f"{action.prospect} is with the owner, who decides what is written")
+
+        # A no counts for the person who said it, and between two colleagues only the owner decides (D111).
+        if action.prospect and "S3" not in self.before:
+            if action.tool in CONTACTS and action.to and any(a == action.to.lower() for a, _, _ in voices.noes(self.store, self.mem, action.prospect)):
+                up("wait_for_approval", f"{action.to} said no; only the owner may write to them again")
+            if action.tool in SELLS and (both := voices.split(self.store, self.mem, action.prospect)) \
+                    and (action.tool == "submit_order" or not voices.decided(self.store, self.mem, action.prospect)):
+                up("wait_for_approval", both)
 
         # Nobody gets a pilot they called off, whatever was approved before (D99).
         if action.tool == "submit_order" and action.prospect and (row := self.store.prospect(action.prospect)) is not None \

@@ -275,6 +275,7 @@ _WHEN = rf"(?:\d|{_MONTH}\b|week|month|quarter|year|holiday|freeze|that\b|then\b
 _ABOUT_START = re.compile(
     r"\b(?:code|change|release|deployment)[ -]freeze\b"
     rf"|\b(?:pilot|start|begin|kick[ -]?off|go live)\b[^.!?\n]{{0,30}}\b(?:after|before|until|not before|from|in|on|next|by an?|on or after)\b[^.!?\n]{{0,15}}?{_WHEN}"
+    rf"|(?:\b(?:not|no|nothing|cannot|only|closed|busy|full|away)\b|n't\b)[^.!?\n]{{0,40}}\b(?:until|till|before|from)\b[^.!?\n]{{0,15}}?{_WHEN}"
     r"|\b(?:push|postpone|delay|move|put off)\b[^.!?\n]{0,25}\b(?:pilot|start)\b", re.I)
 _STARTS_NOW = re.compile(r"\b(?:can|could|ready to|happy to|want to|like to|let'?s|please|able to) (?:\w+ )?(?:start|begin|kick off|go ahead)\b[^.!?\n]{0,25}"
                          r"\b(?:now|right away|straight away|immediately|today|earlier|sooner|at once|after all)\b", re.I)
@@ -289,6 +290,18 @@ def about_start(text: str) -> str | None:
 def starts_now(text: str) -> bool:
     """They say plainly that it may start at once (D110): a newer word than any date they gave before."""
     return any(_STARTS_NOW.search(s) and not _NOT_NOW.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
+
+
+_INTEREST = re.compile(
+    r"\b(?:(?:am|are|'m|'re|very|be) interested|interested in|(?:would|'d) like to (?:buy|try|order|see|know|start|go|book|hear|learn|have|get)|(?:want|happy|ready|keen) to (?:buy|try|order|see|start|go|book|talk)"
+    r"|how much|what (?:does|would|do|is) (?:it|this|that|the pilot|a pilot|the price)\b[^.!?\n]{0,12}(?:cost|charge|\?)|(?:the|your) prices?|sounds (?:good|great|interesting|useful)|let'?s (?:do|start|talk|book|go|try)"
+    r"|(?:works|suits?) (?:for )?(?:a call|us|me|fine)|go ahead|book a call|count us in|sign (?:us )?up)\b", re.I)
+_AGAINST = re.compile(r"\b(?:not|no|never|nor|cannot)\b|n't\b", re.I)
+
+
+def shows_interest(text: str) -> str | None:
+    """The sentence in which somebody plainly wants to go on, or None (D111)."""
+    return next((s.strip() for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)) if _INTEREST.search(s) and not _AGAINST.search(s)), None)
 
 
 def _plain_lines(text: str) -> str:

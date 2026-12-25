@@ -125,7 +125,8 @@ def test_a_team_with_no_date_is_not_slowed_down_and_a_held_one_keeps_no_place():
 
 
 @pytest.mark.parametrize("words", ["We have a code freeze from 10 to 20 January; a pilot must start after that.", "Apologies, we need to push the pilot start by a week.",
-                                   "We can begin on 4 February.", "The pilot can only start after our quarter closes.", "Please don't start before March."])
+                                   "We can begin on 4 February.", "The pilot can only start after our quarter closes.", "Please don't start before March.",
+                                   "We can't take on outside work until February.", "Nothing new before the holiday, please.", "We are only free from April."])
 def test_words_about_the_start_are_seen(words):
     assert guard.about_start(words) and not guard.starts_now(words)
 

@@ -262,6 +262,7 @@ def test_a_lost_answer_without_a_key_is_never_repeated_and_the_owner_is_told(run
 
 def test_a_restart_carries_on_and_repeats_nothing(run):
     r = run().opened()
+    assert until(lambda: not r.session.asking) and r.idle()        # every question to the owner's people is answered
     before = [len(r.world.mail), len(r.world.approvals), len(r.world.asked), sum(a == "briefing" for a, _ in r.model.asked)]
     r.down()
     mid = r.sim.send("deliver", {"event_id": "after", "kind": "mail.received", "virtual_now": r.at(12),
@@ -269,7 +270,7 @@ def test_a_restart_carries_on_and_repeats_nothing(run):
     r.up()
     assert r.sim.reply(mid)["status"] == "handled"
     assert r.world.mail[-1]["to"] == ADA        # the one new thing: a plain answer, which this brief lets go out alone
-    assert [len(r.world.mail) - 1, len(r.world.approvals), len(r.world.asked), sum(a == "briefing" for a, _ in r.model.asked)] == before
+    assert [len(r.world.mail) - 1, len(r.world.approvals), len([a for a in r.world.asked if ADA not in a.values()]), sum(a == "briefing" for a, _ in r.model.asked)] == before
 
 
 # ---- rules -----------------------------------------------------------------------------------------------------------

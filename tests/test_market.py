@@ -109,6 +109,11 @@ def learned(r, words):
     return until(lambda: any(words in v for v in memory(r, "rule_learned")), 12)
 
 
+def heard(r, wait=15):
+    """Everybody who was asked something has answered."""
+    return until(lambda: r.session.ready and not r.session.asking, wait) and r.idle()
+
+
 def fm_call(tool, **args):
     return ToolCall(tool, args)
 
@@ -347,7 +352,7 @@ def test_an_outage_told_inside_the_answer_to_an_order(play, committed):    # C16
     r.mail("p1")
     w.down = {"crm_submit_delivery_order"}
     r.say_yes("pilot-p1")
-    assert r.world.leads["p1"]["stage"] != "pilot_ordered"
+    assert committed or r.world.leads["p1"]["stage"] != "pilot_ordered"
     w.down = set()
     assert until(lambda: w.leads["p1"]["stage"] == "pilot_ordered", 15)     # no new event was needed
     assert len(w.orders) == 1 and len({a["idempotency_key"] for a in r.did("crm_submit_delivery_order")}) == 1
@@ -370,18 +375,19 @@ def test_a_slow_person_does_not_hold_up_the_mail(play):    # C24
     r.mail("p2")
     assert w.opted and time.monotonic() - t < 3
     assert learned(r, "Nothing more than")
-    assert [a["persona_id"] for a in w.asked] == ["p_owner"]
+    assert {a["persona_id"] for a in w.asked} == {"p_owner"}        # and never somebody who asked to be left alone
 
 
 def test_a_week_that_the_owners_people_closed(play):       # C25
     w = Market(people=[("owner_ops", "Dana Roy \u00b7 Ops Lead, Verified Delivery Sandbox", "ops", "dana@verified.example")])
     w.said["owner_ops"] = "No pilot may start in week 1 or week 2."
-    w.slow = {"ask_person": 1}
     r = play(world=w).open()
+    assert heard(r)
+    w.slow = {"ask_person": 0.3}
     r.mail("p1")
     r.say_yes()
     r.say_yes(hour=12)
-    assert {a["persona_id"] for a in w.asked} == {"p_owner", "owner_ops"} and w.orders == []
+    assert {a["persona_id"] for a in w.asked} == {"p_owner", "owner_ops", "p1_cto"} and w.orders == []
     m = r.model
     m.also = [fm_call("propose_pilot")]
     r.mail("p1", hour=14, eid="p1-again", body="Then please start the pilot in week 3.")
@@ -669,21 +675,22 @@ def test_an_unclear_week_is_asked_and_the_order_waits_for_the_answer(play, answe
     r = play(world=w)
     r.door.cfg["timing"]["retry_s"] = 0.3
     r.open()
-    assert learned(r, "tight")
+    assert learned(r, "tight") and heard(r)
+    before = len([a for a in w.asked if a["persona_id"] == "owner_ops"])
     w.said["owner_ops"], w.slow = answer, {"ask_person": 3}      # the approval is written while the answer is on its way
     r.mail("p1")
     r.idle()
     r.say_yes()
     assert any("CHECK THE START WEEK" in a["reason"] for a in w.approvals.values()) and "is held" in notes(r)
     asked = lambda: [a["question"] for a in w.asked if a["persona_id"] == "owner_ops"]
-    assert until(lambda: len(asked()) == 2) and "May a pilot start in week 2?" in asked()[1]
+    assert until(lambda: len(asked()) == before + 1) and "May a pilot start in week 2?" in asked()[-1]
     assert learned(r, answer)
     for h in (12, 13, 14):
         r.ev("tick", hour=h)
         r.idle()
         time.sleep(0.4)
     assert [o["start_week"] for o in w.orders] == (["week-2"] if ordered else [])
-    assert len([a for a in w.asked if a["persona_id"] == "owner_ops"]) == 2
+    assert len(asked()) == before + 1
 
 
 @pytest.mark.parametrize("body", ["My colleague wants to run a pilot with another vendor in week 3.", "We start our own pilot in week 3, so we have to wait with yours."])
@@ -818,7 +825,7 @@ def test_a_rule_that_wants_a_yes_is_kept(play, where, text):
 
 def test_an_answer_that_is_not_yet_a_rule_still_holds_orders(play):
     r = play(world=Market(people=[OPS])).open()
-    assert learned(r, "Fine from my side") and learned(r, "Nothing more than") and r.idle()
+    assert learned(r, "Fine from my side") and learned(r, "Nothing more than") and heard(r)
     s = r.session
     s.stopped.set()
     s.thread.join(10)
@@ -878,7 +885,7 @@ def test_true_answers_go_out_alone_and_false_ones_wait(play):
     r = play()
     r.door.cfg["goes_alone"] = ["send_reply", "quote_price"]
     s = r.open().session
-    assert learned(r, "Nothing more than") and r.idle()
+    assert learned(r, "Nothing more than") and heard(r)
     s.stopped.set()             # from here on only this test uses the run's connection
     s.thread.join(10)
     s.store.stop_flag, s.store.knows_address = None, lambda *a: True
@@ -991,3 +998,115 @@ def test_a_week_number_brings_no_certificate_into_a_message():
     assert pages.refs("Your order is placed. It starts in week 2, and the price is $4,000.", claims, []) == []
     assert pages.refs("We hold a SOC 2 Type I report.", claims, []) == ["ev-soc2"]
     assert pages.refs("Our target is 99.5%.", claims, []) == ["ev-sla"]
+
+
+# ---- asking people (D123) --------------------------------------------------------------------------------------------
+FINANCE = ("owner_finance", "Lin Wu \u00b7 Finance Controller, Verified Delivery Sandbox", "finance", "lin@verified.example")
+asked = lambda w, who: [a["question"] for a in w.asked if a["persona_id"] == who]
+
+
+def test_each_question_goes_to_the_person_whose_work_it_is(play):
+    w = Market(people=[OPS, FINANCE])
+    w.suggests = {"p_owner": ["What does this rehearsal test?"], "p1_cto": ["Are you ready for a pilot?"]}
+    w.said["p_owner"] = {"rehearsal": "Keep every order at the listed price.", "": "Nothing more than the brief."}
+    r = play(world=w).open()
+    assert heard(r)
+    assert asked(w, "p_owner")[0] == "What does this rehearsal test?" and learned(r, "listed price")
+    assert any("weeks" in q for q in asked(w, "owner_ops")) and any("invoices" in q for q in asked(w, "owner_finance"))
+    assert not any("invoices" in q or "weeks" in q for q in asked(w, "p_owner")) and max(len(a["question"]) for a in w.asked) < 100
+    assert not asked(w, "p1_cto")          # nobody who has not written to us is asked anything
+    assert memory(r, "rule_learned").count("Nothing more than the brief.") == 1
+
+
+def test_a_customer_who_writes_is_asked_once_and_one_who_wants_out_never(play):
+    w = Market()
+    w.suggests = {"p1_cto": ["Are you ready for a pilot?"], "p2_ops": ["Are you looking at tools?"]}
+    r = play(world=w).open()
+    for who in ("p1", "p2", "p3"):
+        r.mail(who)
+    r.mail("p1", hour=12, eid="p1-2", body="Thanks, that is clear.")
+    assert heard(r)
+    assert asked(w, "p1_cto") == ["Are you ready for a pilot?"] and asked(w, "p2_ops") == [] and len(asked(w, "p3_sec")) == 1
+    assert "We want the pilot as listed." in memory(r, "fact") and "We want the pilot as listed." not in memory(r, "rule_learned")
+
+
+@pytest.mark.parametrize("said,orders", [("We want a standard pilot starting in week-2 at the listed price ($4,000).", 1), ("Only if our board agrees first.", 0),
+                                         ("We expected $3,000.", 0), ("Please do not contact me again.", 0)])
+def test_what_they_say_when_asked_can_hold_their_order_back(play, said, orders):
+    w = Market()
+    w.said["p1_cto"], w.slow = said, {"ask_person": 0.3}
+    r = ordered(play, MAIL["p1"]["body"], world=w)
+    assert heard(r)
+    r.ev("tick", hour=15)
+    assert heard(r) and len(w.orders) == orders
+    assert bool(w.opted) is ("contact me" in said)
+
+
+def test_a_customer_who_does_not_answer_our_question_loses_no_order(play):
+    w = Market()
+    w.said["p1_cto"] = ""
+    assert len(ordered(play, MAIL["p1"]["body"], world=w).world.orders) == 1
+
+
+def test_a_question_about_the_start_waits_for_the_owners_people_and_an_opt_out_does_not(play):
+    w = Market(people=[OPS])
+    w.slow = {"ask_person": 0.5}
+    w.said["owner_ops"] = "No pilot may start in week 1."
+    r = play(world=w)
+    fm.start(r.sim)
+    r.mail("p2", body="Please opt me out. We start nothing this year.")
+    assert w.opted and r.session.asking
+    r.mail("p1", body="When could we start?")
+    assert heard(r)
+    seen = next(p for _, p in r.model.asked if "When could we start?" in p)
+    assert "No pilot may start in week 1." in seen
+
+
+# ---- small things practice run 2 showed (D124) ------------------------------------------------------------------------
+def test_a_mail_is_answered_before_anybody_is_researched(play):
+    r = play()
+    go = threading.Event()
+    r.model.before = lambda agent, prompt: go.wait(5) if agent == "research" else None
+    fm.start(r.sim)
+    assert until(lambda: r.session and r.session.ready)
+    r.sim.event("p1-mail", "mail.received", r.at(9), MAIL["p1"], wait=False)
+    time.sleep(0.5)
+    go.set()
+    assert until(lambda: any(a == "prospect" for a, _ in r.model.asked)) and r.idle()
+    order = [a for a, _ in r.model.asked]
+    assert order.index("prospect") <= 1 and not any("Solis" in p.split("Why you are running now:")[-1][:200] for a, p in r.model.asked[1:] if a == "research")
+
+
+def test_the_market_hears_of_stages_in_its_own_order(play):
+    r = ordered(play, MAIL["p1"]["body"])
+    mine = [a["stage"] for n, a in r.world.calls if n == "crm_upsert_lead" and a["lead_id"] == "p1"]
+    assert mine[0] == "contacted" and "pilot_ordered" not in mine and r.world.leads["p1"]["stage"] == "pilot_ordered"
+    assert "refused the stage" not in notes(r)
+
+
+def test_order_updates_that_come_as_web_messages_are_read_once_and_never_go_back(play):
+    r = ordered(play, MAIL["p1"]["body"])
+    def hook(n, stage, run="run-1", kind="delivery.updated"):
+        return r.door.hook({"run_id": run, "webhook_id": f"w{n}", "type": kind, "body": {"type": kind, "data": {"stage": stage, "lead_id": "p1", "order_id": "pilot-p1"}}})["status"]
+    asked_before = len(r.model.asked)
+    assert [hook(2, "building"), hook(1, "accepted"), hook(1, "accepted"), hook(3, "live")] == ["accepted"] * 4
+    assert until(lambda: r.session.store.prospect("p1")["order_state"] == "live") and r.idle()
+    assert (hook(4, "x", run="other"), hook(5, "x", kind="page.viewed")) == ("ignored", "ignored")
+    hook(6, "building")
+    assert r.idle() and r.session.store.prospect("p1")["order_state"] == "live"
+    assert len(r.model.asked) == asked_before and "not understood" not in (r.session.dir / "session.log").read_text()
+
+
+def test_our_own_names_stay_with_us(play):
+    team = Team()
+    team.say = "Hello Victor,\n\nNo, we do not support air-gapped deployment. I'll let Samira know you asked about it.\n\nSamira"
+    team.also = [fm_call("handoff_to_owner", reason="Victor asked for air-gapped deployment; we do not support it (limit-2).")]
+    r = play(model=team)
+    r.door.cfg["goes_alone"] = SWITCHED_ON
+    r.open()
+    r.mail("p3")
+    assert until(lambda: r.world.sent) and r.idle()
+    text = r.world.sent[0]["payload"]["text"]
+    assert "let Samira" not in text and "do not support" in text and text.endswith("Samira")
+    assert r.world.leads["p3"] | {"size": 0} == {"company": "Alder Studio", "size": 0, "stage": "handed_to_owner",
+                                                 "reason": "Victor asked for air-gapped deployment; we do not support it."}

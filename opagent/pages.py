@@ -56,7 +56,7 @@ def person(p: dict[str, Any]) -> dict[str, str]:
     name, _, rest = str(p.get("display_name") or p.get("name") or p.get("id")).partition("\u00b7")
     role, _, company = rest.strip().rpartition(", ")
     return {"theirs": str(p.get("id") or ""), "name": name.strip(), "role": role or rest.strip() or str(p.get("role") or ""), "company": company.strip(),
-            "kind": str(p.get("role") or "")}
+            "kind": str(p.get("role") or ""), "ask": [q.strip()[:500] for q in p.get("suggested_questions") or [] if isinstance(q, str) and q.strip()]}
 
 
 def slot_time(code: str, day0: datetime) -> datetime | None:

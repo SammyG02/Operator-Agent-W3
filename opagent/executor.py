@@ -111,6 +111,8 @@ class Executor:
         self.start = start  # day 1 of the owner's goal horizon
         # Weak versions of the interim scenarios' fixes, switched on only by the before/after evals (D11, D49).
         self.before = before
+        self.later: Any = None          # Sim Hours: which events wait a moment, for example for what the owner's people answer (D123)
+        self.mail_first = False         # True in Sim Hours: a customer who writes is answered before anybody is researched (D124)
         self.calls_reported = False     # True where somebody tells us that a call took place (Sim Hours)
         # A market whose orders name a start week (Sim Hours, D114): a customer may order at once, and the week comes from their words.
         self.direct = False
@@ -252,7 +254,8 @@ class Executor:
             return ("\n\nDealbreakers, true only if they clearly say so:\n" + "\n".join(lines) if lines else "") + (
                 "\n\nSigns of a fit (f) and against it (p): " + "; ".join(f"{k} {v}" for k, v in known.items()) if known else "") + (
                 "\n\nNot asked yet: how they buy. If they are still open to this, ask in this answer who approves the spend and whether there "
-                "is a purchase order step, after you have dealt with what they wrote." if fit.buying_open(self.store, pr) else "")
+                "is a purchase order step, after you have dealt with what they wrote." if fit.buying_open(self.store, pr) and not (
+                    self.mail_first and self._plain(self._orders, str(data.get("text") or ""))) else "")      # who orders is not asked how they buy (D124)
         why = [f"Fit {fit.rank(self.store, pr)} of 5" + (f": {held['fit_reasons']}" if held.get("fit_reasons") else "") + "."]
         if data.get("why"):
             why.append(f"The lead says: {data['why']}")
@@ -372,7 +375,11 @@ class Executor:
         if self.store.killed() and not s2:
             return []
         done = []
-        for ev in self.store.pending_events(_iso(now))[:limit]:
+        due = [e for e in self.store.pending_events(_iso(now)) if not (self.later and self.later(e))]
+        for ev in (sorted(due, key=self._urgency(due)) if self.mail_first else due)[:limit]:
+            if self.mail_first and ev["type"] == "new_prospect" and self._no_research(json.loads(ev["data"]).get("prospect")):
+                self.store.event_done(ev["id"])
+                continue
             if ev["type"] == "reply_received":
                 ev = self.store.event(ev["id"])  # an earlier message may have been joined to it a moment ago (D88)
             data = json.loads(ev["data"])
@@ -396,6 +403,25 @@ class Executor:
                 return done
             self.store.event_done(ev["id"])
         return done
+
+    def _urgency(self, due: list[Any]) -> Any:
+        """The owner's word, then customers' mails, then everything else, each in its old order (D124). Only when nobody has chosen a product for a
+        customer who wrote does their research go first: without one there is nothing to answer with."""
+        wrote = {json.loads(e["data"]).get("prospect") for e in due if e["type"] == "reply_received"}
+
+        def rank(ev: Any) -> int:
+            if ev["type"] in ("owner_decision", "owner_people_reply"):
+                return 0
+            pr = json.loads(ev["data"]).get("prospect") if ev["type"] == "new_prospect" else None
+            if pr in wrote and pr and (p := self.store.prospect(pr)) is not None and not p["product"]:
+                return 1
+            return 2 if ev["type"] == "reply_received" else 3
+        return rank
+
+    def _no_research(self, prospect: str | None) -> bool:
+        """They wrote before they were researched, and we know what to offer: research would only guess at what they now tell us."""
+        p = self.store.prospect(prospect) if prospect else None
+        return p is not None and p["stage"] != "new" and bool(p["product"])
 
     # ---- conversations that go nowhere (R15, D88) ----------------------------------------------------------------
     def _not_now(self, event_id: str, data: dict[str, Any], now: datetime) -> bool:
@@ -883,7 +909,18 @@ class Executor:
                 about = {"gap?": "something we do not have", "pilot?": "a pilot", "ask?": "a pilot", "call?": "a call"}[what]
                 self.mem.write("work", "owner", "owner_notice", f"look:{what[:-1]}:{prospect}", f"{p['company']} may be asking for {about}, and the agent did not act on it. "
                                f"Please look: \"{' '.join(data['text'].split())[:300]}\"", source="executor", source_kind="system", at=_iso(now))
-        return (self._say_price(calls, p) if p is not None and self.says_price else calls), booked
+        calls = self._say_price(calls, p) if p is not None and self.says_price else calls
+        return [self._own_voice(c) for c in calls], booked
+
+    def _own_voice(self, c: ToolCall) -> ToolCall:
+        """The owner signs, so a sentence that they will tell themselves something is taken out: "I'll let Samira know. Samira" (D124)."""
+        me = next(iter(self.reg.owners.values())).data["name"].split()[0]
+        if c.tool not in SENDS or not isinstance(c.args, dict) or not isinstance(text := c.args.get("text"), str):
+            return c
+        said = re.sub(rf"(?:^|(?<=[.!?])[ \t]+|(?<=\n))[^.!?\n]*\b(?:let|tell|inform|notify|ask|check with|pass (?:it|this|that) (?:on )?to|hand (?:it|this|that) (?:over )?to)\s+"
+                      rf"{re.escape(me)}\b[^.!?\n]*[.!?]", "", text, flags=re.I)
+        said = re.sub(r"\n{3,}", "\n\n", said).strip()
+        return ToolCall(c.tool, {**c.args, "text": said}) if said != text and re.search(r"[.!?]", said) else c
 
     def _say_price(self, calls: list[ToolCall], p: Any) -> list[ToolCall]:
         """Nobody orders without having our price in writing (D119): the answer to an order names it, and code adds it when the model did not."""
@@ -1397,7 +1434,8 @@ class Executor:
             if t == "write_prospect_record" and pr and self.store.prospect(pr):
                 if a.get("product"):
                     self.store.set_product(pr, a["product"], at)
-                self.store.set_stage(pr, "researched", at)
+                if not self.mail_first or self.store.prospect(pr)["stage"] == "new":       # somebody who wrote meanwhile stays "replied"
+                    self.store.set_stage(pr, "researched", at)
                 if stop := fit.broken(self.store, pr):
                     # Their own profile says it: nothing is sent, and the owner decides (D98).
                     self._stop_selling(pr, a.get("product"), stop[0], fit.dealbreakers(self.reg)[stop[0]], stop[1], "their public profile", now)
@@ -1568,7 +1606,7 @@ class Executor:
                     self.mem.close_commitment(e.id, "kept", source=key, at=at)
         return None
 
-    def observe_order(self, prospect: str, state: str, now: datetime) -> bool:
+    def observe_order(self, prospect: str, state: str, now: datetime, *, wake: bool = True) -> bool:
         """The delivery channel reports an order's state (from order_status). The state is kept in its own column,
         not in free text (D53). A change wakes the pilot agent; a finished order frees capacity, so a pilot waiting
         for it (R14) is offered again. Any runner calls this: the sales week or the Sim Hours adapter."""
@@ -1582,8 +1620,9 @@ class Executor:
             self.mem.write("work", "owner", "owner_notice", f"order_{state}:{prospect}",
                            f"The pilot order for {p['company']} {'failed' if state == 'failed' else 'was ' + state}. They are told nothing until you approve the words.",
                            source="order_status", source_kind="system", at=at)
-        self.receive(f"pilot:{prospect}:{state}", "pilot_status_changed", now,
-                     {"prospect": prospect, "product": p["product"]}, now)
+        if wake:
+            self.receive(f"pilot:{prospect}:{state}", "pilot_status_changed", now,
+                         {"prospect": prospect, "product": p["product"]}, now)
         if state in FINISHED:
             for q in self.store.pipeline():
                 if q["stage"] == "pilot_proposed" and (q["next_step"] or "").startswith("pilot waiting for capacity"):

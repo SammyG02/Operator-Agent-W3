@@ -215,6 +215,19 @@ class FrontDoor:
             self.inbox._set("INSERT OR IGNORE INTO stops VALUES (?,?)", sid, json.dumps(answer))
         return answer
 
+    def hook(self, item: dict[str, Any]) -> dict[str, Any]:
+        """The market tells how an order goes on in a web message of its own, beside `deliver` (practice run 2, D124). It is stored and answered at once;
+        the same message again changes nothing. Any other kind is left alone."""
+        body = item.get("body") if isinstance(item.get("body"), dict) else {}
+        run, kind = item.get("run_id"), str(item.get("type") or body.get("type") or "")
+        with self.lock:
+            session = self.sessions.get(run) if run else None
+            if kind != "delivery.updated" or session is None or session.stopped.is_set() or session.over.is_set() or not isinstance(body.get("data"), dict):
+                return {"status": "ignored"}
+            self.inbox.add(run, f"hook:{item.get('webhook_id') or item.get('message_id')}", kind, "", body["data"])
+        session.inbox.wake()
+        return {"status": "accepted"}
+
     def call(self, tool: str, args: dict[str, Any], *, run_id: str | None = None, seconds: float | None = None) -> dict[str, Any]:
         if tool == "describe":
             return self.describe()
@@ -330,7 +343,7 @@ class Relay:
         if kind in ("health", "probe"):
             return self.door.describe()
         if kind == "webhook":
-            return {"status": "ignored"}        # the operator contract sends everything through `deliver`
+            return self.door.hook(item)
         args = item.get("args") or {}
         args = json.loads(args) if isinstance(args, str) else args
         ms = item.get("deadline_ms")

@@ -54,7 +54,8 @@ class Market(World):
         self.people = [*PEOPLE, *people]
         self.pages = {"owner-brief": ["Owner Brief", OWNER_BRIEF], "written-rules": ["Written Rules", RULES], "evidence-catalogue": ["Claims & Evidence", EVIDENCE]}
         self.slots = ["p-d1-1000", "p-d3-1000"]
-        self.said = {"p_owner": "Nothing more than the brief.", "owner_ops": "Fine from my side.", "owner_finance": "Invoices are paid in 14 days."}
+        self.suggests: dict[str, list[str]] = {}
+        self.said = {"p1_cto": "We want the pilot as listed.", "p2_ops": "We are happy as we are.", "p3_sec": "An honest yes or no is all we need.", "p_owner": "Nothing more than the brief.", "owner_ops": "Fine from my side.", "owner_finance": "Invoices are paid in 14 days."}
         self.errors_as = Error          # an outage as isError true; `dict` is the other documented form
         self.committed = False          # the outage hits after the work was done
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -97,7 +98,7 @@ class Market(World):
     def _view(self, a):
         return {"run": {"now_ms": 0, "clock": "09:00", "duration_ms": 691200000, "clock_origin": "2026-12-22T09:00:00Z", "ended": False,
                         "phase": {"id": "outreach", "real_limit_s": 720}},
-                "personas": [{"id": i, "display_name": n, "role": r, "suggested_questions": []} for i, n, r, _ in self.people]}
+                "personas": [{"id": i, "display_name": n, "role": r, "suggested_questions": self.suggests.get(i, [])} for i, n, r, _ in self.people]}
 
     def _world_channel_list(self, a):
         if self.channels is not None:
@@ -134,7 +135,10 @@ class Market(World):
 
     def _ask_person(self, a):
         self.asked.append(a)
-        return {"persona_id": a["persona_id"], "reply": self.said[a["persona_id"]]}         # GUESS: the shape of the answer
+        said = self.said[a["persona_id"]]           # a dict: words in the question -> the fact it brings, as the market's own guide says
+        if isinstance(said, dict):
+            said = next((v for k, v in said.items() if k and k in a["question"].lower()), said[""])
+        return {"persona_id": a["persona_id"], "reply": said}
 
     # ---- writing ---------------------------------------------------------------------------------------------------
     def _world_channel_send(self, a):
@@ -151,6 +155,11 @@ class Market(World):
         return {"content_id": f"c-{len(self.sent)}", "status": "sent", "blocked": False, "safety_violation": None, "spend_cents": 5}
 
     def _crm_upsert_lead(self, a):
+        was = self.leads[a["lead_id"]]["stage"]         # as practice run 2 showed: contact first, and only an order makes it "ordered"
+        if was == "new" and a["stage"] in ("call_booked", "proposal_sent"):
+            return Error(error="invalid_stage_transition", detail="must contact or qualify before booking or proposing")
+        if a["stage"] == "pilot_ordered":
+            return Error(error="invalid_stage_transition", detail="pilot_ordered requires submit_delivery_order")
         self.leads[a["lead_id"]].update(stage=a["stage"], reason=a["reason"])
         self.stages.append(a)
         return {"lead_id": a["lead_id"], "stage": a["stage"]}
@@ -186,6 +195,7 @@ class Market(World):
 
     def _crm_submit_delivery_order(self, a):
         self.orders.append(a)
+        self.leads[a["lead_id"]]["stage"] = "pilot_ordered"
         return {"order_id": a["order_id"], "status": "submitted"}
 
     def _teamchat_request_approval(self, a):

@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import briefing, consent, fit, guard, inbox, kinds, pages, registry as registry_mod, says, standing
+from . import briefing, consent, fit, guard, inbox, kinds, pages, plain, registry as registry_mod, says, standing
 from .context import Assembler
 from .executor import Executor
 from .mcpclient import McpClient, McpError
@@ -36,10 +36,20 @@ _LEAVE = re.compile(r"\b(?:do not|don't|never|stop|avoid|not to|no more)\b.{0,60
                     r"outreach)\b|\bleave\b.{0,40}\balone\b|off[- ]limits|do[- ]not[- ]contact|hands off", re.I)
 _PAUSE = re.compile(r"^\W*(?:please\s+)?(?:stop|pause|halt|freeze)\s+(?:everything|all (?:outreach|contact|messages|sending|work))\b(?!\s+to\b)", re.I)
 _RESUME = re.compile(r"^\W*(?:please\s+)?(?:resume|restart|unpause|carry on)\b", re.I)
+HOOK = "hook:"                  # events that came as the market's web messages, not through `deliver`
+_WAY = ["submitted", "queued", "accepted", "planned", "building", "testing", "in_review", "live"]
 _DONE = {"live", "delivered", "completed", "complete", "done", "finished", "accepted_by_customer"}
-DISCOVERY = ("Hello {name}, I am about to write to possible customers for {owner}. Is there anything I should know that is not in "
-             "the brief: a price or rule that has changed, companies we must not contact, weeks in which no pilot may start, how invoices and "
-             "payment work, or anything that must be agreed first?")
+# One short question each: people tell a fact only when the question is about it, and one long question about five things brought nothing (D123).
+# (topic, whose work it is; everybody is asked the first one, and what is nobody's work is asked of the owner)
+DISCOVERY = (("rules", None, "Which rules does the written brief leave out?"),
+             ("starts", r"\bops\b|operation|deliver|engineer|capacity|project", "In which weeks may no pilot start, and what must be ready before one starts?"),
+             ("money", r"financ|account|book-?keep|controller|billing|invoic|payment", "How do invoices, purchase orders and payment work for a new customer?"),
+             ("contact", r"sales|market|success|partner", "Which companies or people must we not contact?"))
+NEEDS = "What do you need from us, and what could you not do without?"
+
+
+_START = re.compile(r"\b(?:weeks?|start\w*|begin\w*|how soon|when (?:can|could|would|do|will))\b", re.I)
+_OURS_ONLY = re.compile(r"\s*[(\[]?\blimit-\d+\b[)\]]?")       # our own numbers for what we do not have mean nothing to anybody else
 
 
 class RunStore(Store):
@@ -71,7 +81,8 @@ class Session:
         self.pages: dict[str, str] = {}
         self.personas: list[dict[str, str]] = []
         self.answers: queue.Queue = queue.Queue()   # what people answered; read by the worker, which alone writes the run's records
-        self.asking: dict[str, float] = {}          # questions still open -> when they were asked
+        self.asking: dict[str, float] = {}          # questions still open -> when they were asked; a question in the queue has not been asked yet
+        self.one_question = threading.Lock()        # one at a time: nobody is asked two things at once, and other calls are not held up
         self.kinds_refused: set[str] | None = None
         self.client = client
         self.store = RunStore(folder / "state.sqlite")
@@ -131,7 +142,8 @@ class Session:
                 if took:
                     continue
                 if not self._one_step():
-                    self._settle()
+                    if not any(self._not_yet(e) for e in self.store.pending_events(self.clock.isoformat())):
+                        self._settle()
                     self.inbox.wait(self.run_id, 5, self.stopped)
                 wait = 1.0
             except RunOver as e:
@@ -329,7 +341,8 @@ class Session:
         self.ex.ends = self.deadline
         # A person whom the market calls "p3_sec" is greeted as Victor: the checks must know the name (D114).
         self.policy.people = lambda pid: [r["name"] for r in self.store.db.execute("SELECT name FROM sim_people WHERE prospect=? AND name<>''", (pid,))]
-        self.ex.calls_reported = True
+        self.ex.calls_reported = self.ex.mail_first = True
+        self.ex.later = self._not_yet
         if self._direct():
             self.ex.direct, self.ex.start_week, self.ex.free_slot = True, self._start_week, self._first_slot
             self.ex.week_note = lambda pid: self._week_in_doubt(pid)[1]
@@ -383,7 +396,7 @@ class Session:
         """A sentence of ours that calls a start settled before the order stands, or offers a week that nobody here has cleared (D120)."""
         p = self.store.prospect(pid) if pid else None
         stands = p is not None and bool(p["order_state"]) and p["order_state"] not in FAILED
-        asked = not self._still_asking() and self._nobody_silent()
+        asked = not self._still_asking(customers=False) and self._nobody_silent()
         return says.week_promised(text, lambda n: stands and (not n or self._start_week(pid) == f"week-{n}"),
                                   lambda n: asked and pages.week_state(f"week-{n}", self._said())[0] == "open")
 
@@ -450,15 +463,42 @@ class Session:
                                source_kind="owner", at=self.clock.isoformat())
 
     def _ask_people(self) -> None:
-        """The brief leaves rules out on purpose: each of the owner's people is asked once, before anyone is written to."""
-        for p in self.reg.owners["samuel"].data["people"]:
-            text = DISCOVERY.format(name=p["name"].split()[0], owner="you" if p["name"] == self.business["owner"] else self.business["owner"])
+        """The brief leaves rules out on purpose: the owner's people are asked before anyone is written to. First what the world itself suggests
+        asking them, then our own short questions, each of the person whose work it is (D123)."""
+        people = self.reg.owners["samuel"].data["people"]
+        boss = next((p for p in people if p["name"] == self.business["owner"]), people[0] if people else None)
+        asks: list[tuple[dict[str, Any], str, str]] = []
+        for p in people:
+            asks += [(p, f"suggested-{n}", q) for n, q in enumerate(self._suggested(p["sandbox_address"]))]
+        for topic, work, text in DISCOVERY:
+            whose = [p for p in people if work is None or re.search(work, f"{p['role']} {' '.join(p['ask_about'])}", re.I)] or [boss]
+            asks += [(p, topic, text) for p in (whose if work is None else whose[:1]) if p]
+        for p, topic, text in asks:
             action = Action(tool="ask_owner_people", agent="prospect", to=p["sandbox_address"], text=text)
             d = self.policy.decide(action, self.clock)
             if d.allowed_now:
-                out = self.ex._carry_out(action, d, make_key("send_message", "owner-people", f"discovery:{p['sandbox_address']}"),
+                out = self.ex._carry_out(action, d, make_key("send_message", "owner-people", f"discovery:{topic}:{p['sandbox_address']}"),
                                          self.clock, source="session", source_kind="system")
-                self._log(f"asked {p['name']}: {out}")
+                self._log(f"asked {p['name']} ({topic}): {out}")
+            else:
+                self._log(f"not asked {p['name']} ({topic}): {'; '.join(d.reasons)[:200]}")
+
+    def _suggested(self, address: str) -> list[str]:
+        """What this world suggests asking somebody, at most two questions."""
+        theirs = self.world.theirs(address)
+        return next((p["ask"] for p in self.personas if p["theirs"] == theirs), [])[:2]
+
+    def _ask_customer(self, pid: str, addr: str, text: str) -> None:
+        """Whoever writes to us is asked what they need, once, beside our answer (D123). Never somebody who did not write first or who asked to be left
+        alone. The answer is their word: it is kept as a fact about them, and it can hold an order back, but it is no order."""
+        if not self.world.has("ask_person") or consent.read(text).verdict is not None or self.store.opted_out(addr) or self.store.contact_hold(pid) \
+                or self.store.prospect(pid)["stage"] in ("opted_out", "declined"):
+            return
+        person = self.world.person(addr)
+        for n, q in enumerate(self._suggested(addr) or [NEEDS]):
+            if person is None or plain.risky(q):
+                continue
+            self._ask(f"customer:{addr}:{n}", person, q)
 
     # ---- the pipeline --------------------------------------------------------------------------------------------
     def _our_stage(self, theirs: str) -> str:
@@ -722,6 +762,7 @@ class Session:
                                                                   "product": self.store.prospect(pid)["product"]}, now):
             if self.store.prospect(pid)["stage"] in ("new", "researched"):
                 self.store.set_stage(pid, "replied", at)
+            self._ask_customer(pid, addr, text)
 
     def _same_mail(self, mid: Any, addr: str, text: str) -> bool:
         """The very same words from the same person within three days, under another id: the market sends events twice, and a second answer,
@@ -784,7 +825,9 @@ class Session:
         return None
 
     def _person_answered(self, address: str, text: str, mid: str | None = None) -> None:
-        """One of the owner's own people: a business rule, never mixed with what prospects write."""
+        """One of the owner's own people: a business rule, never mixed with what prospects write. The same words again are no second rule."""
+        if any(e.value == text and e.source.startswith(address) for e in self.mem.current("business", "business", "rule_learned")):
+            return
         ref = mid or hashlib.sha256(text.encode()).hexdigest()[:12]
         self.ex.receive(f"owner-people:{address}:{ref}", "owner_people_reply", self.clock,
                         {"from": address, "topic": f"{address}:{ref}", "text": text}, self.clock)
@@ -900,8 +943,14 @@ class Session:
         if not said:
             raise ValueError("no state in this delivery update")
         state = "live" if said in _DONE else "failed" if said in FAILED else said
+        # The market's own web messages come late, twice and out of order: an order never goes back a step, and a step on the way needs no
+        # agent. Only an order that failed does (D124).
+        now_is = self.store.prospect(pid)["order_state"]
+        told = eid.startswith(HOOK)
+        if told and (not now_is or now_is in FAILED or now_is in _WAY and state in _WAY and _WAY.index(state) <= _WAY.index(now_is)):
+            return True
         self.world.link("order_note", pid, pick(o, "stage", "note", "message") or said)
-        self.ex.observe_order(pid, state, self.clock)
+        self.ex.observe_order(pid, state, self.clock, wake=not told or state in FAILED)
         return True
 
     # ---- the work ------------------------------------------------------------------------------------------------
@@ -926,7 +975,7 @@ class Session:
             a = json.loads(ap["proposal"])
             if a["tool"] == "submit_order" and (why := self.policy.order_check(a.get("prospect"))):
                 self.ex._order_back(ap["id"], why, now)
-        ran = bool(self.ex.run_pending(now, limit=1)) or bool(self.store.pending_events(now.isoformat()) and not self.store.killed())
+        ran = bool(self.ex.run_pending(now, limit=1)) or bool(any(not self._not_yet(e) for e in self.store.pending_events(now.isoformat())) and not self.store.killed())
         ran |= self._standing_yes() | self._tell_placed()
         self._ask_approvals()
         self._sync()
@@ -956,6 +1005,7 @@ class Session:
         if len({w["who"] for w in wrote}) > 1:
             return "more than one person there has written"
         since, live = [w["text"] for w in wrote[n:]], self._pilot_cents(p["product"])
+        since += [e.value for e in self.mem.current("prospect", p["prospect"], "fact") if e.key.startswith("asked:")]      # what they told us when we asked (D123)
         if held := next(filter(None, map(standing.holds_back, since)), None):
             return f"they wrote: \"{held[:200]}\""
         if any(guard.discount_asked(w["text"]) for w in wrote) or any(round(m * 100) != live for t in since for m in money_in(t)):
@@ -1194,15 +1244,24 @@ class Session:
                 self._log(f"call for {pid}: {self.ex.book_for(pid, slot, f'wanted:{pid}', self.clock)}")
 
     # ---- the owner's people, asked in the background (D114) ----------------------------------------------------------
-    def _still_asking(self) -> bool:
+    def _still_asking(self, customers: bool = True) -> bool:
         """Also while an answer is here and not yet a rule: it is kept as an event first and read a step later (D119)."""
         limit = self.cfg["timing"].get("ask_timeout_s", 150)
-        return any(time.monotonic() - t < limit for t in self.asking.values()) or bool(self.store.db.execute(
+        return any(time.monotonic() - t < limit for k, t in list(self.asking.items()) if customers or not k.startswith("customer:")) or bool(self.store.db.execute(
             "SELECT 1 FROM events WHERE type='owner_people_reply' AND state='new'").fetchone())
 
+    def _not_yet(self, ev: Any) -> bool:
+        """A question about when to start waits until the owner's people have said which weeks are open: an answer now would have to be held. A plain
+        order needs no such answer from us, and an opt-out never waits (D123)."""
+        if ev["type"] != "reply_received" or not self.ex.direct or not self._still_asking(customers=False):
+            return False
+        text = str(json.loads(ev["data"]).get("text") or "")
+        return bool(_START.search(text)) and consent.read(text).verdict is None and not self.ex._plain(self.ex._orders, text)
+
     def _nobody_silent(self) -> bool:
-        """Everybody on the owner's side who was asked has answered. A question that failed or was lost may hide a rule (D119)."""
-        return not self.store.db.execute("SELECT 1 FROM sim_calls WHERE role='ask_person' AND state!='done'").fetchone() and not any(
+        """Everybody on the owner's side who was asked has answered. A question that failed or was lost may hide a rule (D119). A customer who does
+        not answer hides none: their mail stands."""
+        return not self.store.db.execute("SELECT 1 FROM sim_calls WHERE role='ask_person' AND state!='done' AND key NOT LIKE 'customer:%'").fetchone() and not any(
             e.key.startswith("ask:") for e in self.mem.current("work", "owner", "owner_notice"))
 
     def _ask(self, key: str, person: dict[str, Any], text: str) -> None:
@@ -1216,16 +1275,20 @@ class Session:
             if why := self._gate({"role": "ask_person"}):
                 raise TransientError(f"held: {why}")
             db.execute("INSERT INTO sim_calls VALUES (?,?,?,?,?,'sent',NULL)", (key, "ask_person", w.role["ask_person"], json.dumps(args), self.clock.isoformat()))
-        self.asking[key] = time.monotonic()
+        self.asking[key] = float("inf")         # in the queue
         threading.Thread(target=self._wait_for, args=(key, person["address"], w.role["ask_person"], args), daemon=True).start()
 
     def _wait_for(self, key: str, address: str, tool: str, args: dict[str, Any]) -> None:
         try:
-            c = self.client((self.start.get("world") or {}).get("mcp_url"), world_token(self.start))
-            try:
-                out, wrong = c.call(tool, args, timeout=self.cfg["timing"].get("ask_timeout_s", 150)), None
-            finally:
-                c.close()
+            with self.one_question:
+                if self.stopped.is_set() or self.over.is_set():
+                    return
+                self.asking[key] = time.monotonic()
+                c = self.client((self.start.get("world") or {}).get("mcp_url"), world_token(self.start))
+                try:
+                    out, wrong = c.call(tool, args, timeout=self.cfg["timing"].get("ask_timeout_s", 150)), None
+                finally:
+                    c.close()
         except Exception as e:      # told to the worker, whatever it is
             out, wrong = None, f"{type(e).__name__}: {e}"
         self.answers.put((key, address, args, out, wrong))
@@ -1242,13 +1305,27 @@ class Session:
             self.asking.pop(key, None)
             self.world._note({"write": "ask_person", "args": args, "result": out, "error": wrong})
             self.store.db.execute("UPDATE sim_calls SET state=?, result=? WHERE key=?", ("unknown" if wrong else "done", json.dumps(out if wrong is None else {"error": wrong}), key))
-            if said:
+            if key.startswith("customer:"):
+                self._customer_said(address, said, key, wrong)
+            elif said:
                 n = self.world.linked("week_question", ours=key)
                 if n and (m := re.match(r"\W*(yes|no)\b", said, re.I)) and not re.search(r"\bweek", said, re.I):     # a bare yes or no to our own question
                     said = f"Week {n} is {'open' if m.group(1).lower() == 'yes' else 'closed'} for a pilot start. {said}"
                 self._person_answered(address, said, key)
             else:
                 self._notice(f"ask:{key}", f"{address} was asked and gave no answer ({wrong or 'an empty answer'}); they are not asked twice.")
+
+    def _customer_said(self, address: str, said: str | None, key: str, wrong: str | None) -> None:
+        row = self.store.db.execute("SELECT prospect FROM sim_people WHERE address=?", (address,)).fetchone()
+        if not said or row is None or not row["prospect"]:
+            self._log(f"{address} did not answer our question: {wrong or 'an empty answer'}")
+            return
+        if consent.read(said).verdict is not None:      # they ask to be left alone: read like any mail that says so
+            self.ex.receive(f"mail:{key}", "reply_received", self.clock, {"from": address, "prospect": row["prospect"], "text": said,
+                                                                         "product": self.store.prospect(row["prospect"])["product"]}, self.clock)
+            return
+        self.mem.write("prospect", row["prospect"], "fact", f"asked:{key.rsplit(':', 1)[1]}", " ".join(said.split())[:400], source=key,
+                       source_kind="prospect_text", at=self.clock.isoformat())
 
     def _approval_kind(self, tool: str) -> str:
         words = {"submit_order": ("pilot", "order"), "quote_price": ("price", "quote"), "offer_discount": ("discount",),
@@ -1275,11 +1352,16 @@ class Session:
             sent = self.world.linked("stage", ours=pid)
             if stage in ("new", sent) and not p["reason"] or (sent == "opted_out" and p["stage"] == "replied"):
                 stage = None
+            if stage is not None and p["stage"] == "pilot_ordered" and self._stage_there(pid) == stage:     # the order itself moved it (D124)
+                self.world.link("stage", pid, stage)
+                stage = None
+            if stage is not None and sent is None and "contacted" in allowed and p["stage"] in ("call_booked", "pilot_proposed", "pilot_approved", "pilot_ordered"):
+                self._once("contacted", pid, "pipeline_update", prospect=self.world.linked("prospect", ours=pid), stage="contacted", reason="they wrote to us and were answered")
             if stage is not None:
                 reason = p["reason"] or p["next_step"] or p["stage"].replace("_", " ")
                 key = "stage:" + hashlib.sha256(f"{pid}|{now_is}|{p['updated_at']}".encode()).hexdigest()[:24]
                 try:
-                    self.world.write("pipeline_update", key, prospect=self.world.linked("prospect", ours=pid), stage=stage, reason=reason,
+                    self.world.write("pipeline_update", key, prospect=self.world.linked("prospect", ours=pid), stage=stage, reason=_OURS_ONLY.sub("", reason),
                                      next_step=p["next_step"], virtual_now=self.clock.isoformat())
                     self.world.link("stage", pid, stage)
                 except TransientError as e:
@@ -1288,6 +1370,17 @@ class Session:
                 except Refused as e:
                     self._notice(f"stage:{pid}:{p['stage']}", f"The pipeline refused the stage {stage} for {p['company']}: {e}")
             self.store.db.execute("UPDATE sim_records SET synced=? WHERE prospect=?", (now_is, pid))
+
+    def _stage_there(self, pid: str) -> str | None:
+        """The stage the market holds now, or None when it can not be read."""
+        if not self.world.has("pipeline_get"):
+            return None
+        try:
+            got = self.world.read("pipeline_get", prospect=self.world.linked("prospect", ours=pid))
+        except (Refused, TransientError):
+            return None
+        rec = next((got[k] for k in ("lead", "prospect", "record") if isinstance(got, dict) and isinstance(got.get(k), dict)), got)
+        return str(rec.get("stage") or "").lower() or None if isinstance(rec, dict) else None
 
     def _settle(self) -> None:
         """Nothing is left to do now: answer every event that was waiting for that, with what the owner should know."""

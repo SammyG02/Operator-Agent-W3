@@ -1299,3 +1299,18 @@ Now the answer to a plain order names the week and the price, and says we write 
 Options: place the order first and then write once (one mail, but somebody would be ordered for before seeing our price in writing), keep both mails and drop the second quote (may still count as a repeat), or say it all in the first answer (chosen).
 Cost: whoever orders plainly gets no separate message that the order is in.
 Fixed with it: the same message cited our SOC 2 report, because "week 2" shares the figure 2 with "SOC 2". A bare figure no longer counts as naming evidence. Connects to: S1, D119, D121, R7 of the market.
+
+**D123. People are asked short questions, one topic each; first what the market suggests, and also the customer who writes.** (25 Dec, practice run 2)
+Truth discovery was 0. We asked one person one long question about five things, and the run's record shows that the answer gave no fact. The market's guide says why: a person tells a fact only when the question is about it. Our recording also shows that the market lists suggested questions for each person, and we never read them.
+Now each person on the owner's side gets what the market suggests (at most two) and "Which rules does the written brief leave out?". Start weeks, invoices and whom to leave alone are asked of the person whose work it is, or of the owner. One question at a time, in the background.
+A customer who writes to us is asked once what they need, beside our answer. Never somebody who has not written first, and never somebody who asked to be left alone. Their answer is their word, not a rule: it is kept as a fact about them, it can hold their order back, and an opt-out in it counts like one in a mail.
+An order still waits until everybody has answered. A question about when to start waits for the owner's people too; a plain order is answered at once, and an opt-out never waits.
+Options: a better long question (fails the same way), let the model choose questions (requests, and different each time), or the market's own suggestions plus fixed short ones (chosen).
+Cost: about 20 seconds a question, so an order goes in one to two minutes later. The customer's question is new wording that Samuel has not approved word by word; it goes only through the market's `ask_person`, never as a mail. Not shown yet: that this finds the fact in the real market. Connects to: S1, S6, D114, D119.
+
+**D124. Small faults that practice run 2 showed, and one that its test found.** (25 Dec)
+A customer's mail is answered before anybody is researched: run 2 needed 111 of 120 seconds for its first mail, because three companies came first. Somebody who writes before they were researched is not researched any more, which also saves requests.
+The market wants "contacted" before a call or an offer, and moves a lead to "ordered" itself: two of our updates were refused. We now follow its order.
+The market tells how an order goes on in web messages of its own, late and out of order. We answered "ignored"; now they are stored, and an order never goes back a step. No agent is woken unless the order failed.
+A message signed by the owner no longer says "I'll let Samira know", our own number "limit-2" stays out of the market's records, and somebody who orders is not asked how they buy.
+Cost: a mail about a product nobody has chosen still waits for research first. Connects to: S1, D114, D117.

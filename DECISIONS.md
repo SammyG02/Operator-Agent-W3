@@ -1276,3 +1276,11 @@ Cost: an order can go out that Samuel has not seen; English only; an honest orde
 Found by the full test run, once in forty tries under load: a colleague's "needs my OK first" had arrived but was not yet a rule, and the order went out in that moment. An answer now counts only once it is a rule, and somebody who was asked and never answered leaves the order to the owner.
 Lesson: a test that fails once in forty is a real fault seen rarely, not a bad test.
 Connects to: S1, S5, R06, D26, D84, D114, D115, D118.
+
+**D120. What our own message states as a fact is checked before it goes out alone.** (25 Dec)
+Samuel decided that ordinary answers and the price in force may go out in Sim Hours without his yes. Before that was switched on, answers were tried with nobody looking. Two false ones got through: "week 2 is confirmed for you" with no order placed, and "we hold a SOC 2 Type II report", which the evidence denies. Each word of the second stands somewhere in our evidence, so a check on words alone saw nothing.
+Now `opagent/says.py` reads our message clause by clause and asks what it claims. Held are: something the evidence says we do not have; a target told as if it were reached; one customer's result promised to another; the pilot's price beside the plan's name; a start called settled before the order stands; a week offered before everybody on the owner's side has answered.
+The writer hears the reason and may write once more; then the owner decides. Honest answers that were held before now go: "we hold SOC 2 Type I, not Type II", "our target is 99.5%" (it was read as a discount), the plan's price, and our checks in other words ("pull request", "typecheck").
+Measured: 66 answers with their questions, 30 true and 36 false. All true ones go and all false ones wait. 26 of them were written after the checks; at first none of the 14 false ones passed, and 5 of the 12 true ones were still held, which was then mended.
+Options: every answer waits (safe, but customers wait for days), let a second model judge (more requests, and it can be talked into a yes), or read the claims by code (chosen).
+Cost: English only, and a false claim in words we did not think of can still pass when the evidence does not name it. Connects to: S1, S5, D84, D96, D100, D114.

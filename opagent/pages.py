@@ -135,6 +135,9 @@ def refs(text: str, claims: list[dict[str, Any]], cited: list[str]) -> list[str]
     return [c["id"] for c in claims if c["id"] in cited or _marks(c["text"]) & said]
 
 
+marks, forms, DENIES = _marks, _forms, _LIMIT        # also read by says.py (D120)
+
+
 # ---- which product, and which size gets something free ----------------------------------------------------------------
 def named_products(text: str, products: list[dict[str, Any]]) -> set[str]:
     """The products a customer names in a sentence about a pilot or an order. A question about another product orders nothing."""
@@ -211,6 +214,11 @@ def read_week(messages: list[str], week_now: int) -> tuple[str | None, bool]:
             return None, True
         mentioned |= named      # "see you in week 2" changes nothing when week 2 was agreed before
     return None, bool(mentioned)
+
+
+def week_tokens(text: str) -> list[list[str]]:
+    """The weeks a text names, one list for each place."""
+    return [m.split() for m in _TOKEN.findall(_weeks_as_tokens(text))]
 
 
 def week_words(messages: list[str]) -> str | None:

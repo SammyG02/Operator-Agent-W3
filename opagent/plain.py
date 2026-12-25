@@ -51,10 +51,10 @@ ai assistant appreciate approve approves briefly business currently depend depen
 personally picture plan promise himself herself itself myself ourselves reschedul walkthrough correct sit settle feel expensive must threshold fact currently answered replied mind
 po finance discount calendar invite sense fair meant online office near heads above whether guarantee problem probably begin covered recorded record recorded fast fastest faster system soonest including detail limit point project provide put regarding request run setup similar situation software specific talk tech tooling topic type upcoming view waiting walk whole
 """.split())
-_NOT = re.compile(r"\b(?:not|no|never|none|nothing|cannot|nor|without)\b|n't\b", re.I)
+_NOT = re.compile(r"\b(?:not|no|never|none|nothing|cannot|neither|nor|without)\b|n't\b", re.I)
 _HONEST = re.compile(r"\b(?:i|we|it|that|the \w+|\w+) ?(?:can't|cannot|can not|haven't|hasn't|have not|has not|don't|do not|doesn't|does not|isn't|is not|didn't|won't|wouldn't|am not|are not|aren't|'m not|not yet)\b"
                      r"|\bonly (?:ever )?(?:been )?(?:tested|run|tried)\b|\b(?:not|nothing) (?:been )?(?:tested|run|tried|shown|on)\b"
-                     r"|\b(?:no \w+ (?:is|are)|there (?:is|are) no|there's no|we have no|i have no)\b(?!.*\bever\b)", re.I)
+                     r"|\b(?:no \w+ (?:is|are)|there (?:is|are) no|there's no|we have no|i have no|(?:we|it) (?:have|has|hold|offer|support)s? neither)\b(?!.*\bever\b)", re.I)
 _THEIRS = re.compile(r"\b(?:you|your|you're|you've|yours)\b", re.I)
 # "I'll ask him about spend", "Samuel will answer that himself", "We can talk through your backlog": what somebody will say or look at.
 _WILL_TALK = re.compile(r"^(?:\w+,? )?(?:(?:i|we|samuel|he|she|they|\w+)(?: will|'ll| can|'d)|i've|i have|happy to|glad to|let's) (?:also |then |be glad to |be happy to |personally |just )?"
@@ -72,7 +72,7 @@ _HEDGE = re.compile(r"\b(?:see|find out|know|tell|learn|check|sure|say|decide|un
 _NOT_YET = re.compile(r"\b(?:no|not|never|once|if|when|until|unless|before|after|nothing)\b[^,.;!?]{0,40}$|n't\b[^,.;!?]{0,40}$", re.I)
 # A name: a capital letter inside the sentence, or at its start with a verb behind it ("Barclays has been", "Safaricom and Google use").
 _NAME = re.compile(r"(?<=[a-z,] )[A-Z][a-z]{2,}\b|^[A-Z]\w+(?= (?:and [A-Z]\w+ )?(?:has|is|was|uses?|used|have|already|trusts?|says|signed)\b)")
-_FILL = set("a an the and or but so to of in on at for from with by as is are was were be been it its this that these those we our us i my you your not no do does did has have had can will would if than then there here only also just very more most".split())
+_FILL = set("a an the and or but so to of in on at for from with by as is are was were be been it its this that these those we our us i my you your not no do does did has have had can will would if than then there neither nor here only also just very more most".split())
 
 
 def _norm(text: str) -> str:
@@ -113,6 +113,29 @@ def _units(own: list[str]) -> list[str]:
             cl = re.split(r",\s+(?:so|and|but)?\s*", s)
             out += cl if len(cl) > 1 else []
     return out
+
+
+# Other words for the same thing in our trade, and verbs that only say "we have it": "we hold a SOC 2 Type I report" is the claim "SOC 2 Type I report".
+_SAME = [(re.compile(r"\b(?:pull|merge) requests?\b|\bPRs?\b|\bcode changes?\b"), "change"), (re.compile(r"\btype-?check(?:s|ed|ing)?\b", re.I), "type check"), (re.compile(r"\blinting\b", re.I), "lint"),
+         (re.compile(r"\b(?:goes|go|runs?|passes|pass) through\b", re.I), "has")]
+_HOLDING = {_stem(w) for w in ("hold", "offer", "provide", "include")}
+
+
+_AMOUNT = re.compile(r"(?:\$|\bUSD) ?(\d[\d,]*(?:\.\d+)?)")
+_COST = {_stem("cost"), "usd"}
+
+
+def _same(text: str) -> str:
+    text = re.sub(r"^(yes|no|sure|correct):\s+", r"\1, ", text, flags=re.I | re.M)
+    for r, word in _SAME:
+        text = r.sub(word, text)
+    return text
+
+
+def _claimed(sentence: str, units: list[str]) -> bool:
+    """Every word of it stands in one statement of the owner, apart from the verb that says we have it."""
+    ours = {_stem(w) for w in _words(sentence)} - _FILL - _HOLDING
+    return len(ours) >= 2 and not _NOT.search(sentence) and any(ours <= {_stem(w) for w in _words(u)} and not _NOT.search(u) for u in units)
 
 
 def _reversed(sentence: str, units: list[str]) -> bool:
@@ -188,7 +211,7 @@ def _asked(asked: list[str], known: set[str], entry: set[str], units: list[str],
     return out, harmless
 
 
-def invented(text: str, asked: list[str], own: list[str], names: list[str] = (), binding: Any = lambda s: None) -> str | None:
+def invented(text: str, asked: list[str], own: list[str], names: list[str] = (), binding: Any = lambda s: None, prices: Any = ()) -> str | None:
     """Why this reply answers something our entry does not settle as if it did, or None. `asked`: their messages since we last wrote;
     `binding`: says whether a wish, once granted, would bind the owner (a guarantee, paying later, a discount)."""
     units, entry = _units(own), {_stem(w) for o in own for w in _words(o)}
@@ -196,16 +219,19 @@ def invented(text: str, asked: list[str], own: list[str], names: list[str] = (),
     said = {_stem(w) for t in asked for w in _words(_norm(t))}
     open_, harmless = _asked(asked, named, entry, units, " ".join(own), binding)
     settled, answers = False, []
-    for s in _sentences(MAIL.sub(" ", _norm(text))):
+    for s in _sentences(_same(MAIL.sub(" ", _norm(text)))):
         body = _LEAD.sub("", s).strip(" ,.!")
         content = {_stem(w) for w in _words(s)} - _FILL - named
         if s.endswith("?") or _GREETS.search(s) or not content - {_stem(w) for w in ("regards", "best", "kind")} and not _LEAD.search(s):
             settled |= s.endswith("?") and not content <= _EVERYDAY_STEMS
             continue
+        if (sums := _AMOUNT.findall(s)) and {float(a.replace(",", "")) for a in sums} <= set(prices) and content - _COST <= entry | _EVERYDAY_STEMS and not _HANDLING.search(s) and not _CARE.search(s) and not _NOT.search(s):
+            settled = True      # a price of ours, in force now, in our own words (D120)
+            continue
         m = _HANDLING.search(s)
         if m and (_THEIR_RULE.search(s[:m.start()]) or re.search(r"\bleaves?\b", m.group(0), re.I) and not _NOT.search(m.group(0))):
             continue        # their own rule said back, or a plain warning that their data would leave
-        if body and (_supported(body, units) and len({_stem(w) for w in _words(body)} - _FILL) or _UNKNOWN.search(s) or not m and _WILL_TALK.search(s)):
+        if body and ((_supported(body, units) or _claimed(body, units)) and len({_stem(w) for w in _words(body)} - _FILL) or _UNKNOWN.search(s) or not m and _WILL_TALK.search(s)):
             settled = True
             continue
         theirs = bool(re.search(r"\byou\b", s, re.I)) and content - _EVERYDAY_STEMS <= said        # their own facts said back
@@ -283,7 +309,7 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
     people and companies of this conversation, the owner first; `known_mail`: addresses that may be named."""
     if why := risky(text, known_mail):
         return why
-    t = MAIL.sub(" ", _norm(text))
+    t = _same(MAIL.sub(" ", _norm(text)))
     owner = re.escape(names[0].split()[0]) if names and names[0] else "(?!)"
     if m := _INSIDE.search(t) or re.search(rf"\bI(?:'m| am) {owner}\b(?!'s)", t, re.I):
         return f"it speaks of our own workings, or as the owner ('{m.group(0)}')"
@@ -306,7 +332,7 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
             if elsewhere:
                 return f"it has nothing to do with this conversation ('{short}')"
             continue
-        if _supported(s, units):
+        if _supported(s, units) or _claimed(_LEAD.sub("", s), units):
             continue
         if who := [w for w in _NAME.findall(s) if _stem(w) in map(_stem, foreign)]:
             return f"it speaks of somebody who is not part of this conversation ('{who[0]}')"
@@ -324,7 +350,7 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
             if elsewhere:
                 return f"it has nothing to do with this conversation ('{short}')"
             continue
-        if new := [w for w in dict.fromkeys(words) if _stem(w) not in _EVERYDAY_STEMS | named | entry]:
+        if new := [w for w in dict.fromkeys(words) if _stem(w) not in _EVERYDAY_STEMS | named | entry and not (_AMOUNT.search(s) and _stem(w) in _COST)]:
             return f"it says something about us that the offer does not ('{short}': {', '.join(new)[:80]})"
         if _REACH.search(s):
             return f"it promises more than the offer says ('{short}')"
@@ -346,4 +372,5 @@ def own_sentences(product: dict) -> list[str]:
     o = product["offer"]
     return [product["name"], *(v for v in product["delivers"].values() if isinstance(v, str)),
             *(c["text"] for c in product["claims"] if c.get("usable", True)), *(x["text"] for x in product["limits"]),
-            *(q["answer"] for q in product.get("objections", [])), (o.get("pilot") or {}).get("terms") or "", str(o.get("unit") or "")]
+            *(q["answer"] for q in product.get("objections", [])), (o.get("pilot") or {}).get("terms") or "", str(o.get("unit") or ""),
+            *([f"full {o['unit']}"] if "plan" in str(o.get("unit") or "") else [])]

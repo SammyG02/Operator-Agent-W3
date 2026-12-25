@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import briefing, consent, fit, guard, inbox, kinds, pages, registry as registry_mod, standing
+from . import briefing, consent, fit, guard, inbox, kinds, pages, registry as registry_mod, says, standing
 from .context import Assembler
 from .executor import Executor
 from .mcpclient import McpClient, McpError
@@ -334,7 +334,7 @@ class Session:
             self.ex.direct, self.ex.start_week, self.ex.free_slot = True, self._start_week, self._first_slot
             self.ex.week_note = lambda pid: self._week_in_doubt(pid)[1]
             self.ex.names = [n for p in self._all_products() for n in (p["name"], p.get("called"), p["their_id"]) if n]
-            self.policy.order_check = self._order_check
+            self.policy.order_check, self.policy.week_check = self._order_check, self._week_promised
             self.ex.says_price = "submit_order" in (self.cfg.get("goes_alone") or [])
 
     # ---- facts of this market for the agents' checks (D114) --------------------------------------------------------
@@ -376,6 +376,14 @@ class Session:
             return "they have not said clearly in which one week the pilot starts" if unclear else "they have not said in which week the pilot starts"
         shut = pages.closed_week(week, self._said())
         return f"{week} is closed for a start: \"{shut[:200]}\"" if shut else None
+
+    def _week_promised(self, pid: str | None, text: str) -> str | None:
+        """A sentence of ours that calls a start settled before the order stands, or offers a week that nobody here has cleared (D120)."""
+        p = self.store.prospect(pid) if pid else None
+        stands = p is not None and bool(p["order_state"]) and p["order_state"] not in FAILED
+        asked = not self._still_asking() and self._nobody_silent()
+        return says.week_promised(text, lambda n: stands and (not n or self._start_week(pid) == f"week-{n}"),
+                                  lambda n: asked and pages.week_state(f"week-{n}", self._said())[0] == "open")
 
     def _week_in_doubt(self, pid: str | None) -> tuple[str | None, str | None]:
         week = self._start_week(pid)

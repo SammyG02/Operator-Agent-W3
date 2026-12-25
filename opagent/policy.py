@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import consent, fit, guard, plain, voices
+from . import consent, fit, guard, plain, says, voices
 from .memory import Memory
 from .registry import Registry
 from .store import Store
@@ -182,6 +182,7 @@ class Policy:
         self.mem = Memory(store)      # made once: making one ends an open transaction
         self.before = before  # "S2": the weak version, for the before/after eval only (D11, D49)
         self.people: Any = lambda prospect: []      # names of people at a team that their address does not show
+        self.week_check: Any = None     # what a message says about a start that is not settled (D120)
         self.order_check: Any = None    # why no order may be placed for a team now, where a market asks for a start week (D114)
 
     def _rules(self, check_kind: str, action: Action) -> list:
@@ -339,7 +340,7 @@ class Policy:
                 if (words := c.get("say_with")) and words.lower() not in text.lower():
                     up("wait_for_approval", f"'{c['id']}' is used without saying '{words}' (D97)", "claim_needs_evidence")
             # Every figure in the text must appear in a cited claim, the offer or a limit; otherwise the owner checks it.
-            unknown = unsupported_figures(text, action.claims, product)
+            unknown = unsupported_figures(says.without_weeks(text) if self.week_check else text, action.claims, product)
             if unknown:
                 up("wait_for_approval", f"figures not found in the cited claims or the offer: {unknown}", "claim_needs_evidence")
         elif action.claims and product is None:
@@ -369,7 +370,7 @@ class Policy:
         # 6. Discounts (R04): only approved ones; anything else waits for the owner.
         # Built in: holds even if the rule file is missing (D25).
         if product is not None and text:
-            pcts = percents_in(text)
+            pcts = [x for x in percents_in(text) if x not in says.measured(text, [c["text"] for c in product["claims"] if c.get("usable")], [x["text"] for x in product["limits"]])]
             approved = {float(d["percent"]) for d in product["offer"]["approved_discounts"]}
             if (pcts and not set(pcts) <= approved) or (_DISCOUNT_WORDS.search(text) and not approved):
                 up("wait_for_approval", f"a discount the owner has not approved ({pcts or 'wording'})", "discount_must_be_approved")
@@ -524,8 +525,25 @@ class Policy:
         own, names, words = plain.own_sentences(entry.data if entry else {}), self._names(action, owner), guard.own_words(entry.data if entry else None)
         # A short answer means what was asked, so it is judged with their question (D100).
         asked = self._new_from(action.to) if action.to else []
-        return plain.odd(action.text, own, theirs, names, self._known_mail(action, owner)) or \
-            plain.invented(action.text, asked, own, names, lambda s: guard.promise(s) or guard.binds(s, words) or percents_in(s) or _DISCOUNT_WORDS.search(s))
+        return self._untrue(action, entry.data if entry else None) or plain.odd(action.text, own, theirs, names, self._known_mail(action, owner)) or \
+            plain.invented(action.text, asked, own, names, lambda s: guard.promise(s) or guard.binds(s, words) or percents_in(s) or _DISCOUNT_WORDS.search(s),
+                           _live_prices(entry.data) if entry else ())
+
+    def _untrue(self, action: Action, product: dict[str, Any] | None) -> str | None:
+        """What the message states as a fact and our records say otherwise (D120)."""
+        if product is not None:
+            claims, limits, offer = [c["text"] for c in product["claims"] if c.get("usable")], [x["text"] for x in product["limits"]], product["offer"]
+            if s := says.not_ours(action.text, claims, limits):
+                return f"it says we have something that the owner's evidence says we do not ('{s[:120]}')"
+            if s := says.aim_as_fact(action.text, claims):
+                return f"the evidence calls this a target, and the message does not ('{s[:120]}')"
+            if s := says.result_as_promise(action.text, claims):
+                return f"it promises them what another customer reached ('{s[:120]}')"
+            if s := says.price_of_the_other(action.text, float(offer["pilot"]["price"]["amount"]) if offer.get("pilot") else None, float(offer["price"]["amount"]), str(offer.get("unit") or "")):
+                return f"the amount belongs to the other offer ('{s[:120]}')"
+        if self.week_check and (s := self.week_check(action.prospect, action.text)):
+            return f"it speaks of a start as settled, and no order is placed for it or nobody here has cleared that week ('{s[:120]}')"
+        return None
 
     def _tricked_lately(self, prospect: str | None, now: datetime) -> bool:
         owner = next(iter(self.reg.owners.values())).data["name"]

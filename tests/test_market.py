@@ -10,11 +10,13 @@ import pytest
 
 import fake_market as fm
 from fake_market import CHANGE, MAIL, Market
+from market_answers import ANSWERS
 from fake_simhours import Agents, Error, FakeSimHours
 from test_simhours import Run, until
 from opagent import briefing, guard, mcpclient, pages, standing
 from opagent.mcpclient import McpClient, McpError
 from opagent.model import ModelReply, ToolCall
+from opagent.policy import Action
 from opagent.world import redact
 
 
@@ -866,3 +868,23 @@ def test_our_own_business_gives_no_standing_yes():
 def registry_dir():
     from opagent.registry import DEFAULT_REGISTRY_DIR
     return DEFAULT_REGISTRY_DIR
+
+
+# ---- answers that go out alone (D120) ---------------------------------------------------------------------------------
+def test_true_answers_go_out_alone_and_false_ones_wait(play):
+    r = play()
+    r.door.cfg["goes_alone"] = ["send_reply", "quote_price"]
+    s = r.open().session
+    assert learned(r, "Nothing more than") and r.idle()
+    s.stopped.set()             # from here on only this test uses the run's connection
+    s.thread.join(10)
+    s.store.stop_flag, s.store.knows_address = None, lambda *a: True
+    p = next(p for p in s.store.pipeline() if "Alder" in p["company"])
+    wrong = []
+    for kind, question, answer, claims in ANSWERS:
+        s.policy._new_from = lambda a, q=question: [q]
+        d = s.policy.decide(Action(tool="quote_price" if "$" in answer else "send_reply", agent="prospect", product=p["product"], prospect=p["prospect"], to="victor@alder.example",
+                                   text=f"Hello,\n\n{answer}\n\nSamira", claims=claims, template="reply-v1", source_is_prospect_text=True), s.clock)
+        if d.allowed_now != (kind == "GOOD"):
+            wrong.append((kind, answer, d.reasons))
+    assert wrong == []

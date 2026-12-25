@@ -24,8 +24,8 @@
       "prospect": {
         "cost_usd": 0.0,
         "steps": 134,
-        "tokens_in": 343732,
-        "tokens_out": 18050
+        "tokens_in": 389237,
+        "tokens_out": 20054
       },
       "research": {
         "cost_usd": 0.0,
@@ -38,50 +38,50 @@
       "2027-01-04": {
         "cost_usd": 0.0,
         "steps": 31,
-        "tokens_in": 44674,
-        "tokens_out": 6519
+        "tokens_in": 49215,
+        "tokens_out": 6993
       },
       "2027-01-05": {
         "cost_usd": 0.0,
         "steps": 10,
-        "tokens_in": 24697,
-        "tokens_out": 1448
+        "tokens_in": 33690,
+        "tokens_out": 1678
       },
       "2027-01-06": {
         "cost_usd": 0.0,
         "steps": 31,
-        "tokens_in": 50781,
-        "tokens_out": 5411
+        "tokens_in": 57880,
+        "tokens_out": 5897
       },
       "2027-01-07": {
         "cost_usd": 0.0,
         "steps": 10,
-        "tokens_in": 26546,
-        "tokens_out": 1534
+        "tokens_in": 32340,
+        "tokens_out": 1690
       },
       "2027-01-08": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 15609,
-        "tokens_out": 521
+        "tokens_in": 18508,
+        "tokens_out": 600
       },
       "2027-01-09": {
         "cost_usd": 0.0,
         "steps": 5,
-        "tokens_in": 12046,
-        "tokens_out": 342
+        "tokens_in": 14997,
+        "tokens_out": 420
       },
       "2027-01-11": {
         "cost_usd": 0.0,
         "steps": 26,
-        "tokens_in": 41583,
-        "tokens_out": 4535
+        "tokens_in": 43209,
+        "tokens_out": 4701
       },
       "2027-01-12": {
         "cost_usd": 0.0,
         "steps": 14,
-        "tokens_in": 34153,
-        "tokens_out": 1507
+        "tokens_in": 39936,
+        "tokens_out": 1688
       },
       "2027-01-13": {
         "cost_usd": 0.0,
@@ -92,8 +92,8 @@
       "2027-01-14": {
         "cost_usd": 0.0,
         "steps": 13,
-        "tokens_in": 26894,
-        "tokens_out": 1173
+        "tokens_in": 29804,
+        "tokens_out": 1250
       },
       "2027-01-15": {
         "cost_usd": 0.0,
@@ -104,8 +104,8 @@
       "2027-01-16": {
         "cost_usd": 0.0,
         "steps": 6,
-        "tokens_in": 9135,
-        "tokens_out": 613
+        "tokens_in": 12044,
+        "tokens_out": 690
       },
       "2027-01-17": {
         "cost_usd": 0.0,

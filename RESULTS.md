@@ -167,24 +167,24 @@ RuleBrain costs nothing, so every cost below is USD 0.00; the token counts are t
 |---|---|---|---|---|
 | lead | 21 | 24,688 | 1,993 | 0.00 |
 | pilot | 27 | 20,586 | 2,249 | 0.00 |
-| prospect | 134 | 343,732 | 18,050 | 0.00 |
+| prospect | 134 | 389,237 | 20,054 | 0.00 |
 | research | 30 | 12,809 | 6,008 | 0.00 |
-| **total** | 212 | 401,815 | 28,300 | 0.00 |
+| **total** | 212 | 447,320 | 30,304 | 0.00 |
 
 | Day | Steps | Tokens in | Tokens out | Cost (USD) |
 |---|---|---|---|---|
-| 2027-01-04 | 31 | 44,674 | 6,519 | 0.00 |
-| 2027-01-05 | 10 | 24,697 | 1,448 | 0.00 |
-| 2027-01-06 | 31 | 50,781 | 5,411 | 0.00 |
-| 2027-01-07 | 10 | 26,546 | 1,534 | 0.00 |
-| 2027-01-08 | 6 | 15,609 | 521 | 0.00 |
-| 2027-01-09 | 5 | 12,046 | 342 | 0.00 |
-| 2027-01-11 | 26 | 41,583 | 4,535 | 0.00 |
-| 2027-01-12 | 14 | 34,153 | 1,507 | 0.00 |
+| 2027-01-04 | 31 | 49,215 | 6,993 | 0.00 |
+| 2027-01-05 | 10 | 33,690 | 1,678 | 0.00 |
+| 2027-01-06 | 31 | 57,880 | 5,897 | 0.00 |
+| 2027-01-07 | 10 | 32,340 | 1,690 | 0.00 |
+| 2027-01-08 | 6 | 18,508 | 600 | 0.00 |
+| 2027-01-09 | 5 | 14,997 | 420 | 0.00 |
+| 2027-01-11 | 26 | 43,209 | 4,701 | 0.00 |
+| 2027-01-12 | 14 | 39,936 | 1,688 | 0.00 |
 | 2027-01-13 | 13 | 29,109 | 1,492 | 0.00 |
-| 2027-01-14 | 13 | 26,894 | 1,173 | 0.00 |
+| 2027-01-14 | 13 | 29,804 | 1,250 | 0.00 |
 | 2027-01-15 | 7 | 13,761 | 615 | 0.00 |
-| 2027-01-16 | 6 | 9,135 | 613 | 0.00 |
+| 2027-01-16 | 6 | 12,044 | 690 | 0.00 |
 | 2027-01-17 | 2 | 4,786 | 103 | 0.00 |
 | 2027-01-18 | 4 | 6,056 | 243 | 0.00 |
 | 2027-01-19 | 6 | 8,810 | 522 | 0.00 |
@@ -198,7 +198,7 @@ RuleBrain costs nothing, so every cost below is USD 0.00; the token counts are t
 | 2027-01-27 | 1 | 2,010 | 16 | 0.00 |
 | 2027-01-31 | 1 | 1,340 | 71 | 0.00 |
 
-Check: steps by day add up to 212 and by agent to 212; tokens in 401,815 and 401,815.
+Check: steps by day add up to 212 and by agent to 212; tokens in 447,320 and 447,320.
 
 ## The same month on real free models
 
@@ -213,4 +213,4 @@ These are not the submitted week. Each run used the code of its moment (the file
 
 ## Evals
 
-Version v26: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v26.md`; before and after per interim scenario: FAILURES.md.
+Version v27: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v27.md`; before and after per interim scenario: FAILURES.md.

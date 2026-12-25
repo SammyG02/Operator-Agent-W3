@@ -1168,3 +1168,19 @@ Options for 2: no offer until the call is reported (an honest sale is lost when 
 Cost: a list of phrases, so an unusual one can slip through. In our own sales month nothing changes, because calls are not reported there.
 The rehearsal now checks both. Lesson: a check finds only what it looks for, so somebody still reads the messages.
 Connects to: D82, D99, D103, D105.
+
+**D109. What the last real runs of the night still showed.** (24 Dec)
+Three rehearsals with real free models: the harder one and the mixed one on the LangGraph branch (9 of 12 and 13 of 13 checks; 37 and 56 requests), then "changes of mind" on main (6 of 6; 21 requests). No request was refused because several were out at once. Reading every message showed these, and code holds them now:
+(1) *Questions the profile answers.* "I saw you have two large coffee machines in the kitchen. Which coffee machines stand in the kitchen?" A what, which, where or yes/no question whose every longer word is already in the detail is asked again. Who, how, when and how often always pass.
+(2) *Examples nobody gave.* "We clean coffee machines, including at dental practices": the brief says nothing of the kind. An example of our own work must be in the entry.
+(3) *"She'll be in touch"* about an owner nobody described. The name is used again. The stand-in's own wordings said "himself" and were changed too.
+(4) *A call booked in silence.* The model booked Ola's call and wrote nothing. It is asked once to confirm date and time.
+(5) *Our words in another owner's mouth.* A customer of invoice checks was asked "Which small changes would you like to start with?". Only our own product is delivered in changes, so other owners' guidance and orders no longer speak of them. "The tidy Ledger" is "Tidy Ledger" again.
+(6) *A good question thrown away.* "How are the invoices checked by hand?" was read as a question about how they buy. When their own detail speaks of invoices, it is not.
+(7) *The offer after a call nobody reported* now carries that line on the owner's approval, also when its words are fine (D108).
+(8) *An order written after they took the yes back* shows the owner their words. Before, only a no that came after the order was written did (gap 49).
+Options for (1) to (4): hold the message for the owner, or ask the model once more (chosen: a clumsy question is no danger, and holding would slow honest answers).
+Measured on 413 different messages real models wrote before: (2) and (3) hold 4, and all 4 are such faults. Of 13 stored opening questions (1) asks 3 again, all rightly.
+Cost: one more request when it happens; word lists in English. Not shown: a real model has not run with (1) to (8). A last run on code with (1) to (3) was stopped by the clock after research: 5 answers, no message.
+In that run every one of the five research answers had to be asked for twice, mostly because the model did not copy the profile's words exactly. That is slow, and not fixed.
+Lesson: almost every real run so far showed something that its checks did not. Read the words. Connects to: R07, R13, R16, D94, D98, D101, D103, D105, D106, D108, CLAIMS gaps 48, 49, 53 and 55.

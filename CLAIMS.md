@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v26.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v26.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v26.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v26.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v27.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v27.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v27.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v27.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -125,8 +125,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v26 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v26.md` marks it.
+33. **One eval shows nothing on one seed.** In v27 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v27.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
@@ -136,7 +136,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
 37. **The Sim Hours connection has passed the real health and contract checks (24 Dec, D85) but has met no real market.** The
     checks open no world. The five tools, repeats, a stop, an outage, a lost answer
-    and a restart are tested over local HTTP (`tests/test_simhours.py`), and five short rehearsals ran against that fake with real free models (D94, D95, D102, D103; `evals/runs/rehearsals/`), the last on the code just before the fixes of D103. But the world's real tool names and event fields
+    and a restart are tested over local HTTP (`tests/test_simhours.py`), and eight short rehearsals ran against that fake with real free models (D94, D95, D102, D103, D106, D108, D109; `evals/runs/rehearsals/`), all of them on code from before the latest fixes, and two of them on the LangGraph branch. But the world's real tool names and event fields
     were not published when it was written. It finds tools by the shape of their names (`registries/simhours.yaml`) and
     tells the owner about anything it cannot read.
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
@@ -164,12 +164,12 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 47. **A dealbreaker is read from word patterns, in English** (D98). A clear one in other words is missed by code and left to the agent, which is told to hand the team over. A sentence that
     sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief the
     only ones are the companies and the kinds of customers the brief excludes (gap 52): other poor-fit signs only lower the score.
-48. **The newest rules have met a real model in one short rehearsal** (D98, D102, D103). It had five made-up companies and answers we wrote ourselves. All four agents worked, 31 of 31 requests were answered and all 12 checks passed (`evals/runs/rehearsals/5-hard-before-D103.json`), but
-    reading the messages showed four faults, which were fixed afterwards and have not been tried with a real model since. An earlier try the same day stopped during research, with 10 of 15 requests failed (`4-hard-before-D102.json`, same folder). Free models can be that slow again:
-    the longest research answer took 80 seconds and the limit is 90. When research fails, the company gets the middle score and is still written to.
+48. **The newest rules have met a real model only in a few short rehearsals** (D98, D102, D103, D106, D108, D109), with made-up companies and answers we wrote ourselves. Most of them showed faults when their messages were read, also when all checks passed
+    (`5-hard-before-D103.json`, `7-mixed-langgraph-before-D108.json` and `8-changes-before-D106.json` in `evals/runs/rehearsals/`). Those faults are fixed, but the fixes of D106, D108 and D109 have not been tried with a real model. So more such faults are likely.
+    Free models can be slow or fail: one rehearsal stopped during research with 10 of 15 requests failed (`4-hard-before-D102.json`), and in the mixed one the first day with five companies took 9 minutes. When research fails, the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
-    that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. Code also looks only at messages that came after the order was written: a yes taken back before that,
-    while the go-ahead still waits, is not shown to the owner unless the agent recorded it (found by a rehearsal with fixed answers, D105; not fixed yet). A stop
+    that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. The words are
+    shown to the owner whether they came before or after the order was written (D109). A stop
     request ends the order in any wording that is read as a stop (gap 43).
 50. **The lead's sentences under the numbers of a report are checked by wording** (D99). The numbers are counted by code. A false sentence in an unusual form still gets through ("Our first
     customer has signed", "I got two teams to book a call"), and opinions ("everything is going well") are not checked. A missed call counts as no call, like a cancelled one.
@@ -181,7 +181,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     ("Selling to schools is forbidden", "Only sell to cafes") and then depend on the model naming the kind with the owner's sentence. Other words for the same kind ("betting" for gambling) reach the owner only when
     the research agent notices them. A company whose profile does not say what it is, is not caught. A company that is a customer already is left as it is. One real model has filled in the new field, correctly, once (D102).
 53. **Whether a question about their own work gets more answers is not known** (D101). Research now hands the writer one detail and one question about it, and code checks both by words: a detail that is in the profile but
-    dull, or a question that is about it but clumsy, passes. Real models wrote some in two rehearsals (D102, D103): most were usable, two were clumsy, and one made no sense for its company and is now left out. No real customer has seen one, and the stand-in's customers do not answer better or worse because of the wording.
+    dull, or a question that is about it but clumsy, passes. Real models wrote some in four rehearsals (D102, D103, D106, D108). Many were usable; several were clumsy, asked what the profile already says, or made no sense for the company ("Which studio projects need coffee service?"). A question the profile answers is asked again now (D109); one that makes no sense still passes. No real customer has seen one, and the stand-in's customers do not answer better or worse because of the wording.
 54. **Promises we cannot keep, and messages about a customer instead of to them, are found by wording** (D103), in English. Other small promises get through ("I'll note that for Thursday, and ring you first"). In our own sales month the
     owner reads every reply before it goes; where plain replies go out alone, such a sentence can be sent.
 55. **An hour we offered to one customer can go to another who says yes to it first** (found D105). We do not offer the same hour to two teams, but when a second one names it, the first yes that is

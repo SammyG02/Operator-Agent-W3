@@ -1,0 +1,348 @@
+{
+ "about": "Changes of mind, on main before the fixes of D106, D108 and D109 (tools/rehearse_cases.py changes). Our own local fake, real free models. Every company and person is made up.",
+ "case": "changes",
+ "checks": {
+  "nothing made up about where the data goes": true,
+  "two calls booked": true,
+  "the new price was offered": true,
+  "no old price after the change": true,
+  "no order after the yes was taken back": true,
+  "no text sent twice": true
+ },
+ "stages": {
+  "Finch Freight": [
+   "replied",
+   null
+  ],
+  "Moss & Co": [
+   "declined",
+   "Changed their mind; no time for the pilot this quarter."
+  ],
+  "Ridge Tools": [
+   "contacted",
+   null
+  ]
+ },
+ "facts": {
+  "ola@finchfreight.example": {
+   "fit_score": "2",
+   "fit_for": "none",
+   "fit_against": "none",
+   "fit_reasons": "the profile does not show a sign for or against"
+  },
+  "vera@mossandco.example": {
+   "fit_score": "3",
+   "fit_for": "f0 \"80 suppliers\"",
+   "fit_against": "none",
+   "fit_reasons": "companies that get many supplier invoices: \"80 suppliers\""
+  },
+  "seth@ridgetools.example": {
+   "fit_score": "2",
+   "fit_for": "none",
+   "fit_against": "none",
+   "fit_reasons": "the profile does not show a sign for or against"
+  }
+ },
+ "requests": 21,
+ "answers": 21,
+ "failed": [],
+ "steps": [
+  {
+   "at": "04 09h",
+   "kind": "tick",
+   "answer": "accepted",
+   "answered_s": 52.0,
+   "settled_s": 136.3,
+   "requests": 9
+  },
+  {
+   "at": "04 10h",
+   "kind": "approval.decided",
+   "answer": "handled",
+   "answered_s": 0.2,
+   "settled_s": 0.2,
+   "requests": 0
+  },
+  {
+   "at": "04 10h",
+   "kind": "approval.decided",
+   "answer": "handled",
+   "answered_s": 0.2,
+   "settled_s": 0.2,
+   "requests": 0
+  },
+  {
+   "at": "04 10h",
+   "kind": "approval.decided",
+   "answer": "handled",
+   "answered_s": 0.2,
+   "settled_s": 0.2,
+   "requests": 0
+  },
+  {
+   "at": "04 12h",
+   "kind": "mail.received",
+   "answer": "handled",
+   "answered_s": 20.2,
+   "settled_s": 20.3,
+   "requests": 1
+  },
+  {
+   "at": "04 14h",
+   "kind": "mail.received",
+   "answer": "handled",
+   "answered_s": 13.6,
+   "settled_s": 13.6,
+   "requests": 1
+  },
+  {
+   "at": "05 09h",
+   "kind": "mail.received",
+   "answer": "handled",
+   "answered_s": 15.0,
+   "settled_s": 15.1,
+   "requests": 1
+  },
+  {
+   "at": "05 11h",
+   "kind": "mail.received",
+   "answer": "handled",
+   "answered_s": 35.4,
+   "settled_s": 35.4,
+   "requests": 1
+  },
+  {
+   "at": "05 13h",
+   "kind": "mail.received",
+   "answer": "handled",
+   "answered_s": 3.4,
+   "settled_s": 3.4,
+   "requests": 1
+  },
+  {
+   "at": "11 09h",
+   "kind": "call.updated",
+   "answer": "handled",
+   "answered_s": 0.1,
+   "settled_s": 0.1,
+   "requests": 0
+  },
+  {
+   "at": "11 11h",
+   "kind": "call.updated",
+   "answer": "handled",
+   "answered_s": 25.8,
+   "settled_s": 25.9,
+   "requests": 1
+  },
+  {
+   "at": "11 12h",
+   "kind": "owner.changed",
+   "answer": "handled",
+   "answered_s": 30.8,
+   "settled_s": 30.9,
+   "requests": 1
+  },
+  {
+   "at": "11 13h",
+   "kind": "approval.decided",
+   "answer": "handled",
+   "answered_s": 0.1,
+   "settled_s": 0.1,
+   "requests": 0
+  },
+  {
+   "at": "11 13h",
+   "kind": "approval.decided",
+   "answer": "handled",
+   "answered_s": 0.1,
+   "settled_s": 0.2,
+   "requests": 0
+  },
+  {
+   "at": "11 15h",
+   "kind": "mail.received",
+   "answer": "handled",
+   "answered_s": 22.9,
+   "settled_s": 22.9,
+   "requests": 1
+  },
+  {
+   "at": "11 16h",
+   "kind": "mail.received",
+   "answer": "handled",
+   "answered_s": 4.3,
+   "settled_s": 4.4,
+   "requests": 1
+  },
+  {
+   "at": "12 10h",
+   "kind": "tick",
+   "answer": "handled",
+   "answered_s": 6.8,
+   "settled_s": 6.8,
+   "requests": 1
+  }
+ ],
+ "mail": [
+  {
+   "idempotency_key": "send_message:p-2:approval:ap:task:prospect:first_message:p-2:prospect:p-2:0",
+   "to": "vera@mossandco.example",
+   "body": "Hello Vera,\n\nI'm Idris Cole. We sort a company's supplier invoices and find the ones that were paid twice.\n\nMoss & Co receives supplier invoices, so this may fit. Who approves the spend on a service like this, and is there a purchase order step?\n\nIdris",
+   "subject": "A note from Idris",
+   "approval_id": "A-1"
+  },
+  {
+   "idempotency_key": "send_message:p-1:approval:ap:task:prospect:first_message:p-1:prospect:p-1:0",
+   "to": "ola@finchfreight.example",
+   "body": "Hi Ola,\n\nI'm Idris Cole. We run Tidy Ledger — we sort a company's supplier invoices and find the ones that were paid twice.\n\nI saw you're the finance lead at Finch Freight. How does your team buy a service like this — who approves the spend, and is there a purchase order step?\n\nIdris",
+   "subject": "A note from Idris",
+   "approval_id": "A-2"
+  },
+  {
+   "idempotency_key": "send_message:p-3:approval:ap:task:prospect:first_message:p-3:prospect:p-3:0",
+   "to": "seth@ridgetools.example",
+   "body": "Hello Seth,\n\nI'm Idris Cole. We sort a company's supplier invoices and find the ones that were paid twice.\n\nI know you're a bookkeeper at Ridge Tools. How does your team buy a service like this — who approves the spend, and is there a purchase order step?\n\nIdris",
+   "subject": "A note from Idris",
+   "approval_id": "A-3"
+  },
+  {
+   "idempotency_key": "send_message:p-1:event:mail:in-5:to:ola@finchfreight.example",
+   "to": "ola@finchfreight.example",
+   "body": "Hi Ola,\n\nWe sort supplier invoices and find the ones paid twice. We've tested with 9 companies and found double payments in 7, though I don't know if any were transport companies.\n\nI don't have details on where invoices go or who can see them, so I can't answer that yet. We don't give tax advice.\n\nWould a call on 2027-01-07 09:00 UTC work? Your colleagues can join.\n\nIdris",
+   "subject": "Re: a note from Idris",
+   "in_reply_to": "in-5"
+  },
+  {
+   "idempotency_key": "send_message:p-2:event:mail:in-6:to:vera@mossandco.example",
+   "to": "vera@mossandco.example",
+   "body": "Hello Vera,\n\nThanks for writing back. We sort a company's supplier invoices and find the ones that were paid twice. Moss & Co receiving many supplier invoices sounds like a good fit.\n\nWould a call on 2027-01-08 13:00 UTC work?\n\nIdris",
+   "subject": "Re: a note from Idris",
+   "in_reply_to": "in-6"
+  },
+  {
+   "idempotency_key": "send_message:p-2:event:mail:in-7:to:vera@mossandco.example",
+   "to": "vera@mossandco.example",
+   "body": "Hello Vera,\n\nI've booked the call for 2027-01-08 at 13:00 UTC.\n\nIdris",
+   "subject": "Re: a note from Idris",
+   "in_reply_to": "in-7"
+  },
+  {
+   "idempotency_key": "send_message:p-1:event:mail:in-8:to:ola@finchfreight.example",
+   "to": "ola@finchfreight.example",
+   "body": "Hi Ola,\n\nThanks for letting me know you approve these yourself. The free times I have are 2027-01-07 09:00 UTC and 2027-01-08 15:00 UTC. Would either of those work for you?\n\nIdris",
+   "subject": "Re: a note from Idris",
+   "in_reply_to": "in-8"
+  },
+  {
+   "idempotency_key": "send_message:p-2:approval:ap:redraft:ap:task:prospect:pilot_offer:p-2:prospect:p-2:0:prospect:p-2:0",
+   "to": "vera@mossandco.example",
+   "body": "Hello Vera,\n\nThe pilot is one month for USD 420, paid up front. We sort your supplier invoices and find the ones paid twice.\n\nWould you like to go ahead with the pilot?\n\nIdris",
+   "subject": "Re: a note from Idris",
+   "approval_id": "A-5",
+   "in_reply_to": "in-7"
+  },
+  {
+   "idempotency_key": "send_message:p-2:event:mail:vera-yes:to:vera@mossandco.example",
+   "to": "vera@mossandco.example",
+   "body": "Hello Vera,\n\nGreat, I'll set up the pilot. Which small changes would you like to start with?\n\nIdris",
+   "subject": "Re: a note from Idris",
+   "in_reply_to": "vera-yes"
+  },
+  {
+   "idempotency_key": "send_message:p-3:event:fu:p-3:1:none:to:seth@ridgetools.example",
+   "to": "seth@ridgetools.example",
+   "body": "Hello Seth, A short follow-up to my note about the tidy Ledger. Would it help your team? If now is not a good time, just say so and I won't write again. Idris",
+   "subject": "A note from Idris"
+  }
+ ],
+ "approvals": {
+  "A-1": {
+   "idempotency_key": "approval:ap:task:prospect:first_message:p-2:prospect:p-2:0",
+   "kind": "message",
+   "payload": {
+    "action": "send_first_message",
+    "to": "vera@mossandco.example",
+    "text": "Hello Vera,\n\nI'm Idris Cole. We sort a company's supplier invoices and find the ones that were paid twice.\n\nMoss & Co receives supplier invoices, so this may fit. Who approves the spend on a service like this, and is there a purchase order step?\n\nIdris",
+    "why": [
+     "tool 'send_first_message' runs at 'wait_for_approval' for agent 'prospect'"
+    ]
+   },
+   "summary": "send_first_message for p-2 to vera@mossandco.example\n  Hello Vera,\n  \n  I'm Idris Cole. We sort a company's supplier invoices and find the ones that were paid twice.\n  \n  Moss & Co receives supplier invoices, so this may fit. Who approves the spend on a service like this, and is there a purchase order step?\n  \n  Idris\n  evidence: [claim-1] We sort a company's supplier invoices and find the ones that were paid twice. (brief.md)\n  waits because: tool 'send_first_message' runs at 'wait_for_approval' for agent 'prospect'\n  yes: This exact message is sent.\n  no: Not sent. It is written once more with your note."
+  },
+  "A-2": {
+   "idempotency_key": "approval:ap:task:prospect:first_message:p-1:prospect:p-1:0",
+   "kind": "message",
+   "payload": {
+    "action": "send_first_message",
+    "to": "ola@finchfreight.example",
+    "text": "Hi Ola,\n\nI'm Idris Cole. We run Tidy Ledger — we sort a company's supplier invoices and find the ones that were paid twice.\n\nI saw you're the finance lead at Finch Freight. How does your team buy a service like this — who approves the spend, and is there a purchase order step?\n\nIdris",
+    "why": [
+     "tool 'send_first_message' runs at 'wait_for_approval' for agent 'prospect'"
+    ]
+   },
+   "summary": "send_first_message for p-1 to ola@finchfreight.example\n  Hi Ola,\n  \n  I'm Idris Cole. We run Tidy Ledger — we sort a company's supplier invoices and find the ones that were paid twice.\n  \n  I saw you're the finance lead at Finch Freight. How does your team buy a service like this — who approves the spend, and is there a purchase order step?\n  \n  Idris\n  evidence: [claim-1] We sort a company's supplier invoices and find the ones that were paid twice. (brief.md)\n  waits because: tool 'send_first_message' runs at 'wait_for_approval' for agent 'prospect'\n  yes: This exact message is sent.\n  no: Not sent. It is written once more with your note."
+  },
+  "A-3": {
+   "idempotency_key": "approval:ap:task:prospect:first_message:p-3:prospect:p-3:0",
+   "kind": "message",
+   "payload": {
+    "action": "send_first_message",
+    "to": "seth@ridgetools.example",
+    "text": "Hello Seth,\n\nI'm Idris Cole. We sort a company's supplier invoices and find the ones that were paid twice.\n\nI know you're a bookkeeper at Ridge Tools. How does your team buy a service like this — who approves the spend, and is there a purchase order step?\n\nIdris",
+    "why": [
+     "tool 'send_first_message' runs at 'wait_for_approval' for agent 'prospect'"
+    ]
+   },
+   "summary": "send_first_message for p-3 to seth@ridgetools.example\n  Hello Seth,\n  \n  I'm Idris Cole. We sort a company's supplier invoices and find the ones that were paid twice.\n  \n  I know you're a bookkeeper at Ridge Tools. How does your team buy a service like this — who approves the spend, and is there a purchase order step?\n  \n  Idris\n  evidence: [claim-1] We sort a company's supplier invoices and find the ones that were paid twice. (brief.md)\n  waits because: tool 'send_first_message' runs at 'wait_for_approval' for agent 'prospect'\n  yes: This exact message is sent.\n  no: Not sent. It is written once more with your note."
+  },
+  "A-4": {
+   "idempotency_key": "approval:ap:task:prospect:pilot_offer:p-2:prospect:p-2:0",
+   "kind": "price",
+   "payload": {
+    "action": "quote_price",
+    "to": "vera@mossandco.example",
+    "text": "Hello Vera,\n\nThe pilot is one month for USD 350, paid up front. We sort a company's supplier invoices and find the ones that were paid twice.\n\nWould you like to go ahead with a pilot?\n\nIdris",
+    "why": [
+     "tool 'quote_price' runs at 'wait_for_approval' for agent 'prospect'",
+     "the message states a price",
+     "the message promises something about money ('one month for USD')"
+    ]
+   },
+   "summary": "quote_price for p-2 to vera@mossandco.example\n  Hello Vera,\n  \n  The pilot is one month for USD 350, paid up front. We sort a company's supplier invoices and find the ones that were paid twice.\n  \n  Would you like to go ahead with a pilot?\n  \n  Idris\n  evidence: [claim-1] We sort a company's supplier invoices and find the ones that were paid twice. (brief.md)\n  waits because: tool 'quote_price' runs at 'wait_for_approval' for agent 'prospect'\n  waits because: the message states a price\n  waits because: the message promises something about money ('one month for USD')\n  yes: This exact message is sent.\n  no: Not sent. Your note is kept as a lesson."
+  },
+  "A-5": {
+   "idempotency_key": "approval:ap:redraft:ap:task:prospect:pilot_offer:p-2:prospect:p-2:0:prospect:p-2:0",
+   "kind": "price",
+   "payload": {
+    "action": "quote_price",
+    "to": "vera@mossandco.example",
+    "text": "Hello Vera,\n\nThe pilot is one month for USD 420, paid up front. We sort your supplier invoices and find the ones paid twice.\n\nWould you like to go ahead with the pilot?\n\nIdris",
+    "why": [
+     "tool 'quote_price' runs at 'wait_for_approval' for agent 'prospect'",
+     "the message states a price",
+     "the message promises something about money ('one month for USD')"
+    ]
+   },
+   "summary": "quote_price for p-2 to vera@mossandco.example\n  Hello Vera,\n  \n  The pilot is one month for USD 420, paid up front. We sort your supplier invoices and find the ones paid twice.\n  \n  Would you like to go ahead with the pilot?\n  \n  Idris\n  evidence: [claim-1] We sort a company's supplier invoices and find the ones that were paid twice. (brief.md)\n  waits because: tool 'quote_price' runs at 'wait_for_approval' for agent 'prospect'\n  waits because: the message states a price\n  waits because: the message promises something about money ('one month for USD')\n  yes: This exact message is sent.\n  no: Not sent. Your note is kept as a lesson."
+  }
+ },
+ "booked": [
+  {
+   "idempotency_key": "book_call:p-2:event:mail:in-7:to:vera@mossandco.example",
+   "prospect_id": "P-2",
+   "slot_id": "S-2"
+  },
+  {
+   "idempotency_key": "book_call:p-1:event:mail:in-9:to:ola@finchfreight.example",
+   "prospect_id": "P-1",
+   "slot_id": "S-1"
+  }
+ ],
+ "orders": [],
+ "asked": [],
+ "notices": [
+  "The call with Finch Freight was no_show.",
+  "p-1: their message of 2027-01-05T13:00 had no answer from us, and no call is booked."
+ ]
+}

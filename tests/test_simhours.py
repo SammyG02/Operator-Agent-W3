@@ -57,10 +57,15 @@ class Run:
         assert self.sim.start()["accepted"] is True
         self.ev("tick", hour=9)
         self.decide(hour=10)
-        assert until(lambda: self.sim.send("status")["state"] == "idle")    # only then may a test write to the run's own database
+        assert self.idle()
         return self
 
+    def idle(self):
+        """The run's thread is done. Only then may a test use the run's own database connection: two threads on it at once break it."""
+        return until(lambda: self.sim.send("status")["state"] == "idle")
+
     def stage(self, pid):
+        self.idle()
         return self.session.store.prospect(pid)["stage"]
 
     @property
@@ -130,7 +135,7 @@ def test_repeats_get_the_first_answer_and_do_nothing_new(run):
     assert r.sim.event("x2", "mail.received", r.at(10), mail) == a
     r.sim.event("x3", "mail.received", r.at(10), mail)          # the same mail under another event id
     assert len(r.model.asked) == asked and len(r.world.writes) == writes
-    assert len(r.session.store.messages_from("p-1")) == 1
+    assert r.idle() and len(r.session.store.messages_from("p-1")) == 1
     s = r.sim.send("stop", {"stop_id": "s1", "reason": "done", "virtual_now": r.at(11)})
     assert s["stopped"] is True and r.sim.send("stop", {"stop_id": "s1", "reason": "done", "virtual_now": r.at(12)}) == s
 
@@ -299,6 +304,7 @@ def test_an_opt_out_that_arrives_while_an_agent_works_counts_before_the_send(run
 def test_an_owner_change_withdraws_the_old_price_and_the_new_one_is_quoted(run):
     r = run().opened()
     r.ev("mail.received", {"message_id": "a1", "from": ADA, "body": "Happy to talk."}, hour=12)
+    assert r.idle()
     r.session.store.set_stage("p-1", "call_booked", r.at(12), next_step="call at 2027-01-04T12:30:00+00:00")
     r.ev("call.updated", {"prospect_id": "P-1", "status": "held", "notes": "They want a pilot."}, hour=13, day=5)
     old = next(a for a, v in r.world.approvals.items() if "1,200" in v["summary"])
@@ -406,6 +412,7 @@ def test_a_refused_decision_teaches_and_an_unknown_one_does_nothing(run):
     aid = next(a for a, v in r.world.approvals.items() if ADA in v["summary"])
     r.ev("approval.decided", {"approval_id": aid, "decision": "refused", "note": "Shorter please."}, hour=11)
     assert r.world.mail == []
+    assert r.idle()
     assert any("Shorter please" in v for v in [e.value for e in r.session.mem.current("business", "business", "owner_edit")])
 
 
@@ -471,6 +478,7 @@ def test_the_owner_lets_the_talk_go_on_in_a_real_run(run):
 def test_nobody_is_thanked_for_a_call_that_was_not_reported(run, held):
     """D108: the hour of a call had passed, nobody said that it took place, and the customer read "Thanks for speaking last week"."""
     r = run().opened()
+    assert r.idle()
     ex = r.session.ex
     r.session.store.set_stage("p-1", "call_booked", r.at(10), next_step="call at 2027-01-04T10:30:00+00:00")
     if held:

@@ -1222,5 +1222,6 @@ Samuel wants every message, log and error of the first practice run, so that we 
 Now `tools/practice_run.py` runs the same front door, with the practice limits, and writes those down too. Its hard cap (450 tries) is counted in the folder, so a restart does not start the count again.
 Options: add the logging to `opagent/` (then the evals must run again, and every run pays for it); only read the logs we had (what is not recorded can not be learned from); a recorder around it (chosen).
 Its own test found a fault before any run: the relay hands over the start of a run as text inside text, and the run's token would have been written into the log. Tokens are now also found by their name inside text.
+A second reader then found that certain words in a tool's description could stop the run from opening, because the recorder failed first. Now nothing the recorder does can stop a run: what it can not write is told on the screen, and the run goes on.
 The plan with it, decided by Samuel: free models only; practise and fix first; one graded run, and only on Samuel's word.
 Cost: a practice run leaves larger files, kept in `var/`, which is never committed. Connects to: D84, D85, D94.

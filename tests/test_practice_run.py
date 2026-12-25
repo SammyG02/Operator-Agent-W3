@@ -13,7 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import practice_run  # noqa: E402
 from opagent import mcpclient, openrouter, session  # noqa: E402
 from opagent.model import ModelLimit  # noqa: E402
-from test_simhours import Run  # noqa: E402
+from fake_simhours import World  # noqa: E402
+from test_simhours import Run, until  # noqa: E402
 
 
 @pytest.fixture
@@ -24,11 +25,15 @@ def recorder(tmp_path, monkeypatch):
     yield rec
 
 
-def test_a_run_behaves_the_same_and_is_written_down(recorder, tmp_path):
+@pytest.mark.parametrize("words", ["", 'Send "Authorization: Bearer <token>"', "Authorization: Bearer abc.def"])
+def test_a_run_behaves_the_same_and_is_written_down(recorder, tmp_path, words):
     recorder.install()
-    run = Run(tmp_path / "practice").opened()
+    world = World()
+    world.tools[0]["description"] = words      # such an ending once broke the recorder, and with it the opening of the run
+    run = Run(tmp_path / "practice", world).opened()
     try:
         assert run.world.mail
+        assert until(lambda: (recorder.dir / "market.json").exists())
     finally:
         run.close()
     wire = (recorder.dir / "wire.jsonl").read_text()
@@ -52,3 +57,13 @@ def test_model_answers_and_refusals_are_kept_and_the_cap_holds_after_a_restart(r
     again.install()
     with pytest.raises(ModelLimit):
         again.model("https://x.test", "k", {"model": "m:free"}, 5)
+
+
+def test_a_recorder_that_can_not_write_never_stops_the_run(recorder, tmp_path, monkeypatch):
+    monkeypatch.setattr(recorder, "clean", lambda rec: 1 / 0)
+    recorder.install()
+    run = Run(tmp_path / "practice").opened()
+    try:
+        assert run.world.mail
+    finally:
+        run.close()

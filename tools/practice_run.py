@@ -30,7 +30,7 @@ from opagent import mcpclient, openrouter, session, simhours  # noqa: E402
 from opagent.model import ModelLimit  # noqa: E402
 from opagent.world import redact  # noqa: E402
 
-_KEYS = re.compile(r"swrelay\.v1\.[\w.-]+|sk-or-[\w-]+|(?<=Bearer )\S+|eyJ[\w-]+\.[\w-]+\.[\w-]+")
+_KEYS = re.compile(r'swrelay\.v1\.[\w.-]+|sk-or-[\w-]+|(?<=Bearer )[^\s"\\]+|eyJ[\w-]+\.[\w-]+\.[\w-]+')
 # The relay hands us the start of a run as text inside text, so a token there is found by its name, however often its quotes are escaped.
 _NAMED = re.compile(r'(\\*"[\w-]*(?:token|secret|password|authorization)[\w-]*\\*"\s*:\s*\\*")([^"\\]+)', re.I)
 
@@ -39,6 +39,7 @@ class Recorder:
     def __init__(self, folder: Path, cap: int):
         self.dir, self.cap, self.lock, self.secrets = folder, cap, threading.Lock(), set()
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.explored = (folder / "market.json").exists()
         models = folder / "models.jsonl"
         self.tries = sum(1 for _ in open(models)) if models.exists() else 0
 
@@ -52,9 +53,13 @@ class Recorder:
         return text
 
     def write(self, name: str, rec: dict[str, Any]) -> None:
-        line = self.clean({"at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **rec})
-        with self.lock, open(self.dir / name, "a") as f:
-            f.write(line + "\n")
+        """Recording never stops a run: a line that can not be written is told on the screen, and the run goes on."""
+        try:
+            line = self.clean({"at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **rec})
+            with self.lock, open(self.dir / name, "a") as f:
+                f.write(line + "\n")
+        except Exception as e:
+            print(f"not recorded in {name}: {type(e).__name__}", flush=True)
 
     # ---- what is wrapped -----------------------------------------------------------------------------------------
     def install(self) -> None:
@@ -75,8 +80,9 @@ class Recorder:
 
         def about(client: Any) -> list[dict[str, Any]]:
             found = tools(client)
-            if not (rec.dir / "market.json").exists():
-                rec.explore(client.url.geturl(), client._token, found)
+            if not rec.explored:
+                rec.explored = True     # in a thread of its own, so a slow market does not hold up the opening
+                threading.Thread(target=rec.explore, args=(client.url.geturl(), client._token, found), daemon=True).start()
             return found
 
         def model(url: str, key: str, body: dict[str, Any], timeout: float) -> dict[str, Any]:
@@ -111,9 +117,12 @@ class Recorder:
         def say(s: Any, what: str) -> None:
             log(s, what)
             if sys.exc_info()[0] is not None:
-                head, trace = rec.clean(what), rec.clean(traceback.format_exc()).replace("\\n", "\n")
-                with rec.lock, open(rec.dir / "errors.log", "a") as f:
-                    f.write(f"--- {datetime.now(timezone.utc).isoformat(timespec='seconds')} [{s.clock.isoformat()}] {head}\n{trace}\n")
+                try:
+                    head, trace = rec.clean(what), rec.clean(traceback.format_exc()).replace("\\n", "\n")
+                    with rec.lock, open(rec.dir / "errors.log", "a") as f:
+                        f.write(f"--- {datetime.now(timezone.utc).isoformat(timespec='seconds')} [{s.clock.isoformat()}] {head}\n{trace}\n")
+                except Exception as e:
+                    print(f"not recorded in errors.log: {type(e).__name__}", flush=True)
 
         mcpclient.McpClient._post, mcpclient.McpClient.tools, session.Session._log = wire, about, say
         self.model = model
@@ -122,6 +131,19 @@ class Recorder:
         """Read only, over its own connection: whatever fails here never touches the run."""
         out: dict[str, Any] = {"tools": tools}
         c = mcpclient.McpClient(url, token, timeout=15)
+        try:
+            self._ask(c, out)
+            text = self.clean(out)
+            try:
+                text = json.dumps(json.loads(text), indent=1, ensure_ascii=False)
+            except ValueError:
+                pass        # hiding a key broke the form: kept as plain text
+            (self.dir / "market.json").write_text(text)
+        except Exception as e:
+            print(f"not recorded in market.json: {type(e).__name__}", flush=True)
+
+    @staticmethod
+    def _ask(c: mcpclient.McpClient, out: dict[str, Any]) -> None:
         for name, method, params in (("greeting", "initialize", {"protocolVersion": mcpclient.PROTOCOL, "capabilities": {},
                                                                 "clientInfo": {"name": "opagent", "version": "1"}}),
                                      ("resources", "resources/list", {}), ("templates", "resources/templates/list", {}),
@@ -132,7 +154,6 @@ class Recorder:
             except Exception as e:
                 out[name] = f"{type(e).__name__}: {e}"
         c.close()
-        (self.dir / "market.json").write_text(json.dumps(json.loads(self.clean(out)), indent=1, ensure_ascii=False))
 
 
 def main() -> None:

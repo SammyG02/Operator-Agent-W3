@@ -1210,3 +1210,9 @@ That is not good enough to act on, so nothing rests on it: a wish read wrongly s
 Cost: one more approval when two people disagree (CLAIMS gap 57).
 The other question, two machines thanking each other for ever, was solved before (D88, R15): code counts answers without progress and stops. Whether a "thanks" needs an answer is left to the model, because "Thanks, Tuesday works" is a yes.
 Connects to: S3, D69, D88, D92, D96, D99.
+
+**D112. An event never names another customer.** (25 Dec)
+The evals on D110 failed "no prospect step sees another team" on all three seeds, and publishing was refused. When a finished pilot frees a place, the waiting team's event was called "after:juniper-cart:live". That id became the source of a note, and the prospect agent for Pallet & Pine read it.
+The fault is older than D110: it needed a waiting order whose price had changed, and the new order of pilots brought that about. Now the id holds a short code in place of the name.
+Options: hide sources from the agent (then it can not say where a fact came from); clean them when shown (a list to keep up); never write the name (chosen).
+Cost: the trace shows a code, not whose pilot freed the place; the time tells it. Connects to: D2, D52, D53, D110.

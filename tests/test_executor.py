@@ -480,7 +480,7 @@ def test_a_finished_order_frees_capacity_and_the_waiting_pilot_is_offered_again(
     assert ex.observe_order("juniper", "live", t2) is False  # same state again: nothing new
     assert store.prospect("juniper")["order_state"] == "live"
     retask = store.db.execute("SELECT * FROM events WHERE type='task' AND id LIKE 'task:pilot:pilot:pallet-and-pine%'").fetchone()
-    assert retask is not None
+    assert retask is not None and "juniper" not in retask["id"]    # it ends up as the source of this team's notes (D112)
     out2 = ex.run_pending(t2)
     order = [a for t in out2 if t["agent_id"] == "pilot" and t["trigger"]["event"] == retask["id"]
              for a in t["actions"] if a["tool"] == "submit_order"]

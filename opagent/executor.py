@@ -12,6 +12,7 @@ the event, so re-running the step repeats nothing that already happened (D19, D2
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import asdict
@@ -1422,7 +1423,9 @@ class Executor:
         if state in FINISHED:
             for q in self.store.pipeline():
                 if q["stage"] == "pilot_proposed" and (q["next_step"] or "").startswith("pilot waiting for capacity"):
-                    self.receive(f"task:pilot:pilot:{q['prospect']}:after:{prospect}:{state}", "task", now,
+                    # The id becomes the source of notes, which this team's agent reads: it must not name the other customer (D112).
+                    freed = hashlib.sha256(f"{prospect}:{state}".encode()).hexdigest()[:8]
+                    self.receive(f"task:pilot:pilot:{q['prospect']}:place-{freed}", "task", now,
                                  {"task": "pilot", "agent": "pilot", "prospect": q["prospect"],
                                   "product": q["product"]}, now)
         return True

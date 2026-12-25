@@ -285,6 +285,15 @@ class World:
         return self.linked("approval", ours=ours) if ours and not self.linked("approval_not_needed", ours=ours) else None
 
 
+def said_no(out: Any, *flags: str) -> str | None:
+    """Why a booking or an order was turned down inside an ordinary answer, or None. One reader for the first answer and for a restart (D133)."""
+    if not isinstance(out, dict):
+        return None
+    if any(out.get(f) is False for f in flags) or str(out.get("status") or "").lower() in ("rejected", "refused", "declined", "denied", "failed", "error", "blocked"):
+        return str(pick(out, "message", "reason", "error") or out.get("status") or "refused")[:200]
+    return None
+
+
 def not_sent(out: Any) -> str | None:
     """Why a message did not go out, told inside an ordinary answer: {"status": "blocked", "safety_violation": "..."}."""
     if not isinstance(out, dict):
@@ -371,7 +380,24 @@ class Calendar:
         return out
 
     def lookup(self, kind: str, key: str) -> dict[str, Any] | None:
-        return None if self.w.done(key) is None else {"booked": True}
+        """What came of this booking before a crash, read exactly as the first time: a no stays a no (D133)."""
+        out = self.w.done(key)
+        return None if out is None else self._result(out, self._sent(key))
+
+    def _sent(self, key: str) -> dict[str, Any]:
+        r = self.w.store.db.execute("SELECT payload FROM outbox WHERE key=?", (key,)).fetchone()
+        return json.loads(r["payload"]) if r is not None else {}
+
+    def _result(self, out: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        t = when(payload.get("slot"))
+        slot = t.astimezone(timezone.utc).isoformat(timespec="seconds") if t else payload.get("slot")
+        if why := said_no(out, "booked", "accepted", "ok"):
+            return {"booked": False, "reason": why}
+        if isinstance(out, dict) and out.get("unknown") is True:
+            return {"booked": True, "slot": slot, "unknown": True}     # told to the owner when it happened; never booked twice
+        if (cid := pick(out, "call_id", "booking_id", "event_id", "id")) and payload.get("prospect"):
+            self.w.link("call", str(payload["prospect"]), cid)
+        return {"booked": True, "slot": slot}
 
     def perform(self, kind: str, key: str, payload: dict[str, Any]) -> dict[str, Any]:
         w, slot = self.w, payload.get("slot")
@@ -395,11 +421,7 @@ class Calendar:
                           subject="Call", kind="call", virtual_now=w.clock().isoformat())
         except Refused as e:
             return {"booked": False, "reason": str(e)[:200]}
-        if isinstance(out, dict) and (out.get("booked") is False or out.get("accepted") is False):
-            return {"booked": False, "reason": str(pick(out, "reason", "message") or "the calendar refused")}
-        if (cid := pick(out, "call_id", "booking_id", "event_id", "id")) and payload.get("prospect"):
-            w.link("call", str(payload["prospect"]), cid)
-        return {"booked": True, "slot": slot}
+        return self._result(out, {**payload, "slot": slot})
 
 
 class Delivery:
@@ -407,7 +429,19 @@ class Delivery:
         self.w, self.terms = world, terms       # terms: the price in force, the product and the start week, from the records
 
     def lookup(self, kind: str, key: str) -> dict[str, Any] | None:
-        return None if self.w.done(key) is None else {"accepted": True}
+        """What came of this order before a crash, read exactly as the first time: a no stays a no (D133)."""
+        out = self.w.done(key)
+        if out is None:
+            return None
+        r = self.w.store.db.execute("SELECT payload FROM outbox WHERE key=?", (key,)).fetchone()
+        return self._result(out, json.loads(r["payload"]) if r is not None else {})
+
+    def _result(self, out: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        if why := said_no(out, "accepted", "ok"):
+            return {"accepted": False, "message": why}
+        if payload.get("prospect") and (oid := pick(out, "order_id", "id")):
+            self.w.link("order", str(payload["prospect"]), oid)
+        return {"accepted": True, "result": out}
 
     def perform(self, kind: str, key: str, payload: dict[str, Any]) -> dict[str, Any]:
         w = self.w
@@ -418,11 +452,7 @@ class Delivery:
                           approval_id=w.approval_for(key), **self.terms(payload.get("prospect")))
         except Refused as e:
             return {"accepted": False, "message": str(e)[:200]}
-        if isinstance(out, dict) and (out.get("accepted") is False or str(out.get("status")).lower() in ("rejected", "refused")):
-            return {"accepted": False, "message": str(pick(out, "message", "reason") or "refused")}
-        if payload.get("prospect") and (oid := pick(out, "order_id", "id")):
-            w.link("order", str(payload["prospect"]), oid)
-        return {"accepted": True, "result": out}
+        return self._result(out, payload)
 
 
 def answer_of(out: Any) -> str | None:

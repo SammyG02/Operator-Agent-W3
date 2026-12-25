@@ -121,7 +121,7 @@ def order_terms(product: dict[str, Any]) -> str:
     offer, pilot = product["offer"], product["offer"].get("pilot")
     if not pilot:
         return "Pilot, on the agreed terms."
-    return f"Pilot: {pilot['units']} x {offer['unit']}, {pilot['price']['currency']} {pilot['price']['amount']:,.0f}. {pilot['terms']}"
+    return "Pilot: " + (f"{pilot['units']} x {offer['unit']}, " if "units" in pilot else "") + f"{pilot['price']['currency']} {pilot['price']['amount']:,.0f}. {pilot['terms']}"
 
 
 def money_in(text: str) -> list[float]:
@@ -152,7 +152,7 @@ def unsupported_figures(text: str, claims: list[str], product: dict[str, Any]) -
     allowed_text = " ".join(usable[c]["text"] for c in claims if c in usable) + " " + " ".join(x["text"] for x in product["limits"])
     allowed = figures_in(allowed_text) | {str(int(x)) if x.is_integer() else str(x) for x in _live_prices(product)}
     if product["offer"].get("pilot"):
-        allowed.add(str(product["offer"]["pilot"]["units"]))
+        allowed.add(str(product["offer"]["pilot"].get("units", 1)))
     return sorted(figures_in(text) - allowed)
 
 
@@ -181,6 +181,8 @@ class Policy:
         self.store = store
         self.mem = Memory(store)      # made once: making one ends an open transaction
         self.before = before  # "S2": the weak version, for the before/after eval only (D11, D49)
+        self.people: Any = lambda prospect: []      # names of people at a team that their address does not show
+        self.order_check: Any = None    # why no order may be placed for a team now, where a market asks for a start week (D114)
 
     def _rules(self, check_kind: str, action: Action) -> list:
         """Live rules of this check kind whose scope covers the action."""
@@ -361,7 +363,7 @@ class Policy:
                 if wrong:
                     up("never", f"price(s) {wrong} are not in the live product entry {sorted(live)}", "price_from_registry")
                 review = self._rules_owner_review("quote_price", action)
-                if review:
+                if review and not (alone and action.tool == "quote_price"):
                     up("wait_for_approval", "the message states a price", entries=review)
 
         # 6. Discounts (R04): only approved ones; anything else waits for the owner.
@@ -404,6 +406,8 @@ class Policy:
                 up("wait_for_approval", "a message that does not follow an approved template", "new_template_needs_approval")
 
         # 8. Pilot orders (R06) and capacity (R14).
+        if action.tool == "submit_order" and self.order_check and (why := self.order_check(action.prospect)):
+            up("never", why)        # the week it starts, where a market asks for one (D114)
         if action.tool == "submit_order" and self._rules("pilot_order_needs_approval", action):
             up("wait_for_approval", "a pilot order", "pilot_order_needs_approval")
         if action.tool == "submit_order" and product is not None:
@@ -536,7 +540,8 @@ class Policy:
     def _names(self, action: Action, owner: dict[str, Any]) -> list[str]:
         p = self.store.prospect(action.prospect) if action.prospect else None
         team = [a.split("@")[0].replace(".", " ") for a in self.store.addresses(action.prospect)] if p else []
-        return [owner["name"], *(x.get("name", "") for x in owner.get("people", [])), guard.clean_name(p["company"]) if p else "", *team]
+        return [owner["name"], *(x.get("name", "") for x in owner.get("people", [])), guard.clean_name(p["company"]) if p else "", *team,
+                *(self.people(action.prospect) if p else [])]
 
     def _new_from(self, address: str) -> list[str]:
         """What they wrote since our last message to them."""

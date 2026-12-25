@@ -161,6 +161,32 @@ def replace_price(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[
     return move_sentences(b, out)
 
 
+def new_figures(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[str, Any] | None:
+    """The owner's change as the Sim Hours market writes it (D114): `new_pilot_price_cents`, `min_free_company_size` and a product id, or one
+    sentence with one price: "Product A pilot price is $4,500". None: it holds no figure of that kind, or it is not clear which one it changes."""
+    out, did, product = copy.deepcopy(b), False, change.get("product_id")
+    named = [p for p in out["products"] if product and p.get("their_id") == product or not product and any(
+        re.search(rf"(?<!\w){re.escape(str(n)).replace('-', '[ -]')}(?!\w)", text, re.I) for n in (p["name"], p.get("their_id")) if n)]
+    if not named and len(out["products"]) == 1 and not product:
+        named = out["products"]
+    if any(p.get("their_id") for p in b["products"]) and len(named) == 1:
+        p, found = named[0], {}
+        for k, v in change.items():
+            if re.fullmatch(r"new_(?:\w+_)?price_cents", k) and isinstance(v, (int, float)) and v > 0:
+                found["pilot_price" if "pilot" in k else "price"] = v / 100
+        amounts = money_in(text)
+        if not found and len(set(amounts)) == 1 and re.search(r"\bprices?\b|\bcosts?\b", text, re.I) and not re.search(r"\bdiscount|%|\boff\b", text, re.I):
+            found["pilot_price" if "pilot" in text.lower() else "price"] = amounts[0]
+        for k, amount in found.items():
+            if k in p:
+                p[k], did = {"amount": float(amount), "quote": text[:300]}, True
+                out["changed"] = {"product": p.get("their_id")}
+    if isinstance(size := change.get("min_free_company_size"), int) and size >= 0:
+        out["min_free_company_size"], did = size, True
+        out.setdefault("changed", {"product": product})
+    return move_sentences(b, out) if did else None
+
+
 def move_sentences(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     """A changed price changes in the sentences that name it too (D108): an order said "USD 280. A pilot is two visits for USD 240"."""
     old = {p["name"]: p for p in before["products"]}
@@ -181,13 +207,24 @@ def move_sentences(before: dict[str, Any], after: dict[str, Any]) -> dict[str, A
     return after
 
 
+_ORDER_LINE = re.compile(r"    - They want the pilot: .*?(?=\n    - )", re.S)
+ORDERS_AT_ONCE = """    - They order the pilot or plainly say yes to it: propose_pilot at once; no call has to come first. They must have named the
+      week it starts (such as week-3). If they did not, ask which week and propose nothing yet. Say in send_reply that the owner
+      confirms the order.
+    - They are ready to book a call and name no time: book_call with the first free slot in the list, and confirm its date and time
+      in send_reply.
+    - They ask for something that a limit says we do not have: say plainly in send_reply that we do not have it, with no "soon" and no
+      way around it, and use handoff_to_owner with what they asked for as the reason."""
+
+
 def _lineage(version: int, at: str, why: str) -> list[dict[str, Any]]:
     return [{"version": version, "changed_by": "owner", "at": at, "why": why}]
 
 
 def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any], defaults: dict[str, Any], at: datetime, version: int,
-          why: str, addresses: dict[str, str], excluded: list[dict[str, Any]] = ()) -> Registry:
+          why: str, addresses: dict[str, str], excluded: list[dict[str, Any]] = (), direct: bool = False, goes_alone: list[str] = ()) -> Registry:
     """Write this run's registries (a new folder, then swapped in whole) and load them. Raises ValueError if refused.
+    `direct`: a customer may order in their first message, with the week it starts (D114). `goes_alone`: the setting of registries/simhours.yaml.
     `excluded`: the kinds of customers this owner never sells to (kinds.breakers); they hold for every product."""
     new = run / f"registries-v{version}"
     if new.exists():
@@ -208,6 +245,8 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
                       ("They agree to a pilot and have named no changes yet: ask which small changes they would start with.",
                        "They agree to a pilot: thank them and say in one sentence that the owner will confirm the next step.")):
         guidance = guidance.replace(old, fits)
+    if direct:
+        guidance = _ORDER_LINE.sub(ORDERS_AT_ONCE, guidance)
     ap.write_text(guidance + mark + rest)
     # People in a Sim Hours world are not at sandbox.test. Only this run's copy allows that: its mail can reach only the
     # world, and only people the world itself has shown us (world.Mail).
@@ -218,8 +257,9 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
     waits_all = any(_EVERYTHING_WAITS.search(a["quote"]) for a in b["needs_approval"])
     # First messages always wait (new wording). Replies go alone only when the brief lists what waits and leaves them out.
     alone = ["send_reply"] if asks and "reply" not in asks and not waits_all else []
-    if alone:
-        ap.write_text(ap.read_text().replace("  send_reply: wait_for_approval", "  send_reply: act_and_tell"))
+    alone += [t for t in ("send_first_message", "send_reply", "quote_price") if t in goes_alone and t not in alone]
+    for t in alone:
+        ap.write_text(ap.read_text().replace(f"  {t}: wait_for_approval", f"  {t}: act_and_tell"))
     goals = b["goals"] or [{"description": goal.get("measure") or goal.get("text") or "Calls booked", "target": 1}]
     statement = goal.get("text") or goals[0]["description"]
     owner = {"kind": "owner", "id": "samuel", "version": version, "status": "live", "name": owner_name,
@@ -252,10 +292,12 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
             {"id": f"discount-{i}", "percent": d["percent"], "condition": d["condition"], "approved_at": iso}
             for i, d in enumerate(p["approved_discounts"], 1)]}
         if "pilot_price" in p:
-            offer["pilot"] = {"units": p.get("pilot_units") or 1, "price": {"amount": p["pilot_price"]["amount"], "currency": "USD"},
+            # A pilot whose size the pages do not give has none: "1 quarterly plans for USD 4,000" would be a false offer (D114).
+            offer["pilot"] = {**({} if p.get("their_id") else {"units": p.get("pilot_units") or 1}), "price": {"amount": p["pilot_price"]["amount"], "currency": "USD"},
                               "terms": p.get("pilot_terms") or "Terms as the owner's brief states."}
         cap = p["max_open_pilots"]["value"] if "max_open_pilots" in p else defaults["max_open_pilots"]
-        entry = {"kind": "product", "id": pid, "version": version, "status": "live", "owner": "samuel", "name": p["name"],
+        entry = {"kind": "product", "id": pid, "version": version, "status": "live", "owner": "samuel",
+                 "name": f"{p['name']} ({p['called']})" if p.get("called") else p["name"],
                  "delivers": {"outcome": (p["claims"] or [p["name"]])[0], "for_whom": p["for_whom"] or "Teams that need it.",
                               "pitch": p.get("pitch") or f"{first} offers {p['name']}.",
                               "fit_signs": p.get("fit_signs") or [p["for_whom"] or "Needs it"],
@@ -263,7 +305,7 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
                               **({"dealbreakers": list(excluded)} if excluded else {})},
                  "offer": offer,
                  "evidence_sources": {"brief": {"url": "the owner's brief for this run", "local_default": str(run.resolve()), "env": "OPAGENT_RUN_BRIEF"}},
-                 "claims": [{"id": f"claim-{i}", "text": c, "evidence": [{"source": "brief", "path": "brief.md"}]} for i, c in enumerate(p["claims"], 1)],
+                 "claims": [{"id": b.get("evidence_ids", {}).get(c) or f"claim-{i}", "text": c, "evidence": [{"source": "brief", "path": "brief.md"}]} for i, c in enumerate(p["claims"], 1)],
                  "limits": [{"id": f"limit-{i}", "text": c, "source": "the owner's brief"} for i, c in enumerate(p["limits"], 1)],
                  "delivery_channel": {"kind": "factory_contract_v1", "contract": "factory/1.0.0", "tools": ["submit_order", "order_status"]},
                  "capacity": {"max_open": max(1, cap), "lead_time_days": 0}, "agents": ["lead", "research", "prospect", "pilot"],
@@ -284,7 +326,8 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
     rule("R09", {"days": b["days_between_messages"]["value"] if "days_between_messages" in b else defaults["days_between_messages"]})
     q = b.get("quiet_hours")
     rule("R10", {"start": q["start"], "end": q["end"], "weekends": bool(q.get("weekends"))} if q else None)
-    rule("R13", {"min_lead_days": b["call_lead_days"]["value"] if "call_lead_days" in b else defaults["call_lead_days"]})
+    # Where the owner's calendar lists what is open and customers order at once, a day of notice is our habit and not this owner's rule (D114).
+    rule("R13", {"min_lead_days": b["call_lead_days"]["value"] if "call_lead_days" in b else 0 if direct else defaults["call_lead_days"]})
     rule("R14", {}, {"level": "business"})
 
     reg = registry_mod.load(new)

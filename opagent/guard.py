@@ -253,6 +253,21 @@ def wants_pilot(text: str) -> bool:
     return any(_WANTS_PILOT.search(s) and not _NOT_YET.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
 
 
+_WANTS_CALL = re.compile(r"\b(?:ready|happy|glad|want|like|let'?s|please|keen|could we|can we)\b[^.!?\n]{0,25}\b(?:book|schedule|arrange|set up|have)\b[^.!?\n]{0,15}\b(?:call|meeting)\b"
+                         r"|^\W*(?:please )?(?:book|schedule|arrange|set up) (?:me |us )?(?:a|the) (?:call|meeting)\b", re.I)
+
+
+def wants_call(text: str) -> bool:
+    """They ask for a call and name no condition (D114)."""
+    return any(_WANTS_CALL.search(s) and not re.search(r"\b(?:not|no|never|before|unless|until|if|whether|instead of)\b|n't\b", s, re.I)
+               for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
+
+
+def asks_discount(text: str) -> bool:
+    """A figure in percent that they want off the price."""
+    return bool(re.search(r"\d\s?(?:%|percent)\s*(?:off|discount|less|reduction|lower)|\b(?:discount|reduction)\b[^.!?\n]{0,15}\d\s?(?:%|percent)", text or "", re.I))
+
+
 _CALLS_OFF = re.compile(
     r"\b(?:cancel|call off|withdraw|scrap)\b[^.!?\n]{0,15}\b(?:(?:the|our|my|this) (?:pilot|order|project)|it|this|everything)\b"
     r"|\b(?:drop|stop|halt|pause|hold off(?: on)?)\b[^.!?\n]{0,15}\b(?:the|our|this) (?:pilot|order)\b"

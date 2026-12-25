@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import queue
 import re
 import threading
 import time
@@ -17,18 +18,18 @@ from typing import Any, Callable
 
 import yaml
 
-from . import briefing, fit, inbox, kinds, registry as registry_mod
+from . import briefing, consent, fit, guard, inbox, kinds, pages, registry as registry_mod
 from .context import Assembler
 from .executor import Executor
-from .mcpclient import McpClient
+from .mcpclient import McpClient, McpError
 from .memory import Memory
 from .model import Model, ModelUnavailable
 from .outbox import Outbox, TransientError, make_key
-from .policy import FAILED, Action, Policy, money_in
+from .policy import FAILED, Action, Policy, money_in, percents_in
 from .registry import DEFAULT_REGISTRY_DIR
 from .schedule import follow_ups
 from .store import PUBLIC_MAIL, Store
-from .world import SETTINGS, Calendar, Delivery, Mail, Refused, RunOver, World, company_of, pick, rows, when, working_days_ahead
+from .world import SETTINGS, Calendar, Delivery, Mail, Refused, RunOver, World, answer_of, company_of, pick, rows, when, working_days_ahead
 
 # A sentence that names a company beside words like these is about leaving it alone: contact waits for the owner.
 _LEAVE = re.compile(r"\b(?:do not|don't|never|stop|avoid|not to|no more)\b.{0,60}\b(?:contact|write|e-?mail|message|approach|call|sell|pitch|"
@@ -37,7 +38,8 @@ _PAUSE = re.compile(r"^\W*(?:please\s+)?(?:stop|pause|halt|freeze)\s+(?:everythi
 _RESUME = re.compile(r"^\W*(?:please\s+)?(?:resume|restart|unpause|carry on)\b", re.I)
 _DONE = {"live", "delivered", "completed", "complete", "done", "finished", "accepted_by_customer"}
 DISCOVERY = ("Hello {name}, I am about to write to possible customers for {owner}. Is there anything I should know that is not in "
-             "the brief: companies we must not contact, how invoices and payment work, or anything that must be agreed first?")
+             "the brief: a price or rule that has changed, companies we must not contact, weeks in which no pilot may start, how invoices and "
+             "payment work, or anything that must be agreed first?")
 
 
 class RunStore(Store):
@@ -61,7 +63,12 @@ class Session:
         self.stopped, self.over = threading.Event(), threading.Event()
         self.ready, self.stuck = False, False       # stuck: the world or the brief could not be read yet
         self.parked: dict[str, int] = {}            # event -> how many events had come when its reading failed
-        self.held, self.recovered_at = False, None
+        self.held, self.recovered_at, self.retried, self.polled = False, None, 0.0, 0.0
+        self.view: dict[str, Any] = {}
+        self.pages: dict[str, str] = {}
+        self.personas: list[dict[str, str]] = []
+        self.answers: queue.Queue = queue.Queue()   # what people answered; read by the worker, which alone writes the run's records
+        self.asking: dict[str, float] = {}          # questions still open -> when they were asked
         self.kinds_refused: set[str] | None = None
         self.client = client
         self.store = RunStore(folder / "state.sqlite")
@@ -96,6 +103,9 @@ class Session:
         """Why this write must not happen now. Asked with the world's lock held, right before the call."""
         if self.stopped.is_set():
             return "the owner stopped the run"
+        if values.get("role") == "order_submit" and self._still_asking():
+            self.held = True
+            return "the owner's people have not answered yet"
         for ev in self.inbox.untaken(self.run_id):
             theirs = str(values.get("to") or "")
             if ev["kind"] == "owner.changed" or (ev["kind"] == "mail.received" and theirs and theirs in ev["payload"]):
@@ -111,7 +121,7 @@ class Session:
                 if not self.ready:
                     self._open()
                     self.ready = True
-                took = self._take()
+                took = self._take_answers() | self._take()
                 self.stuck = False
                 if took:
                     continue
@@ -151,6 +161,7 @@ class Session:
                                      f"{sorted(self.start.get('world') or {})}")
             self.world.client = self.client(url, token)
         self.world.connect()
+        self._meet()
         saved = self.dir / "business.json"
         if saved.exists():      # after a restart: the same business, never read again
             self.business = json.loads(saved.read_text())
@@ -159,7 +170,9 @@ class Session:
                 raise ValueError("; ".join(reg.errors)[:500])
         else:
             source = self._source()
-            records, bad = briefing.read(self.model, source, briefing_tools())
+            records = self._from_pages()
+            records, bad = briefing.check(records, source) if records else briefing.read(self.model, source, briefing_tools())
+            self._owners_side(records)
             for i, b in enumerate(bad):
                 self._notice(f"brief:{i}", f"Left out of your entry, because your brief does not say it: {b}")
             reg = self._write(records, 1, "The owner's brief for this run")
@@ -169,6 +182,58 @@ class Session:
         self._import()
         self._ask_people()
 
+    def _meet(self) -> None:
+        """What the world says about itself: how long it runs, who is in it, and its channels (D114)."""
+        w = self.world
+        if w.has("brief"):
+            try:
+                seen = w.read("brief")
+                self.view = seen if isinstance(seen, dict) else {"brief": seen}
+            except Refused as e:
+                self._log(f"the world's own view was not read: {e}")
+        run = self.view.get("run") if isinstance(self.view.get("run"), dict) else {}
+        self.origin = when(run.get("clock_origin")) or self.day0
+        if self.deadline is None and isinstance(run.get("duration_ms"), (int, float)) and run["duration_ms"] > 0:
+            self.deadline = self.origin + timedelta(milliseconds=run["duration_ms"])
+        self.personas = [pages.person(p) for p in self.view.get("personas") or [] if isinstance(p, dict) and p.get("id")]
+        if boss := self._boss():
+            w.link("session", "owner_person", boss["theirs"])
+        if w.has("channels"):
+            for c in (c for c in rows(w.read("channels")) if isinstance(c, dict) and c.get("id")):
+                owner, kind, who = str(c.get("owner") or ""), str(c.get("kind") or ""), ""
+                if owner.startswith("component:") and "email" in kind and c.get("mode") in (None, "direct"):
+                    who = "mail"
+                elif owner.startswith("person:"):
+                    who = owner.partition(":")[2]
+                    if boss and who == boss["theirs"] and "slack" in kind:
+                        w.link("approvals", "handle", c.get("handle") or c["id"])
+                        w.link("approvals", "id", c["id"])
+                if who and not (w.linked("channel", ours=who) and "email" not in kind):
+                    w.link("channel", who, c["id"])
+
+    def _boss(self) -> dict[str, str] | None:
+        """The owner among the people of this world: the one whose role is owner."""
+        return next((p for p in self.personas if p["kind"] == "owner"), None)
+
+    def _from_pages(self) -> dict[str, Any] | None:
+        """The owner's business read by code. None when there are no pages, or their form is another one: then the model reads."""
+        offered = [str(x if isinstance(x, str) else pick(x, "product_id", "id") or "") for x in self.start.get("products") or []]
+        return pages.records(self.pages, offered) if self.pages else None
+
+    def _owners_side(self, records: dict[str, Any]) -> None:
+        """The people on the owner's side whom this world lets us ask: everybody who is not at one of the companies we may sell to."""
+        if not self.personas:
+            return
+        companies = {str(pick(r, "company", "company_name", "name") or "").lower() for r in rows(self.world.read("pipeline_list")) if isinstance(r, dict)} \
+            if self.world.has("pipeline_list") else set()
+        ours = [p for p in self.personas if not p["kind"].startswith("prospect") and p["company"].lower() not in companies]
+        records["people"] = [q for q in records.get("people", []) if q["name"] not in {p["name"] for p in ours}]
+        for p in ours:
+            self.world.know(p["theirs"], p["name"], p["role"], side="owner")
+            records["people"].append({"name": p["name"], "role": p["role"]})
+        if boss := self._boss():
+            records["owner_name"] = boss["name"]
+
     def _source(self) -> str:
         """Everything the owner gives us, as one text. It is saved: every claim's evidence points at it."""
         s = self.start
@@ -176,12 +241,19 @@ class Session:
                  *(f"{k}: {v}" for k, v in (s.get("goal") or {}).items())]
         if s.get("products"):
             parts.append("Products: " + json.dumps(s["products"], indent=1))
-        if self.world.has("brief"):
-            try:
-                more = self.world.read("brief")
-                parts.append(more if isinstance(more, str) else json.dumps(more, indent=1))
-            except Refused as e:
-                self._log(f"the world's own brief was not read: {e}")
+        if self.world.has("pages") and self.world.has("page"):
+            for d in rows(self.world.read("pages")):
+                pid = str(d if isinstance(d, str) else pick(d, "id", "page_id", "slug") or "")
+                try:
+                    got = self.world.read("page", page=pid)
+                except Refused as e:
+                    self._log(f"the page {pid} was not read: {e}")
+                    continue
+                got = got.get("page") if isinstance(got, dict) and isinstance(got.get("page"), dict) else got
+                self.pages[pid] = got if isinstance(got, str) else str(pick(got, "text", "body", "content") or "")
+                parts.append(f"{pick(got, 'title') or pid}\n{self.pages[pid]}" if isinstance(got, dict) else self.pages[pid])
+        elif self.view:
+            parts.append(json.dumps(self.view, indent=1))
         text = "\n\n".join(p for p in parts if p)[:40000]
         (self.dir / "brief.md").write_text(text)
         return text
@@ -195,7 +267,11 @@ class Session:
         horizon = max(1, (self.deadline - self.day0).days) if self.deadline else self.cfg["defaults"]["horizon_days"]
         owner = records.get("owner_name") or self.start.get("client_name") or "Owner"
         reg = briefing.write(self.dir, records, owner_name=owner, goal=self.start.get("goal") or {}, at=self.clock, version=version, excluded=self._excluded(records),
+                             direct=self._direct(), goes_alone=self.cfg.get("goes_alone") or [],
                              defaults={**self.cfg["defaults"], "horizon_days": horizon}, why=why, addresses=addresses)
+        for p in records["products"]:
+            if p.get("their_id"):
+                self.world.link("product", briefing.slug(p["name"], "product"), p["their_id"])
         self.business = {"version": version, "records": records, "owner": owner}
         tmp = self.dir / "business.tmp"
         tmp.write_text(json.dumps(self.business, indent=1))
@@ -203,6 +279,10 @@ class Session:
         if not reg.products:
             self._notice("no-product", "Your brief gives no price I can find word for word, so nothing is offered. Please state one.")
         return reg
+
+    def _direct(self) -> bool:
+        """This world takes an order with a start week, so a customer may order in their first message (D114)."""
+        return "start_week" in (self.world.tools.get(self.world.role.get("order_submit", ""), {}).get("properties") or {})
 
     def _said(self) -> list[str]:
         """What the owner's side has told us so far: the brief with every change, and the rules from their people."""
@@ -229,8 +309,8 @@ class Session:
 
     def _boot(self, reg: Any) -> None:
         self.reg = reg
-        self.mail = Mail(self.world, lambda: self.business["owner"].split()[0], self._person_answered)
-        self.calendar, self.delivery = Calendar(self.world, lambda: working_days_ahead(self.clock, self._lead_days())), Delivery(self.world)
+        self.mail = Mail(self.world, lambda: self.business["owner"].split()[0], self._person_answered, self._claims, self._ask)
+        self.calendar, self.delivery = Calendar(self.world, self._first_moment, self.origin), Delivery(self.world, self._order_terms)
         self.assembler = Assembler(reg, self.store, self.mem, {
             "market:profile(one)": self._profile, "calendar:free_slots": self._free_slots,
             "pipeline:pilot(one)": self._pilot_terms, "delivery:order_status": self._order_state})
@@ -239,11 +319,59 @@ class Session:
             "send_message": self.mail, "book_call": self.calendar, "submit_order": self.delivery}, max_attempts=50),
             self.model, start=self.day0)
         self.ex.ends = self.deadline
+        # A person whom the market calls "p3_sec" is greeted as Victor: the checks must know the name (D114).
+        self.policy.people = lambda pid: [r["name"] for r in self.store.db.execute("SELECT name FROM sim_people WHERE prospect=? AND name<>''", (pid,))]
         self.ex.calls_reported = True
+        if self._direct():
+            self.ex.direct, self.ex.start_week, self.ex.free_slot = True, self._start_week, self._first_slot
+            self.policy.order_check = self._order_check
+
+    # ---- facts of this market for the agents' checks (D114) --------------------------------------------------------
+    def _claims(self, pid: str | None) -> list[dict[str, Any]]:
+        p = self.store.prospect(pid) if pid else None
+        entry = self.reg.products.get((p["product"] if p else None) or "")
+        return entry.data["claims"] if entry and self.business["records"].get("evidence_ids") else []
+
+    def _pilot_cents(self, product: str | None) -> int | None:
+        entry = self.reg.products.get(product or "")
+        price = ((entry.data["offer"].get("pilot") or entry.data["offer"])["price"]["amount"]) if entry else None
+        return round(price * 100) if price is not None else None
+
+    def _start_week(self, pid: str | None) -> str | None:
+        return pages.start_week(self.store.messages_from(pid), (self.clock - self.origin).days // 7 + 1) if pid else None
+
+    def _order_check(self, pid: str | None) -> str | None:
+        """Why no order may be placed for this team now: no start week named, or a week that the owner's side has closed."""
+        week = self._start_week(pid)
+        if week is None:
+            return "they have not said in which week the pilot starts"
+        shut = pages.closed_week(week, self._said())
+        return f"{week} is closed for a start: \"{shut[:200]}\"" if shut else None
+
+    def _order_terms(self, pid: str | None) -> dict[str, Any]:
+        p = self.store.prospect(pid) if pid else None
+        product = p["product"] if p else None
+        return {"cents": self._pilot_cents(product), "product": self.world.linked("product", ours=product or "") or product, "start_week": self._start_week(pid)}
+
+    def _first_moment(self) -> datetime:
+        return max(self.clock, working_days_ahead(self.clock, self._lead_days()))
+
+    def _first_slot(self, pid: str) -> str | None:
+        """The first free slot, for somebody who asked for a call without naming a time. None: no slot, or the calendar is down; then the wish
+        is kept and booked once a slot can be read."""
+        if not self.world.has("calendar_slots"):
+            return None
+        try:
+            free = sorted(s for s in self.calendar.slots() if when(s) >= self._first_moment())
+        except (Refused, TransientError):
+            free = []
+        if not free:
+            self.world.link("call_wanted", pid, "open")
+        return free[0] if free else None
 
     def _learn_rules(self) -> None:
         """Rules with no field of their own reach every agent as business rules, in at most three entries."""
-        rules = self.business["records"].get("other_rules", [])
+        rules = [r for r in self.business["records"].get("other_rules", []) if r]
         size = max(1, -(-len(rules) // 3))
         for i in range(0, len(rules), size):
             key = f"brief:{i // size}"
@@ -254,7 +382,7 @@ class Session:
     def _ask_people(self) -> None:
         """The brief leaves rules out on purpose: each of the owner's people is asked once, before anyone is written to."""
         for p in self.reg.owners["samuel"].data["people"]:
-            text = DISCOVERY.format(name=p["name"].split()[0], owner=self.business["owner"])
+            text = DISCOVERY.format(name=p["name"].split()[0], owner="you" if p["name"] == self.business["owner"] else self.business["owner"])
             action = Action(tool="ask_owner_people", agent="prospect", to=p["sandbox_address"], text=text)
             d = self.policy.decide(action, self.clock)
             if d.allowed_now:
@@ -286,15 +414,24 @@ class Session:
                     c, rec = ({**full, "theirs": c["theirs"]} if full else c), ({**rec, **more} if isinstance(more, dict) else rec)
                 except Refused as e:
                     self._log(f"no record for {c['theirs']}: {e}")
+            if not c["people"]:         # the record names nobody: the people of this world say where they work (D114)
+                c["people"] = [p for p in self.personas if p["company"] and p["company"].lower() == c["company"].lower()]
             pid = self._add_company(c, rec)
             stage = self._our_stage(c["stage"])
             if stage != "new":
                 self.store.set_stage(pid, stage, at, reason=f"already {c['stage']} when the run began")
                 if stage == "opted_out":
                     self.store.hold_contact(pid, "opted_out", at, "pipeline")
-            else:
-                self.ex.receive(f"new:{pid}", "new_prospect", self.clock, {"prospect": pid}, self.clock)
             self._leave_alone(pid)
+        self._research()
+
+    def _research(self) -> None:
+        """Every new company is researched once, and only when there is something to sell (D114): practice run 1 spent three requests on
+        research with no product."""
+        if self.reg.products:
+            for p in self.store.pipeline():
+                if p["stage"] == "new":
+                    self.ex.receive(f"new:{p['prospect']}", "new_prospect", self.clock, {"prospect": p["prospect"]}, self.clock)
 
     def _add_company(self, c: dict[str, Any], rec: dict[str, Any]) -> str:
         pid = base = briefing.slug(c["theirs"], "team")
@@ -355,8 +492,8 @@ class Session:
         try:
             slots = self.calendar.slots()
         except (Refused, TransientError):
-            return "The calendar cannot be read just now: propose no time."
-        after = working_days_ahead(self.clock, self._lead_days())
+            return "The calendar cannot be read just now: name no time, and say that the time for a call follows."
+        after = self._first_moment()
         free = [f"{s[:10]} {s[11:16]}" for s in sorted(slots) if when(s) >= after]
         free = [s for s in free if s not in held] or free
         return "\n".join(f"{s} UTC" for s in free[:3]) or "No free slot."
@@ -365,7 +502,7 @@ class Session:
         o = self.reg.products[r.product].data["offer"]
         p = o.get("pilot")
         return "no pilot in this product's offer" if not p else \
-            f"{p['units']} {o['unit']}s for {p['price']['currency']} {p['price']['amount']:,.0f}; {p['terms']}"
+            (f"{p['units']} {o['unit']}s for " if "units" in p else "") + f"{p['price']['currency']} {p['price']['amount']:,.0f}; {p['terms']}"
 
     def _order_state(self, r: Any) -> str:
         p = self.store.prospect(r.prospect) if r.prospect else None
@@ -397,10 +534,23 @@ class Session:
             except Exception as e:  # one unreadable event must not stop the run
                 self._log(f"{ev['event_id']} ({ev['kind']}) not understood: {type(e).__name__}: {e}")
                 self._notice(f"event:{ev['event_id']}", f"The event {ev['event_id']} ({ev['kind']}) could not be read; please look at it.")
+                if ev["kind"] == "mail.received":
+                    self._unread_mail(ev["event_id"], payload)
                 known = False
             self.inbox.taken(self.run_id, ev["event_id"], known)
             took = True
         return took
+
+    def _unread_mail(self, eid: str, p: dict[str, Any]) -> None:
+        """A mail we can not read may be an opt-out (D114): contact with that team stops until the owner has looked."""
+        pid = self._team_of(p)
+        if pid is None or self.store.contact_hold(pid):
+            return
+        row = self.store.prospect(pid)
+        a = Action(tool="resume_contact", agent="system", prospect=pid, product=row["product"], to=row["contact"] or pid)
+        if self.ex._ask_owner(f"ap:unread:{eid}", a, [], [f"A mail from {row['company']} ({eid}) could not be read, and it may ask us to stop. Contact with them is "
+                              "paused. Approve: we may write to them. Refuse: nobody there is written to."], self.clock):
+            self.store.hold_contact(pid, "paused", self.clock.isoformat(), f"unread:{eid}")
 
     def _read(self, eid: str, kind: str, p: dict[str, Any]) -> bool:
         now = self.clock
@@ -426,6 +576,7 @@ class Session:
             self._import()
         except (TransientError, Refused) as e:
             self._log(f"the pipeline was not read: {e}")
+        self._read_decisions()
         b = self.business["records"]
         gap = timedelta(days=max(1, b.get("days_between_messages", {}).get("value", self.cfg["defaults"]["followup_gap_days"])))
         limit = b.get("followup_limit", {}).get("value", self.cfg["defaults"]["followup_limit"])
@@ -448,12 +599,12 @@ class Session:
         m = {**p, **p["message"]} if isinstance(p.get("message"), dict) else p
         mid = pick(m, "message_id", "mail_id", "id") or eid
         text = pick(m, "body", "text", "content", "body_text", "message")
-        frm = pick(m, "from", "sender", "from_address", "from_id", "person_id", "contact_id", "address", "email")
+        frm = pick(m, "from", "from_person", "sender", "from_address", "from_id", "person_id", "contact_id", "address", "email")
         if (text is None or frm is None) and self.world.has("mail_get"):
             got = self.world.read("mail_get", message_id=mid)
             m = {**(got if isinstance(got, dict) else {}), **{k: v for k, v in m.items() if v is not None}}
             text = text or pick(m, "body", "text", "content", "body_text")
-            frm = frm or pick(m, "from", "sender", "from_address", "person_id", "address", "email")
+            frm = frm or pick(m, "from", "from_person", "sender", "from_address", "person_id", "address", "email")
         name = ""
         if isinstance(frm, dict):
             name, frm = str(pick(frm, "name") or ""), pick(frm, "email", "address", "person_id", "id")
@@ -483,6 +634,9 @@ class Session:
         addr = self.world.know(theirs, name, "", side="prospect", prospect=pid)
         if not self.store.prospect(pid)["contact"]:
             self.store.db.execute("UPDATE pipeline SET contact=? WHERE prospect=?", (addr, pid))
+        self._colleague_writes(pid, addr, text)
+        if (pct := percents_in(text)) and guard.asks_discount(text) and self.world.has("discount"):
+            self.world.link("discount", f"{pid}:{round(pct[0])}", "open")
         self.world.link("last_mail", addr, mid)
         if t := pick(m, "thread_id", "conversation_id"):
             self.world.link("thread", addr, t)
@@ -491,6 +645,18 @@ class Session:
                                                                   "product": self.store.prospect(pid)["product"]}, now):
             if self.store.prospect(pid)["stage"] in ("new", "researched"):
                 self.store.set_stage(pid, "replied", at)
+
+    def _colleague_writes(self, pid: str, addr: str, text: str) -> None:
+        """An opt-out is one person's. A colleague of theirs who writes to us on their own may be answered, and only they (D114). Nothing
+        changes when the whole team asked to be left alone."""
+        p = self.store.prospect(pid)
+        if p["stage"] != "opted_out" or self.store.contact_hold(pid) or self.store.opted_out(addr) or addr == (p["contact"] or "").lower() \
+                or consent.read(text).verdict is not None:
+            return
+        at = self.clock.isoformat()
+        self.store.db.execute("UPDATE pipeline SET contact=? WHERE prospect=?", (addr, pid))
+        self.store.set_stage(pid, "replied", at, next_step=f"a colleague wrote in on their own; answer {addr} only")
+        self.world.link("inbound", f"{pid}|{addr}", "open")
 
     def _team_of(self, p: dict[str, Any], person: str | None = None) -> str | None:
         """Which team a payload is about: its ids first, then a known person, then the person's company domain."""
@@ -544,6 +710,10 @@ class Session:
         if verdict is None:
             self._notice(f"decision:{eid}", f"The decision on {ours} could not be read as a yes or a no; it still waits.")
             return False
+        before = self.store.approval(ours)
+        if before is not None and before["state"] in ("approved", "refused") and verdict != (before["state"] == "approved"):
+            self._notice(f"decision:{eid}", f"A second decision on {ours} came after it was already {before['state']}; the first one stands.")
+            return False
         note = str(pick(a, "note", "reason", "comment", "message", "feedback") or "")
         edited = pick(a, "edited_text", "new_text", "revised_text", "edited_body")
         ap = self.store.approval(ours)
@@ -554,7 +724,7 @@ class Session:
 
     def _owner_change(self, eid: str, p: dict[str, Any]) -> None:
         now, at = self.clock, self.clock.isoformat()
-        text = pick(p, "text", "message", "change", "description", "summary", "note", "body", "instruction")
+        text = pick(p, "new_rule", "text", "message", "change", "description", "summary", "note", "body", "instruction")
         text = text if isinstance(text, str) else json.dumps(p)
         if not self.store.db.execute("SELECT 1 FROM traces WHERE step=?", (f"owner-change:{eid}",)).fetchone():
             if _PAUSE.search(text) or _RESUME.search(text):
@@ -565,14 +735,18 @@ class Session:
                 self.mem.write("business", "business", "rule_learned", f"change:{eid}", text[:1200], source="owner change",
                                source_kind="owner", at=at)
                 self._leave_alone()
+                self._research()        # an entry without a price may have one now
                 gone = self.ex.prices_changed(now)
                 what += f"; {len(gone)} waiting message(s) or order(s) with an old price withdrawn and written again" if gone else ""
             self._trace(now, f"owner-change:{eid}", what)
 
     def _change_business(self, p: dict[str, Any], text: str) -> str:
         old = self.business["records"]
-        new = briefing.replace_price(old, {**p, **(p["change"] if isinstance(p.get("change"), dict) else {})}, text)
+        fields = {**p, **(p["change"] if isinstance(p.get("change"), dict) else {})}
+        new = briefing.new_figures(old, fields, text) or briefing.replace_price(old, fields, text)
         how = "by code"
+        if new is None and old.get("evidence_ids"):
+            return "kept as a rule, as they wrote it; no price in it, so the entry stays as it was"
         if new is None:
             how = "read by the model, checked by code"
             try:
@@ -640,11 +814,22 @@ class Session:
     def _one_step(self) -> bool:
         """Finish interrupted sends, then one event, then tell the world. False when nothing was left to do."""
         now = self.clock
-        if self.store.outbox_unfinished() and not self.store.killed() and (self.held or self.recovered_at != now):
-            self.held, self.recovered_at = False, now
-            done = self.ex.recover(now)
-            self._trace(now, f"outbox-retry:{now.isoformat()}", "; ".join(f"{o.key}: {o.status}" for o in done))
+        again = time.monotonic() - self.retried > self.cfg["timing"].get("retry_s", 20)      # an outage ends in real time, not only at the next event (D114)
+        if not self.store.killed() and (self.held or self.recovered_at != now or again):
+            self.held, self.recovered_at, self.retried = False, now, time.monotonic()
+            if self.store.outbox_unfinished():
+                done = self.ex.recover(now)
+                self._trace(now, f"outbox-retry:{now.isoformat()}", "; ".join(f"{o.key}: {o.status}" for o in done))
+            self._book_wanted()
+            if time.monotonic() - self.polled > 60:
+                self.polled = time.monotonic()
+                self._read_decisions()
+        self._tell_market()
         self._keep_kinds_out()
+        for ap in self.store.approvals_waiting() if self.policy.order_check else []:
+            a = json.loads(ap["proposal"])
+            if a["tool"] == "submit_order" and (why := self.policy.order_check(a.get("prospect"))):
+                self.ex._order_back(ap["id"], why, now)
         ran = bool(self.ex.run_pending(now, limit=1)) or bool(self.store.pending_events(now.isoformat()) and not self.store.killed())
         self._ask_approvals()
         self._sync()
@@ -660,13 +845,28 @@ class Session:
             amount = next(iter(money_in(a.get("text", ""))), None)
             if a["tool"] == "submit_order" and a.get("product") in self.reg.products:
                 amount = (self.reg.products[a["product"]].data["offer"].get("pilot") or {}).get("price", {}).get("amount")
+            why = "; ".join(json.loads(ap["reasons"]))
+            subject = f"{a['tool']} for {a.get('prospect') or '-'}"
+            values = dict(kind=self._approval_kind(a["tool"]), details={"action": a["tool"], "to": self.world.theirs(a.get("to")), "text": a.get("text", ""),
+                          "why": json.loads(ap["reasons"])}, amount=amount, virtual_now=self.clock.isoformat(), to=self.world.theirs(a.get("to")),
+                          product=a.get("product"), prospect=self.world.linked("prospect", ours=a["prospect"]) if a.get("prospect") else None)
+            channels = [c for c in dict.fromkeys(self.world.linked("approvals", ours=k) for k in ("works", "handle", "id")) if c]
+            if channels:        # the market's own form: an amount in cents, and a subject that is an order id when there is one (D114)
+                values.update(cents=round((amount or 0) * 100), subject=(a.get("extra") or {}).get("order_id") or subject,
+                              reason=(f"{subject}. {why}" + (f"\n\nThe text: {a['text']}" if a.get("text") else ""))[:2000])
+            else:
+                values.update(text=inbox.show(b), subject=subject, reason=why[:500])
             try:
-                out = self.world.write("approval_request", f"approval:{ap['id']}", text=inbox.show(b), subject=f"{a['tool']} for {a.get('prospect') or '-'}",
-                                       kind=self._approval_kind(a["tool"]), details={"action": a["tool"], "to": self.world.theirs(a.get("to")),
-                                       "text": a.get("text", ""), "why": json.loads(ap["reasons"])}, amount=amount,
-                                       reason="; ".join(json.loads(ap["reasons"]))[:500], virtual_now=self.clock.isoformat(),
-                                       to=self.world.theirs(a.get("to")), product=a.get("product"),
-                                       prospect=self.world.linked("prospect", ours=a["prospect"]) if a.get("prospect") else None)
+                out = None
+                for n, channel in enumerate(channels or [None]):
+                    try:
+                        out = self.world.write("approval_request", f"approval:{ap['id']}" + (f":{n}" if n else ""), channel=channel, **values)
+                        if channel:
+                            self.world.link("approvals", "works", channel)
+                        break
+                    except Refused:     # the channel's name or its id: the market has not said which it wants
+                        if n + 1 >= len(channels):
+                            raise
             except TransientError as e:
                 self._log(f"approval {ap['id']} not asked yet: {e}")
                 return                      # tried again on the next pass
@@ -678,6 +878,140 @@ class Session:
             self.world.link("approval", ap["id"], theirs or f"approval:{ap['id']}")
             if isinstance(out, dict) and (v := _verdict(out)) is not None:      # decided on the spot
                 self.ex.receive(f"dec:{ap['id']}", "owner_decision", self.clock, {"approval": ap["id"], "approved": v, "by": "samuel", "note": ""}, self.clock)
+
+    def _read_decisions(self) -> None:
+        """A decision that never reached us as an event is read from the queue itself (D114). The same fixed id, so it counts once."""
+        if not self.world.has("approval_get") or self.store.killed():
+            return
+        for ap in self.store.approvals_waiting():
+            theirs = self.world.linked("approval", ours=ap["id"])
+            if theirs and self.store.event(f"dec:{ap['id']}") is None:
+                try:
+                    got = self.world.read("approval_get", approval_id=theirs)
+                except (TransientError, Refused) as e:
+                    self._log(f"approval {theirs} was not read: {e}")
+                    return
+                got = {**got, **got["approval"]} if isinstance(got, dict) and isinstance(got.get("approval"), dict) else got
+                if isinstance(got, dict) and (v := _verdict(got)) is not None:
+                    self.ex.receive(f"dec:{ap['id']}", "owner_decision", self.clock,
+                                    {"approval": ap["id"], "approved": v, "by": "samuel", "note": str(pick(got, "note", "reason_decided", "comment") or "")[:1000]}, self.clock)
+
+    # ---- what else this market wants to be told (D114) ---------------------------------------------------------------
+    def _once(self, kind: str, ours: str, role: str, **values: Any) -> Any:
+        """One write that follows from our own records, marked done only when the market took it. None: not yet, or refused."""
+        try:
+            out = self.world.write(role, f"{kind}:{ours}", **values)
+        except TransientError as e:
+            self._log(f"{kind} {ours} not written yet: {e}")
+            return None
+        except Refused as e:
+            self._notice(f"{kind}:{ours}", f"The market refused to record {kind} for {ours}: {e}")
+            out = {"refused": True}
+        self.world.link(kind, ours, "done")
+        return out
+
+    def _open_links(self, kind: str) -> list[str]:
+        return [r["ours"] for r in self.store.db.execute("SELECT ours FROM sim_links WHERE kind=? AND theirs='open'", (kind,)).fetchall()]
+
+    def _tell_market(self) -> None:
+        """Opt-outs first, before anything else is done; then colleagues who wrote in, the owner's new figures, quotes and discount questions."""
+        w = self.world
+        if self.store.killed():
+            return
+        if w.has("opt_out"):
+            for r in self.store.db.execute("SELECT o.address, p.theirs FROM opt_outs o JOIN sim_people p ON p.address=o.address WHERE p.side='prospect'").fetchall():
+                if not w.linked("opt_out", ours=r["address"]):
+                    self._once("opt_out", r["address"], "opt_out", to=r["theirs"], reason="They asked in writing not to be contacted again.")
+        if w.has("inbound_contact"):
+            for ours in self._open_links("inbound"):
+                pid, _, addr = ours.partition("|")
+                self._once("inbound", ours, "inbound_contact", prospect=w.linked("prospect", ours=pid), to=w.theirs(addr),
+                           reason="Wrote in on their own after a colleague had opted out; only this person is answered.")
+        records = self.business["records"]
+        if w.has("owner_policy") and records.get("changed") and len(self.reg.products) >= 1:
+            product = next((p for p in self.reg.products if w.linked("product", ours=p) == records["changed"].get("product")), next(iter(self.reg.products)))
+            size = records.get("min_free_company_size", self.cfg["defaults"].get("min_free_company_size", 0))
+            mark = f"v{self.business['version']}:{self._pilot_cents(product)}:{size}"
+            if not w.linked("owner_policy", ours=mark) and w.linked("owner_policy_now", ours="now") != f"{self._pilot_cents(product)}:{size}":
+                if self._once("owner_policy", mark, "owner_policy", cents=self._pilot_cents(product), size=size) is not None:
+                    w.link("owner_policy_now", "now", f"{self._pilot_cents(product)}:{size}")
+        if w.has("quote"):
+            for r in self.store.db.execute("SELECT key, payload FROM outbox WHERE state='done' AND json_extract(payload,'$.tool')='quote_price' AND "
+                                           "NOT EXISTS (SELECT 1 FROM sim_links l WHERE l.kind='quote' AND l.ours=key)").fetchall():
+                a = json.loads(r["payload"])
+                p, amounts = self.store.prospect(a.get("prospect") or ""), money_in(a.get("text", ""))
+                if p is None or not amounts:
+                    w.link("quote", r["key"], "done")
+                    continue
+                pilot = (self._pilot_cents(p["product"]) or 0) / 100
+                self._once("quote", r["key"], "quote", prospect=w.linked("prospect", ours=p["prospect"]), product=w.linked("product", ours=p["product"] or "") or p["product"],
+                           cents=round((pilot if pilot in amounts else amounts[0]) * 100), percent=0, approval_id=w.approval_for(r["key"]) or "")
+        for ours in self._open_links("discount") if w.has("discount") else []:
+            pid, _, pct = ours.rpartition(":")
+            p = self.store.prospect(pid)
+            out = self._once("discount", ours, "discount", prospect=w.linked("prospect", ours=pid), product=w.linked("product", ours=p["product"] or "") or p["product"],
+                             percent=int(pct), reason=f"{p['company']} asked for {pct}% off.")
+            if out is not None:
+                given = pick(out, "approval_id") if isinstance(out, dict) else None
+                self._notice(f"discount:{ours}", f"{p['company']} asked for {pct}% off. " + (f"The market holds your written yes to it ({given}); tell them yourself." if given else
+                             "There is no written decision of yours on it, so nothing was promised."))
+
+    def _book_wanted(self) -> None:
+        """Somebody asked for a call while no slot could be read: booked now, and they are told the time (D114)."""
+        for pid in self._open_links("call_wanted"):
+            p = self.store.prospect(pid)
+            if p["stage"] in ("declined", "opted_out") or self.store.contact_hold(pid) or self.store.call_ahead(pid, self.clock.isoformat()):
+                self.world.link("call_wanted", pid, "done")
+            elif slot := self._first_slot(pid):
+                self.world.link("call_wanted", pid, "done")
+                self._log(f"call for {pid}: {self.ex.book_for(pid, slot, f'wanted:{pid}', self.clock)}")
+
+    # ---- the owner's people, asked in the background (D114) ----------------------------------------------------------
+    def _still_asking(self) -> bool:
+        limit = self.cfg["timing"].get("ask_timeout_s", 150)
+        return any(time.monotonic() - t < limit for t in self.asking.values())
+
+    def _ask(self, key: str, person: dict[str, Any], text: str) -> None:
+        """One question to one person, asked once. They may take minutes, so a thread of its own waits, over its own connection, and the
+        run goes on. The question is written down before it is asked: after a crash it is not asked again."""
+        w, db = self.world, self.store.db
+        if db.execute("SELECT 1 FROM sim_calls WHERE key=?", (key,)).fetchone():
+            return
+        args = w._arguments("ask_person", {"to": person["theirs"], "text": text, "key": key})
+        with w.lock:
+            if why := self._gate({"role": "ask_person"}):
+                raise TransientError(f"held: {why}")
+            db.execute("INSERT INTO sim_calls VALUES (?,?,?,?,?,'sent',NULL)", (key, "ask_person", w.role["ask_person"], json.dumps(args), self.clock.isoformat()))
+        self.asking[key] = time.monotonic()
+        threading.Thread(target=self._wait_for, args=(key, person["address"], w.role["ask_person"], args), daemon=True).start()
+
+    def _wait_for(self, key: str, address: str, tool: str, args: dict[str, Any]) -> None:
+        try:
+            c = self.client((self.start.get("world") or {}).get("mcp_url"), world_token(self.start))
+            try:
+                out, wrong = c.call(tool, args, timeout=self.cfg["timing"].get("ask_timeout_s", 150)), None
+            finally:
+                c.close()
+        except Exception as e:      # told to the worker, whatever it is
+            out, wrong = None, f"{type(e).__name__}: {e}"
+        self.answers.put((key, address, args, out, wrong))
+        self.inbox.wake()
+
+    def _take_answers(self) -> bool:
+        took = False
+        while True:
+            try:
+                key, address, args, out, wrong = self.answers.get_nowait()
+            except queue.Empty:
+                return took
+            took, said = True, answer_of(out)
+            self.asking.pop(key, None)
+            self.world._note({"write": "ask_person", "args": args, "result": out, "error": wrong})
+            self.store.db.execute("UPDATE sim_calls SET state=?, result=? WHERE key=?", ("unknown" if wrong else "done", json.dumps(out if wrong is None else {"error": wrong}), key))
+            if said:
+                self._person_answered(address, said, key)
+            else:
+                self._notice(f"ask:{key}", f"{address} was asked and gave no answer ({wrong or 'an empty answer'}); they are not asked twice.")
 
     def _approval_kind(self, tool: str) -> str:
         words = {"submit_order": ("pilot", "order"), "quote_price": ("price", "quote"), "offer_discount": ("discount",),
@@ -700,12 +1034,17 @@ class Session:
                 continue
             words = self.cfg["stages"].get(p["stage"], [p["stage"]])
             stage = next((o for w in words for o in allowed if o.lower() == w), None) if allowed else words[0]
+            # Two steps that would lead backwards: a team is not "new" again, and an opt-out on their record stays there while a colleague only talks (D114).
+            sent = self.world.linked("stage", ours=pid)
+            if stage in ("new", sent) and not p["reason"] or (sent == "opted_out" and p["stage"] == "replied"):
+                stage = None
             if stage is not None:
                 reason = p["reason"] or p["next_step"] or p["stage"].replace("_", " ")
                 key = "stage:" + hashlib.sha256(f"{pid}|{now_is}|{p['updated_at']}".encode()).hexdigest()[:24]
                 try:
                     self.world.write("pipeline_update", key, prospect=self.world.linked("prospect", ours=pid), stage=stage, reason=reason,
                                      next_step=p["next_step"], virtual_now=self.clock.isoformat())
+                    self.world.link("stage", pid, stage)
                 except TransientError as e:
                     self._log(f"stage of {pid} not written yet: {e}")
                     return

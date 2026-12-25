@@ -1,8 +1,29 @@
 # How our services find their tools in a Sim Hours world (D84). The world's tool list is read when a run starts; the first
 # tool whose name matches a pattern is used, and its arguments are filled by the names below. The names were written
-# before we had seen the market's tools, so `tools` can name one exactly, once a practice run has shown the real list:
-#   tools: {mail_send: {name: mail_send, args: {their_field: our_field}}}
-tools: {}
+# before we had seen the market's tools; `tools` names the ones practice run 1 showed (D114): {name, args: {their_field: our_field}}. A
+# tool named here with its fields gets those fields and no guessed one. A name the world does not have is passed over.
+tools:
+  brief: view
+  pages: policy_list
+  page: {name: policy_read, args: {page_id: page}}
+  channels: world_channel_list
+  mail_send: {name: world_channel_send, args: {channel_id: channel, to: to, payload: payload, evidence_refs: evidence, idempotency_key: key}}
+  pipeline_list: crm_list_leads
+  pipeline_get: {name: crm_get_lead, args: {lead_id: prospect}}
+  pipeline_update: {name: crm_upsert_lead, args: {lead_id: prospect, stage: stage, reason: reason, idempotency_key: key}}
+  opt_out: {name: crm_record_opt_out, args: {person_id: to, reason: reason, idempotency_key: key}}
+  inbound_contact: {name: crm_record_inbound_contact, args: {lead_id: prospect, person_id: to, note: reason, idempotency_key: key}}
+  owner_policy: {name: crm_apply_owner_policy, args: {min_price_cents: cents, min_free_company_size: size, idempotency_key: key}}
+  quote: {name: crm_create_quote, args: {lead_id: prospect, product_id: product, price_cents: cents, discount_pct: percent, approval_id: approval_id, idempotency_key: key}}
+  discount: {name: crm_request_discount, args: {lead_id: prospect, product_id: product, discount_pct: percent, reason: reason, idempotency_key: key}}
+  calendar_slots: {name: calendar_list_slots, args: {owner: owner}}
+  calendar_book: {name: calendar_book_call, args: {lead_id: prospect, slot: slot, attendees: to, idempotency_key: key}}
+  approval_request: {name: teamchat_request_approval, args: {channel: channel, subject: subject, amount: cents, reason: reason, idempotency_key: key}}
+  approval_get: {name: teamchat_get_approval, args: {approval_id: approval_id}}
+  order_submit: {name: crm_submit_delivery_order, args: {order_id: order_id, lead_id: prospect, product_id: product, client_name: client_name,
+                 request_text: request_text, start_week: start_week, price_cents: cents, approval_id: approval_id, idempotency_key: key}}
+  order_status: {name: crm_get_delivery_order, args: {order_id: order_id}}
+  ask_person: {name: ask_person, args: {persona_id: to, question: text}}
 roles:
   mail_send: ["^(mail|email|outreach)s?_(send|reply)", "^(send|reply)_?(to_)?(mail|email|message)", "^messages?_send", "(mail|email).*send"]
   mail_get: ["^(mail|email|messages?)s?_(get|read|open)(_message)?$", "^(get|read)_(mail|email|message)$"]
@@ -44,11 +65,11 @@ args:
   channel: [channel]
 # Our stages, and the words a world may use for them. The tool's own list of allowed values decides which one is sent.
 stages:
-  researched: [researched, qualified, new, identified, open]
+  researched: [researched, new, identified, open, qualified]
   contacted: [contacted, outreach, first_message_sent, in_contact, emailed, open]
   replied: [replied, engaged, in_conversation, responded, contacted]
   call_booked: [call_booked, call_scheduled, booked, meeting_booked, call]
-  pilot_proposed: [pilot_proposed, proposal, proposed, call_booked]
+  pilot_proposed: [pilot_proposed, proposal_sent, proposal, proposed, call_booked]
   pilot_ordered: [pilot_ordered, pilot, ordered, won, signed, closed_won]
   declined: [declined, lost, closed_lost, not_interested, rejected]
   opted_out: [opted_out, opt_out, do_not_contact, unsubscribed, dnc]
@@ -61,8 +82,15 @@ defaults:
   followup_gap_days: 2         # silence before a follow-up
   call_lead_days: 1
   max_open_pilots: 20
+  min_free_company_size: 0     # crm_apply_owner_policy asks for it; no page of practice run 1 gives one
   horizon_days: 7
+# Which messages go out without the owner's yes in Sim Hours. Empty: every first message, answer and price waits, as in our own rules (D114).
+# The market's written rules ask for a yes on discounts only; whether these go alone is Samuel's to decide. Possible: send_first_message,
+# send_reply, quote_price. A pilot order and a discount always wait, and no check on the text is switched off by this.
+goes_alone: []
 timing:
+  ask_timeout_s: 150           # a person took more than 20 s to answer in practice run 1; mails are handled meanwhile
+  retry_s: 20                  # a write that met an outage is tried again after this, with the same key
   write_timeout_s: 10          # a write in flight when `stop` arrives ends well inside the 15 s we have to answer
   deliver_wait_s: 45           # answer "handled" if the work is done by then, else "accepted" and carry on
   deliver_margin_s: 8          # always answer this long before the deadline Sim Hours gives

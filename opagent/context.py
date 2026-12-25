@@ -222,7 +222,7 @@ class Assembler:
         s = f"Introduction: {self._product(r)['delivers']['pitch']} Price: {o['price']['currency']} {o['price']['amount']:,.0f} per {o['unit']}."
         if o.get("pilot"):
             p = o["pilot"]
-            s += f" Pilot: {p['units']} {o['unit']}s for {p['price']['currency']} {p['price']['amount']:,.0f}. {p['terms']}"
+            s += " Pilot: " + (f"{p['units']} {o['unit']}s for " if "units" in p else "") + f"{p['price']['currency']} {p['price']['amount']:,.0f}. {p['terms']}"
         ds = o["approved_discounts"]
         s += " Approved discounts: " + ("; ".join(f"{d['percent']}% when {d['condition']}" for d in ds) if ds else "none.")
         return s

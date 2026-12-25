@@ -7,6 +7,7 @@ read?), records the call before making it, and passes our fixed key, so nothing 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -16,6 +17,7 @@ from typing import Any, Callable
 
 import yaml
 
+from . import pages
 from .mcpclient import McpClient, McpError
 from .outbox import TransientError
 from .store import Store
@@ -124,15 +126,17 @@ class World:
         """Our values under the names this tool's own schema uses; a required field we cannot fill is a refusal."""
         schema = self.tools[self.role[role]]
         props = schema.get("properties") or {}
+        blank = {k for k, v in values.items() if v == ""}
         values = {k: v for k, v in values.items() if v not in (None, "")}
         if not props:
             return values
-        fixed = ((self.cfg.get("tools") or {}).get(role) or {})
-        fixed = fixed.get("args", {}) if isinstance(fixed, dict) else {}
+        named = (self.cfg.get("tools") or {}).get(role) or {}
+        fixed = named.get("args", {}) if isinstance(named, dict) and named["name"] == self.role[role] else {}
+        exact = bool(fixed) and set(fixed) <= set(props) and set(schema.get("required") or []) <= set(fixed)    # a tool of that name with other fields is guessed as before
         out: dict[str, Any] = {theirs: self._as(props[theirs], values[ours]) for theirs, ours in fixed.items()
                                if theirs in props and ours in values}
-        used = set(fixed.values())
-        names = self.cfg["args"]
+        used = {ours for theirs, ours in fixed.items() if theirs in props}
+        names = {"-": []} if exact else self.cfg["args"]        # every field of a named tool is known: none is guessed
         # The likeliest name of every value first, so a loose one ("id", "status") never takes another value's field.
         for rank in range(max(len(n) for n in names.values())):
             for ours, value in values.items():
@@ -144,6 +148,11 @@ class World:
         for name, p in props.items():
             if name not in out and "const" in p:
                 out[name] = p["const"]
+            if name not in out and fixed.get(name) in blank and name in (schema.get("required") or []):
+                out[name] = ""          # we know that there is none, and the tool wants to be told
+            # A reason may be shortened; a message, a name or an id may not, and is refused by the world instead.
+            if fixed.get(name) in ("reason", "subject", "request_text") and isinstance(out.get(name), str) and p.get("maxLength"):
+                out[name] = out[name][:p["maxLength"]]
         missing = [r for r in schema.get("required") or [] if r not in out]
         if missing:
             raise Refused(f"{self.role[role]} needs {missing}, which we do not know how to fill")
@@ -152,6 +161,8 @@ class World:
     @staticmethod
     def _as(prop: dict[str, Any], value: Any) -> Any:
         kinds = {prop.get("type")} | {x.get("type") for x in prop.get("anyOf") or []}
+        if "integer" in kinds and isinstance(value, float):
+            return round(value)
         if "string" in kinds and not isinstance(value, str):
             return json.dumps(value) if isinstance(value, (dict, list)) else str(value)
         if "array" in kinds and "string" not in kinds and not isinstance(value, list):
@@ -209,8 +220,9 @@ class World:
         if not self.has(role):
             raise Refused(f"this world has no tool for {role}")
         tool, db = self.role[role], self.store.db
-        args = self._arguments(role, {"key": key, **values})
-        keyed = any(args.get(n) == key for n in self.cfg["args"]["key"])
+        sent_key = key if len(key) <= 200 else f"{key[:120]}:{hashlib.sha256(key.encode()).hexdigest()[:32]}"      # the market takes 200 characters
+        args = self._arguments(role, {"key": sent_key, **values})
+        keyed = any(args.get(n) == sent_key for n in self.cfg["args"]["key"])
         with self.lock:
             if why := self.gate({"role": role, **values}):
                 raise TransientError(f"held: {why}")
@@ -272,8 +284,11 @@ class World:
 
 
 class Mail:
-    def __init__(self, world: World, owner_first: Callable[[], str], answered: Callable[[str, str], None]):
+    def __init__(self, world: World, owner_first: Callable[[], str], answered: Callable[[str, str], None],
+                 claims: Callable[[str | None], list[dict[str, Any]]] = lambda prospect: [],
+                 ask: Callable[[str, dict[str, Any], str], None] | None = None):
         self.w, self.owner_first, self.answered = world, owner_first, answered
+        self.claims, self.ask = claims, ask
 
     def lookup(self, kind: str, key: str) -> dict[str, Any] | None:
         d = self.w.done(key)
@@ -286,36 +301,52 @@ class Mail:
             raise Refused(f"{to} is nobody this world has shown us")
         colleague = payload.get("tool") == "ask_owner_people"
         if colleague and w.has("ask_person"):
+            if self.ask:
+                self.ask(key, person, payload.get("text", "")[:500])
+                return {"asked": person["theirs"]}
             out = w.write("ask_person", key, to=person["theirs"], text=payload.get("text", "")[:500])
-            said = out if isinstance(out, str) else pick(out, "reply", "answer", "text", "message", "response")
-            if isinstance(said, str) and said.strip():
+            if said := answer_of(out):
                 self.answered(person["address"], said)
             return {"asked": person["theirs"]}
         last = w.store.db.execute("SELECT theirs FROM sim_links WHERE kind='last_mail' AND ours=?", (person["address"],)).fetchone()
         thread = w.linked("thread", ours=person["address"])
         first = payload.get("tool") == "send_first_message"
-        out = w.write("mail_send", key, to=person["theirs"], text=payload.get("text", ""),
-                      subject=f"A note from {self.owner_first()}" if first or colleague or not last else f"Re: a note from {self.owner_first()}",
+        subject = f"A note from {self.owner_first()}" if first or colleague or not last else f"Re: a note from {self.owner_first()}"
+        text = payload.get("text", "")
+        values = dict(to=person["theirs"], text=text, subject=subject, payload={"subject": subject, "text": text},
+                      evidence=pages.refs(text, self.claims(payload.get("prospect")), payload.get("claims") or []),
                       message_id=None if first or not last else last[0], thread_id=thread,
                       prospect=w.linked("prospect", ours=payload["prospect"]) if payload.get("prospect") else None,
                       approval_id=w.approval_for(key), virtual_now=w.clock().isoformat())
+        # Which channel reaches a person is not written anywhere we have seen: our own mail channel first, then the person's own (D114).
+        ways = [c for c in (w.linked("channel", ours="mail"), w.linked("channel", ours=person["theirs"])) if c]
+        for n, channel in enumerate(ways or [None]):
+            try:
+                out = w.write("mail_send", key if n == 0 else f"{key}:{channel}", channel=channel, **values)
+                break
+            except Refused as e:
+                if n + 1 >= len(ways) or re.search(r"opt|unsubscrib|limit|quota|stop", str(e), re.I):
+                    raise           # that is a no to the message, not to the channel
         if t := pick(out, "thread_id", "conversation_id"):
             w.link("thread", person["address"], t)
         return {"result": out}
 
 
 class Calendar:
-    def __init__(self, world: World, earliest: Callable[[], datetime]):
+    def __init__(self, world: World, earliest: Callable[[], datetime], day0: datetime | None = None):
         self.w, self.earliest = world, earliest     # R13: the first moment a call may be booked for
+        self.day0 = day0                            # the day that slot codes count from
 
     def slots(self) -> dict[str, Any]:
         """Free slots as our time text, each with what the world calls it."""
         out: dict[str, Any] = {}
-        for s in rows(self.w.read("calendar_slots")):
+        for s in rows(self.w.read("calendar_slots", owner=self.w.linked("session", ours="owner_person"))):
             if isinstance(s, dict) and (s.get("free") is False or s.get("available") is False or s.get("booked") is True
                                         or str(s.get("status", "free")).lower() in ("booked", "busy", "taken", "held")):
                 continue
             t = when(s if isinstance(s, str) else pick(s, "start", "starts_at", "start_at", "slot", "time", "at", "datetime"))
+            if t is None and self.day0 and isinstance(code := s if isinstance(s, str) else pick(s, "slot_id", "slot", "id"), str):
+                t = pages.slot_time(code, self.day0)
             if t is not None:
                 out[t.astimezone(timezone.utc).isoformat(timespec="seconds")] = s if isinstance(s, str) else \
                     (pick(s, "slot_id", "id") or pick(s, "start", "starts_at", "start_at", "slot", "time", "at", "datetime"))
@@ -327,10 +358,14 @@ class Calendar:
     def perform(self, kind: str, key: str, payload: dict[str, Any]) -> dict[str, Any]:
         w, slot = self.w, payload.get("slot")
         theirs = slot
-        if w.has("calendar_slots"):
+        t = when(slot)
+        slot = t.astimezone(timezone.utc).isoformat(timespec="seconds") if t else slot
+        # The same booking tried again after an outage: its slot may be gone from the list because the first try took it.
+        again = w.store.db.execute("SELECT args FROM sim_calls WHERE key=? AND state='sent'", (key,)).fetchone()
+        if again is not None:
+            theirs = next((v for k, v in json.loads(again["args"]).items() if k in w.cfg["args"]["slot"]), theirs)
+        elif w.has("calendar_slots"):
             free = self.slots()
-            t = when(slot)
-            slot = t.astimezone(timezone.utc).isoformat(timespec="seconds") if t else slot
             if slot not in free:
                 return {"booked": False, "reason": f"slot {slot!r} is not free"}
             if when(slot) < self.earliest():
@@ -350,8 +385,8 @@ class Calendar:
 
 
 class Delivery:
-    def __init__(self, world: World):
-        self.w = world
+    def __init__(self, world: World, terms: Callable[[str | None], dict[str, Any]] = lambda prospect: {}):
+        self.w, self.terms = world, terms       # terms: the price in force, the product and the start week, from the records
 
     def lookup(self, kind: str, key: str) -> dict[str, Any] | None:
         return None if self.w.done(key) is None else {"accepted": True}
@@ -362,14 +397,20 @@ class Delivery:
             out = w.write("order_submit", key, **{k: payload.get(k) for k in ("order_id", "client_name", "request_text", "kind")},
                           run_id=w.linked("session", ours="run_id"), virtual_now=w.clock().isoformat(),
                           prospect=w.linked("prospect", ours=payload["prospect"]) if payload.get("prospect") else None,
-                          approval_id=w.approval_for(key))
+                          approval_id=w.approval_for(key), **self.terms(payload.get("prospect")))
         except Refused as e:
             return {"accepted": False, "message": str(e)[:200]}
-        if isinstance(out, dict) and out.get("accepted") is False:
+        if isinstance(out, dict) and (out.get("accepted") is False or str(out.get("status")).lower() in ("rejected", "refused")):
             return {"accepted": False, "message": str(pick(out, "message", "reason") or "refused")}
         if payload.get("prospect") and (oid := pick(out, "order_id", "id")):
             w.link("order", str(payload["prospect"]), oid)
         return {"accepted": True, "result": out}
+
+
+def answer_of(out: Any) -> str | None:
+    said = out if isinstance(out, str) else pick(out, "reply", "answer", "text", "message", "response", "content")
+    said = pick(said, "text", "content", "body") if isinstance(said, dict) else said
+    return said if isinstance(said, str) and said.strip() else None
 
 
 def company_of(rec: dict[str, Any]) -> dict[str, Any] | None:

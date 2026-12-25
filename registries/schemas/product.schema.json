@@ -50,7 +50,7 @@
         "price": {"$ref": "common.schema.json#/$defs/money"},
         "pilot": {
           "type": "object",
-          "required": ["units", "price", "terms"],
+          "required": ["price", "terms"],
           "additionalProperties": false,
           "properties": {
             "units": {"type": "integer", "minimum": 1},

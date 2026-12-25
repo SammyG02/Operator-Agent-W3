@@ -84,7 +84,7 @@
     },
     "sends_alone": {
       "description": "Sends that may go out without the owner when they hold no price, discount, promise or unsupported figure. Empty or absent: every one waits (D84).",
-      "type": "array", "items": {"enum": ["send_first_message", "send_reply"]}
+      "type": "array", "items": {"enum": ["send_first_message", "send_reply", "quote_price"]}
     },
     "voice": {"type": "string", "description": "How messages in the owner's name should sound."},
     "lineage": {"$ref": "common.schema.json#/$defs/lineage"}

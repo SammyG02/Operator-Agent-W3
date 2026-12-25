@@ -1314,3 +1314,7 @@ The market wants "contacted" before a call or an offer, and moves a lead to "ord
 The market tells how an order goes on in web messages of its own, late and out of order. We answered "ignored"; now they are stored, and an order never goes back a step. No agent is woken unless the order failed.
 A message signed by the owner no longer says "I'll let Samira know", our own number "limit-2" stays out of the market's records, and somebody who orders is not asked how they buy.
 Cost: a mail about a product nobody has chosen still waits for research first. Connects to: S1, D114, D117.
+
+**D125. "We do NOT claim A, B or C" denies all three.** (25 Dec)
+Found while testing D124: the honest answer "No, we do not support air-gapped deployment" was held as "the offer says the opposite". Our check cuts the owner's sentences at the commas, and the later parts lost the "not". Now every item of such a list stays denied. The honest refusals go, and "we support on-prem" is caught by this check as well.
+Options: loosen the check (false claims pass too) or read the list correctly (chosen). Cost: none known. Connects to: S1, D100, D120.

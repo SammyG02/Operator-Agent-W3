@@ -103,6 +103,9 @@ def _sentences(text: str) -> list[str]:
     return [s.strip(" -\u2014\u2013,") for s in re.split(r"(?<=[.!?:;])\s+|\n+|\s[\u2014\u2013-]\s|\u2014", _norm(text)) if re.search(r"\w", s)]
 
 
+_VERB = re.compile(r"\b(?:we|it|they|you|he|she|is|are|was|were|has|have|does|do|can|will|gets?|goes|runs?|works?)\b", re.I)
+
+
 def _units(own: list[str]) -> list[str]:
     """The owner's sentences, their clauses, and each two neighbours of one text together: a reply often joins them."""
     out: list[str] = []
@@ -111,6 +114,8 @@ def _units(own: list[str]) -> list[str]:
         out += ss + [" ".join(p) for p in zip(ss, ss[1:])]
         for s in ss:
             cl = re.split(r",\s+(?:so|and|but)?\s*", s)
+            if len(cl) > 1 and _NOT.search(cl[0]):      # "do NOT claim A, B or C": each thing in the list is denied, not only the first (D124)
+                cl = [c if _NOT.search(c) or _VERB.search(c) else f"not {c}" for c in cl]
             out += cl if len(cl) > 1 else []
     return out
 

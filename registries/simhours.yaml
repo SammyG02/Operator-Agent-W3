@@ -91,6 +91,7 @@ goes_alone: []
 timing:
   ask_timeout_s: 150           # a person took more than 20 s to answer in practice run 1; mails are handled meanwhile
   retry_s: 20                  # a write that met an outage is tried again after this, with the same key
+  decisions_s: 15              # how often a waiting approval is looked up: the market sends the decision to an app's web address, not to us
   write_timeout_s: 10          # a write in flight when `stop` arrives ends well inside the 15 s we have to answer
   deliver_wait_s: 45           # answer "handled" if the work is done by then, else "accepted" and carry on
   deliver_margin_s: 8          # always answer this long before the deadline Sim Hours gives

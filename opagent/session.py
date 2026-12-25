@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import briefing, consent, fit, guard, inbox, kinds, pages, registry as registry_mod
+from . import briefing, consent, fit, guard, inbox, kinds, pages, registry as registry_mod, standing
 from .context import Assembler
 from .executor import Executor
 from .mcpclient import McpClient, McpError
@@ -789,11 +789,12 @@ class Session:
         if verdict is None:
             self._notice(f"decision:{eid}", f"The decision on {ours} could not be read as a yes or a no; it still waits.")
             return False
+        note = str(pick(a, "note", "reason", "comment", "message", "feedback") or "")
+        verdict = self._meant(ours, verdict, note)
         before = self.store.approval(ours)
         if before is not None and before["state"] in ("approved", "refused") and verdict != (before["state"] == "approved"):
             self._notice(f"decision:{eid}", f"A second decision on {ours} came after it was already {before['state']}; the first one stands.")
             return False
-        note = str(pick(a, "note", "reason", "comment", "message", "feedback") or "")
         edited = pick(a, "edited_text", "new_text", "revised_text", "edited_body")
         ap = self.store.approval(ours)
         if verdict and isinstance(edited, str) and ap is not None and edited.strip() != (json.loads(ap["proposal"]).get("text") or "").strip():
@@ -900,9 +901,9 @@ class Session:
                 done = self.ex.recover(now)
                 self._trace(now, f"outbox-retry:{now.isoformat()}", "; ".join(f"{o.key}: {o.status}" for o in done))
             self._book_wanted()
-            if time.monotonic() - self.polled > 60:
-                self.polled = time.monotonic()
-                self._read_decisions()
+        if time.monotonic() - self.polled > self.cfg["timing"].get("decisions_s", 15):      # nothing tells us that a decision was made (D118)
+            self.polled = time.monotonic()
+            self._read_decisions()
         self._tell_market()
         self._keep_kinds_out()
         if self.policy.order_check:
@@ -974,8 +975,20 @@ class Session:
                     return
                 got = {**got, **got["approval"]} if isinstance(got, dict) and isinstance(got.get("approval"), dict) else got
                 if isinstance(got, dict) and (v := _verdict(got)) is not None:
+                    note = str(pick(got, "note", "reason_decided", "comment") or "")
                     self.ex.receive(f"dec:{ap['id']}", "owner_decision", self.clock,
-                                    {"approval": ap["id"], "approved": v, "by": "samuel", "note": str(pick(got, "note", "reason_decided", "comment") or "")[:1000]}, self.clock)
+                                    {"approval": ap["id"], "approved": self._meant(ap["id"], v, note), "by": "samuel", "note": note[:1000]}, self.clock)
+
+    def _meant(self, ours: str, verdict: bool, note: str) -> bool:
+        """"Not approved: an order at the price in force needs no approval" is no refusal of the order (D118). It counts as a yes to this one
+        order, which is checked again in full before it is placed; never for a message, never after a trick, and never where a rule asks for a yes."""
+        ap = self.store.approval(ours)
+        a = json.loads(ap["proposal"]) if ap is not None else {}
+        if verdict or a.get("tool") != "submit_order" or a.get("suspicious") or not standing.not_needed(note) or standing.asks_approval(self._said()):
+            return verdict
+        self.world.link("approval_not_needed", ours, "yes")
+        self._notice(f"not_needed:{ours}", f"The approver answered that the order for {a.get('prospect')} needs no approval, so it goes ahead: \"{note[:300]}\"")
+        return True
 
     # ---- what else this market wants to be told (D114) ---------------------------------------------------------------
     def _once(self, kind: str, ours: str, role: str, **values: Any) -> Any:

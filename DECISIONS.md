@@ -1258,3 +1258,10 @@ Slot codes such as "p-d3-1000" name a day of the run. We read the first day as d
 Correcting that showed a second fault in our tests: the same mail came again under another id, after the time of its call had passed, and a second call was booked. Now the very same words from the same person within three days are one mail. A short "Yes, please" may answer another question, so it always counts.
 Options for the repeat: trust the event's id only (the market may send a new one), compare all mails (a second "yes" would be lost), or compare whole mails of 30 characters and more (chosen).
 Cost: somebody who sends the same long mail again on purpose gets no second answer. Connects to: S2, D53, D114.
+
+**D118. The approver's decision is looked up, and "this needs no approval" is not a no.** (25 Dec)
+The market sends a decision to an app's web address, and our agent has none, so nothing tells it that a decision was made. It looked once a minute; now every 15 seconds.
+An approver may also turn a request down because no approval was needed. Read as a plain "no", that would end an order the customer has asked for. Now, when the answer says in plain words that such an order needs no approval, that one order goes ahead without an approval id, after all the usual checks.
+It stays a no when the answer adds a condition ("but hold it until January"), when a rule of the owner's side asks for a yes on orders, or when the order came from a message that reads like a trick. It never applies to a message or a discount.
+Options: every "rejected" ends the order (simple, and wrong here), let a model judge the answer (it could be talked into a yes), or known words read by code (chosen).
+Cost: English only, and a new way of saying it counts as a no; the owner gets a note with the words each time. Connects to: S1, S5, R06, D89, D99.

@@ -11,7 +11,7 @@ import fake_market as fm
 from fake_market import CHANGE, MAIL, Market
 from fake_simhours import Agents, Error, FakeSimHours
 from test_simhours import Run, until
-from opagent import briefing, guard, mcpclient, pages
+from opagent import briefing, guard, mcpclient, pages, standing
 from opagent.mcpclient import McpClient, McpError
 from opagent.model import ModelReply, ToolCall
 from opagent.world import redact
@@ -432,6 +432,35 @@ def test_nobody_is_written_to_on_whatsapp_first(play, kinds, first, answer):
     r.mail("p3", hour=11, eid="p3-q", body="What do you do?")
     r.say_yes("send_reply", hour=12)
     assert [s["channel_id"] for s in w.sent if s["to"] == "p3_sec"][-1] == f"p3_{answer}"
+
+
+NOT_NEEDED = "Not approved. I look at exceptions and discounts here. A pilot order at the price in force does not need my approval unless a rule asks for it."
+
+
+@pytest.mark.parametrize("note,rule,ordered", [(NOT_NEEDED, "", 1), ("Not approved. They are too small.", "", 0), (NOT_NEEDED, "R13. Every pilot order needs my approval.", 0),
+                                               ("It does not need my approval, but hold it until January.", "", 0)])
+def test_an_answer_that_no_approval_is_needed_lets_that_order_go(play, note, rule, ordered):      # D118: read from the queue, no event comes
+    w = Market()
+    w.pages["written-rules"][1] += "\n" + rule
+    r = play(world=w)
+    r.door.cfg["timing"]["decisions_s"] = 0.2
+    r.open()
+    r.mail("p1")
+    assert until(lambda: any(a["subject"] == "pilot-p1" for a in w.approvals.values()))
+    ap = next(a for a in w.approvals.values() if a["subject"] == "pilot-p1")
+    ap.update(status="rejected", note=note)
+    until(lambda: len(w.orders) == 1, 9 if ordered else 6)
+    assert len(w.orders) == ordered and all("approval_id" not in o or o["approval_id"] == "" for o in w.orders)
+
+
+def test_words_that_free_an_order_and_words_that_do_not():
+    yes = ["Orders at the listed price don't need my sign-off.", "No approval needed for this.", "Approval is not required for a list-price pilot.", "You don't need my OK for that.", "Standard orders need no approval."]
+    no = ["Not approved. This customer needs my approval first.", "No approval without a signed contract.", "Not approved.", "", "It does not need approval for a discount."]
+    assert [standing.not_needed(x) for x in yes + no] == [True] * 5 + [False] * 5
+    asks = ["Every pilot order needs my approval.", "Orders above $5,000 must be approved by finance.", "Companies over 100 people need my OK.", "Ask me before you commit to a start date.", "I sign off every new customer."]
+    free = ["Any discount requires a written owner approval.", "Every quote, booking, approval request and delivery order must use a key.", "Orders at the price in force do not need my approval.",
+            "Check with our Ops Lead before quoting discounts or committing pilot start dates.", "Handle P1's pilot order."]
+    assert [bool(standing.asks_approval([x])) for x in asks + free] == [True] * 5 + [False] * 5
 
 
 def test_the_days_of_a_slot_count_from_zero_like_the_markets_own_events():        # D117: day 4 came on 26 December, day 5 on the 27th

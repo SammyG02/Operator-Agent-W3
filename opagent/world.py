@@ -279,8 +279,10 @@ class World:
         return r[0] if r else None
 
     def approval_for(self, key: str) -> str | None:
-        """The world's id of the approval an action carries out: our outbox key names our approval."""
-        return self.linked("approval", ours=key.split(":approval:", 1)[1]) if ":approval:" in key else None
+        """The world's id of the approval an action carries out: our outbox key names our approval. None when the approver answered that none
+        was needed: the market has that one as a no (D118)."""
+        ours = key.split(":approval:", 1)[1] if ":approval:" in key else None
+        return self.linked("approval", ours=ours) if ours and not self.linked("approval_not_needed", ours=ours) else None
 
 
 def not_sent(out: Any) -> str | None:

@@ -129,7 +129,8 @@ class Market(World):
         return {"bookings": {b["slot"]: b["lead_id"] for b in self.booked}, "count": len(self.booked)}
 
     def _teamchat_get_approval(self, a):
-        return {"approval_id": a["approval_id"], "status": self.approvals.get(a["approval_id"], {}).get("status", "pending")}
+        ap = self.approvals.get(a["approval_id"], {})
+        return {"approval": {"approval_id": a["approval_id"], "status": ap.get("status", "pending"), "note": ap.get("note", ""), "subject": ap.get("subject")}}
 
     def _ask_person(self, a):
         self.asked.append(a)

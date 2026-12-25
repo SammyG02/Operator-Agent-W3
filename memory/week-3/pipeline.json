@@ -39,7 +39,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": "live",
-  "updated_at": "2027-01-22T22:00:00+00:00"
+  "updated_at": "2027-01-21T22:00:00+00:00"
  },
  {
   "prospect": "brightwater-clinics",
@@ -67,7 +67,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-20T07:00:00+00:00"
+  "updated_at": "2027-01-20T06:00:00+00:00"
  },
  {
   "prospect": "corvid-studio",
@@ -90,12 +90,12 @@
   "contact": "viktor@duneoutdoor.sandbox.test",
   "timezone": "Africa/Addis_Ababa",
   "stage": "call_booked",
-  "next_step": "pilot offer assigned to prospect",
+  "next_step": "call at 2027-01-18T16:00:00+00:00",
   "due_at": null,
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-20T14:00:00+00:00"
+  "updated_at": "2027-01-14T06:00:00+00:00"
  },
  {
   "prospect": "ember-coffee-club",
@@ -123,7 +123,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-22T22:00:00+00:00"
+  "updated_at": "2027-01-16T14:00:00+00:00"
  },
  {
   "prospect": "fjord-fitness",
@@ -257,13 +257,13 @@
   "product": "delivery-harness",
   "contact": "lena@palletpine.sandbox.test",
   "timezone": "Europe/London",
-  "stage": "pilot_ordered",
-  "next_step": "order live",
+  "stage": "pilot_proposed",
+  "next_step": "pilot waiting for capacity (R14)",
   "due_at": null,
   "last_contact": null,
   "reason": null,
-  "order_state": "live",
-  "updated_at": "2027-01-19T14:00:00+00:00"
+  "order_state": null,
+  "updated_at": "2027-01-21T00:00:00+00:00"
  },
  {
   "prospect": "pebble-subscriptions",
@@ -277,7 +277,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-23T07:00:00+00:00"
+  "updated_at": "2027-01-17T07:00:00+00:00"
  },
  {
   "prospect": "quarry-logistics",
@@ -291,7 +291,7 @@
   "last_contact": null,
   "reason": null,
   "order_state": null,
-  "updated_at": "2027-01-24T07:00:00+00:00"
+  "updated_at": "2027-01-18T06:00:00+00:00"
  },
  {
   "prospect": "riverstone-gym",

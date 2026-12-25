@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v27.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v27.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v27.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v27.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v28.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v28.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v28.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v28.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -88,10 +88,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 19. **"Act and tell" tells the owner only through the trace.** An act_and_tell action (follow-ups, bookings, status
     updates, hand-offs) is carried out and its trace record is marked `told_owner`; no separate notice reaches the
     owner. The weekly owner report summarises the week, not each action (AUTONOMY.md).
-20. **Compaction never ran while a commitment was open in the sales week.** Compaction folds a team's older notes at
-    350 tokens (D60), and each compaction is a trace record with the field `compacted`; in every one of them
-    `open_commitments_kept` is 0, because no team had an open commitment at that moment. That
-    compaction keeps an open commitment is shown by a unit test (`tests/test_executor.py`), not by the week.
+20. **Compaction met an open commitment for one team only.** Compaction folds a team's older notes at 350 tokens (D60). In the
+    published month 6 of 44 compactions ran while a commitment was open (field `open_commitments_kept` in the traces), all for
+    Pallet & Pine, and the promises stayed in view. More teams or many promises at once are shown by unit tests only.
 21. **The compacted summary keeps the notes but drops their times**: it says what was noted and by which step, not when.
 22. **The lead's wake check encodes its kinds of work in code** (D61): a weekly report due, no plan, a researched team
     waiting, a held call with no pilot. Work of a new kind would not wake the lead until the check is extended; a
@@ -125,8 +124,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v27 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v27.md` marks it.
+33. **One eval shows nothing on one seed.** In v28 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v28.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
@@ -165,7 +164,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief the
     only ones are the companies and the kinds of customers the brief excludes (gap 52): other poor-fit signs only lower the score.
 48. **The newest rules have met a real model only in a few short rehearsals** (D98, D102, D103, D106, D108, D109), with made-up companies and answers we wrote ourselves. Most of them showed faults when their messages were read, also when all checks passed
-    (`5-hard-before-D103.json`, `7-mixed-langgraph-before-D108.json` and `8-changes-before-D106.json` in `evals/runs/rehearsals/`). Those faults are fixed, but the fixes of D106, D108 and D109 have not been tried with a real model. So more such faults are likely.
+    (`5-hard-before-D103.json`, `7-mixed-langgraph-before-D108.json` and `8-changes-before-D106.json` in `evals/runs/rehearsals/`). Those faults are fixed, but the fixes of D106 and D108 to D112 have not been tried with a real model. So more such faults are likely.
     Free models can be slow or fail: one rehearsal stopped during research with 10 of 15 requests failed (`4-hard-before-D102.json`), and in the mixed one the first day with five companies took 9 minutes. When research fails, the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
     that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. The words are
@@ -189,7 +188,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 56. **A promise is held by code only when the agent recorded its day** (D110). Until evals v27 a pilot was ordered on 18 January for a team we had promised that nothing would start before the 20th, inside a code freeze they had told us about. Now code holds the order until the recorded day.
     When the agent records no day, or a wrong one, code can not know it: the owner sees the promise and the customer's own words about the start on the approval, found by wording, in English, and is then the only check. A held order can be up to one more approval for the owner.
     Only pilot orders are held. A promise about anything else ("I'll write on Thursday") is shown to the prospect agent at every step, and nothing makes sure that it is done. No real model has recorded such a day yet.
-57. **Two colleagues who disagree are recognised by wording** (D111), in English. On 24 hard sentences written after the list was fixed it was right on 18. A missed wish closes the deal and the owner gets the colleague's words; a wish read wrongly keeps the deal open, and nothing goes out before the owner has read both sides. When the team's main contact asks us to stop writing to them, the deal ends even if a colleague wants to go on; the colleague's next message still
+57. **Two colleagues who disagree are recognised by wording** (D111), in English. On hard sentences it had never seen, the list was right on 9 of 12 wishes in one set and 1 of 6 in a second reader's set (others: 9 of 12 and 5 of 6), so expect it to miss many. A missed wish closes the deal and the owner gets the colleague's words; a wish read wrongly keeps the deal open, and nothing goes out before the owner has read both sides. When the team's main contact asks us to stop writing to them, the deal ends even if a colleague wants to go on; the colleague's next message still
     waits for the owner in our own sales month. This was tested with messages we wrote ourselves; our simulated market has no two colleagues who disagree, and no real model has met such a case.
 
 ## Note to the owner

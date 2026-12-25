@@ -21,6 +21,10 @@ class TransientError(Exception):
     """The service failed for now (timeout, rate limit, outage); trying again later is safe."""
 
 
+class Held(TransientError):
+    """It was not tried: something holds it for now. A hold is no attempt, so it can last as long as it needs to (D141)."""
+
+
 class Service(Protocol):
     """A backend the agents act through: our sandbox in the sales week, Sim Hours' services in the final run."""
 
@@ -62,6 +66,7 @@ class Outbox:
         self.services = services          # kind -> service
         self.max_attempts = max_attempts
         self._after_perform = after_perform  # test hook: simulate a crash right after the service did the work
+        self.give_way: Callable[[], bool] | None = None     # something more urgent came: the rest of a recovery waits (D141)
 
     def run(self, kind: str, key: str, target: str, payload: dict[str, Any], at: str,
             still_allowed: Callable[[], tuple[bool, str]]) -> Outcome:
@@ -87,7 +92,10 @@ class Outbox:
                  still_allowed: Callable[[], tuple[bool, str]]) -> Outcome:
         service = self.services[kind]
         # Already done by the service (a crash after it acted, before we wrote "done")? Then record it, don't repeat.
-        found = service.lookup(kind, key)
+        try:
+            found = service.lookup(kind, key)
+        except TransientError as exc:       # nobody can say yet whether it was done: the claim stays, and nothing follows from it (D139)
+            return Outcome("retry_later", key, None, str(exc))
         if found is not None:
             self.store.outbox_done(key, at, found)
             return Outcome("done", key, found, "found already done at the service after a restart")
@@ -102,6 +110,9 @@ class Outbox:
         self.store.outbox_attempt(key)
         try:
             result = service.perform(kind, key, payload)
+        except Held as exc:
+            self.store.outbox_not_tried(key)
+            return Outcome("retry_later", key, None, str(exc))
         except TransientError as exc:
             row = self.store.outbox_get(key)
             if row["attempts"] >= self.max_attempts:
@@ -120,6 +131,8 @@ class Outbox:
         """After a restart, or on the heartbeat: finish every claimed action that has no result yet, exactly once."""
         out = []
         for row in self.store.outbox_unfinished():
+            if out and self.give_way and self.give_way():
+                break
             payload, key = _json(row["payload"]), row["key"]
             if "S1" in self.before and row["kind"] == "send_message":
                 # The weak worker sends a message it held again under its own new key, and never asks about the old one (D104).

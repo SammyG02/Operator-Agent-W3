@@ -1389,3 +1389,19 @@ Options: more forbidden words (each new wording is a new hole), or known words o
 In practice run 3 the market marked `roi_below_target` in two parts of the week. We had never used its LinkedIn channel; our mails cost money and the market counts no revenue for them. Now the agent makes one text post in a run, on the market's own broadcast channel. That costs 400 cents of the market's pretend money, and nothing leaves the simulation.
 Code writes the words, not a model: up to three sentences from the owner's own evidence, with their evidence ids. Sentences with a figure, a certificate or a target are left out, because they need the words around them. No price and no customer is named. It goes out after the first customer has been answered and when nobody is waiting, once, under one fixed key. A pause, a stop, a rule against posts or a wish to see messages first holds it, and so does a cost above 500 cents or a cost the market does not name.
 Options: no post (the mark stays), a post with paid reach (more pretend money, not agreed), or one plain post (chosen). Cost: we do not know the market's target, so this is a try and not a proven fix; run 4 will show it. Connects to: practice run 3, CLAIMS gap 58, `registries/simhours.yaml` `post`.
+
+**D139 to D141 come from a third tester** (25 Dec), who tried crashes, outages and waiting. All twelve faults were seen happening in our copy of the market; the tests are in `tests/test_timing.py`.
+
+**D139. An order without an answer is looked up before anything else is decided about it.** (25 Dec)
+The market took an order and its answer was lost. Before our second try the owner changed the price. Our check said "no longer allowed", so we forgot the first order, told the owner "NOT placed", and after their yes placed a second one. Now the order is looked up in the market by its id first. If it stands, it is ours and nothing is placed again. If the market can not say, the order waits.
+Options: send it again with the same key (it could place an order that is no longer allowed), or look it up (chosen). Cost: one more read, only after a lost answer. We have never seen the market's answer to a lookup, so an unknown form of "not found" makes the order wait. Connects to: S1, D133.
+
+**D140. What a restart, an outage or a pause must not lose.** (25 Dec)
+After a restart the clock was back on the first day, so a waiting mail stood still until the next event. Questions to the owner's people that had not left yet were never asked. A customer whose call was booked right before the crash never heard the time. All three carry on now.
+A plain order also lost its standing yes for reasons that had nothing to do with it: our answer with the price waited for the mail service or the calendar, or the owner had paused and resumed. Now the order waits for that answer, and a bare "pause" or "resume" is no change of a rule. A rule beside it ("resume, but no pilot in week 2") is kept and counts. Whoever wrote during a pause is asked our question afterwards.
+Cost: a question that had left when the process died is still not repeated, because the tool takes no key; then plain orders go to the approver. Connects to: S1, D119, D123.
+
+**D141. Nobody waits for somebody else.** (25 Dec)
+An order waited for our questions to other customers, at about 20 seconds each. Now it waits for the owner's people and for that customer only, and the questions of whoever ordered go first. A hold no longer counts as a failed try, so an approved order does not die after fifty holds. Opt-outs are recorded before anything that may hang. A mail that could not be read is tried again after 20 seconds.
+A question that meets an outage is asked up to three times; silence is still silence. An answer that the market blocks is written once more with the reason, and then it is the owner's.
+Cost: after an outage somebody on the owner's side may read the same question twice. Connects to: practice run 3, S3, D118, D123.

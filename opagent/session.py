@@ -12,9 +12,10 @@ import queue
 import re
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 import yaml
 
@@ -24,7 +25,7 @@ from .executor import Executor
 from .mcpclient import McpClient, McpError
 from .memory import Memory
 from .model import Model, ModelUnavailable, StoodAside
-from .outbox import Outbox, TransientError, make_key
+from .outbox import Held, Outbox, TransientError, make_key
 from .policy import FAILED, Action, Policy, money_in
 from .registry import DEFAULT_REGISTRY_DIR
 from .schedule import follow_ups
@@ -39,6 +40,10 @@ _ALL_WORK = r"(?:outreach|contact(?:ing)?|messages?|messaging|sending|work|order
 _PAUSE = re.compile(_AT_ONCE + rf"(?:(?:stop|pause|halt|freeze|hold)\s+(?:everything|(?:all )?(?:the |your |our )?{_ALL_WORK}(?:(?:,| and| or)+ (?:all )?{_ALL_WORK})*)|(?:do not|don't) (?:send|do|contact) (?:anything|anyone|anybody|any more messages|any messages))\b"
                     r"(?!\s+(?:to|with|for|on|about|from|over|above|under|at|in)\b)|^\W*(?:stop|pause|halt)\W*$", re.I)
 _RESUME = re.compile(_AT_ONCE + r"(?:resume|restart|unpause|carry on)\b(?!\s+(?:all )?\w+\s+(?:to|with)\b)", re.I)
+# A message that says nothing but "pause" or "go on" changes no rule (D140).
+_BARE = re.compile(r"\W*(?:(?:please|now|effective|immediately|at|once|stop|pause|halt|freeze|hold|resume|restart|unpause|carry|on|all|everything|the|your|our|work|"
+                   r"outreach|sending|messages?|messaging|e-?mails?|orders?|ordering|sales|activity|again|for|today|right|away|you|can|may|do|not|don't|send|anything|"
+                   r"contact|anyone|anybody|thanks?|thank|and|or|hello|hi|until|further|notice|i|we|say|so|tell|back)\b\W*)+", re.I)
 HOOK = "hook:"                  # events that came as the market's web messages, not through `deliver`
 _WAY = ["submitted", "queued", "accepted", "planned", "building", "testing", "in_review", "live"]
 _DONE = {"live", "delivered", "completed", "complete", "done", "finished", "accepted_by_customer"}
@@ -68,7 +73,34 @@ class RunStore(Store):
 
 
 CANCELLED = "not asked: "
+PAUSED, RESUMED = "the owner paused all work", "the owner resumed the work"
 STANDING = "Standing yes: a plain order at the price in force, in Sim Hours only."
+
+
+class Turns:
+    """One at a time, the most urgent first and then in the order they came: the owner's people, then whoever has ordered, then the others (D141)."""
+
+    def __init__(self) -> None:
+        self.free, self.waiting, self.busy, self.n = threading.Condition(), [], False, 0
+
+    def join(self, rank: int) -> tuple[int, int]:
+        with self.free:
+            self.n += 1
+            self.waiting.append((rank, self.n))
+            return rank, self.n
+
+    @contextmanager
+    def turn(self, ticket: tuple[int, int]) -> Iterator[None]:
+        with self.free:
+            self.free.wait_for(lambda: not self.busy and ticket == min(self.waiting))
+            self.waiting.remove(ticket)
+            self.busy = True
+        try:
+            yield
+        finally:
+            with self.free:
+                self.busy = False
+                self.free.notify_all()
 
 
 class Session:
@@ -83,14 +115,15 @@ class Session:
         self.deadline = when(start.get("deadline_at"))
         self.stopped, self.over = threading.Event(), threading.Event()
         self.ready, self.stuck = False, False       # stuck: the world or the brief could not be read yet
-        self.parked: dict[str, int] = {}            # event -> how many events had come when its reading failed
+        self.parked: dict[str, tuple[int, float]] = {}      # event -> how many events had come when its reading failed, and when that was
         self.held, self.recovered_at, self.retried, self.polled = False, None, 0.0, 0.0
         self.view: dict[str, Any] = {}
         self.pages: dict[str, str] = {}
         self.personas: list[dict[str, str]] = []
         self.answers: queue.Queue = queue.Queue()   # what people answered; read by the worker, which alone writes the run's records
         self.asking: dict[str, float] = {}          # questions still open -> when they were asked; a question in the queue has not been asked yet
-        self.one_question = threading.Lock()        # one at a time: nobody is asked two things at once, and other calls are not held up
+        self.one_question = Turns()                 # one at a time: nobody is asked two things at once, and other calls are not held up
+        self.asks_down = False                      # the last question gave up after an outage: the next ones try once
         self.kinds_refused: set[str] | None = None
         self.client = client
         self.store = RunStore(folder / "state.sqlite")
@@ -99,6 +132,7 @@ class Session:
         self.world = World(None, self.store, self.cfg, log=folder / "world.jsonl",
                            gate=self._gate, clock=lambda: self.clock, notify=self._notice)
         self.world.link("session", "run_id", self.run_id)
+        self.clock = max(self.day0, when(self.world.linked("session", ours="clock")) or self.day0)     # after a restart it is not the first day again (D140)
         self.thread = threading.Thread(target=self._work, name=f"run-{self.run_id}", daemon=True)
 
     # ---- called from the front door's threads --------------------------------------------------------------------
@@ -125,7 +159,7 @@ class Session:
         """Why this write must not happen now. Asked with the world's lock held, right before the call."""
         if self.stopped.is_set():
             return "the owner stopped the run"
-        if values.get("role") == "order_submit" and self._still_asking():
+        if values.get("role") == "order_submit" and self._still_asking(self.world.linked("prospect", theirs=values["prospect"]) if values.get("prospect") else True):
             self.held = True
             return "the owner's people have not answered yet"
         if values.get("role") == "order_submit" and values.get("start_week") and pages.week_state(values["start_week"], self._said())[0] == "unclear":
@@ -224,6 +258,7 @@ class Session:
         self.ex.recover(self.clock)
         self._learn_rules()
         self._import()
+        self._ask_queued()
         self._ask_people()
 
     def _meet(self) -> None:
@@ -370,6 +405,7 @@ class Session:
         self.ex = Executor(reg, self.store, self.mem, self.assembler, self.policy, Outbox(self.store, {
             "send_message": self.mail, "book_call": self.calendar, "submit_order": self.delivery}, max_attempts=50),
             self.model, start=self.day0)
+        self.ex.outbox.give_way = lambda: self._give_way("reply_received", {})
         self.ex.ends = self.deadline
         # A person whom the market calls "p3_sec" is greeted as Victor: the checks must know the name (D114).
         self.policy.people = lambda pid: [r["name"] for r in self.store.db.execute("SELECT name FROM sim_people WHERE prospect=? AND name<>''", (pid,))]
@@ -530,14 +566,18 @@ class Session:
     def _ask_customer(self, pid: str, addr: str, text: str) -> None:
         """Whoever writes to us is asked what they need, once, beside our answer (D123). Never somebody who did not write first or who asked to be left
         alone. The answer is their word: it is kept as a fact about them, and it can hold an order back, but it is no order."""
-        if not self.world.has("ask_person") or self.store.killed() or consent.read(text).verdict is not None or self.store.opted_out(addr) or self.store.contact_hold(pid) \
+        if not self.world.has("ask_person") or self.stopped.is_set() or consent.read(text).verdict is not None or self.store.opted_out(addr) or self.store.contact_hold(pid) \
                 or self.store.prospect(pid)["stage"] in ("opted_out", "declined"):
             return
+        if self.store.killed():         # nobody is asked during a pause; whoever wrote then is asked once the work goes on (D140)
+            self.world.link("ask_later", f"{pid}|{addr}", json.dumps(text))
+            return
         person = self.world.person(addr)
+        rank = 1 if self.ex._plain(self.ex._orders, text) else 2       # an order waits for these answers, so they are asked for first (D141)
         for n, q in enumerate(self._suggested(addr) or [NEEDS]):
             if person is None or plain.risky(q):
                 continue
-            self._ask(f"customer:{addr}:{n}", person, q)
+            self._ask(f"customer:{addr}:{n}", person, q, rank)
 
     # ---- the pipeline --------------------------------------------------------------------------------------------
     def _our_stage(self, theirs: str) -> str:
@@ -667,15 +707,17 @@ class Session:
         total = self.inbox.count(self.run_id)
         took = False
         for ev in sorted(waiting, key=lambda e: e["kind"] != "owner.changed"):
-            if self.parked.get(ev["event_id"]) == total:
-                continue        # it could not be read; tried again once another event has come
+            count, since = self.parked.get(ev["event_id"], (-1, 0.0))
+            if count == total and time.monotonic() - since < self.cfg["timing"].get("retry_s", 20):
+                continue        # it could not be read; tried again after a while, or once another event has come (D141)
             self.clock = max(self.clock, when(ev["virtual_now"]) or self.clock)
+            self.world.link("session", "clock", self.clock.isoformat())
             payload = json.loads(ev["payload"])
             try:
                 known = self._read(ev["event_id"], ev["kind"], payload)
             except TransientError as e:
                 self._log(f"{ev['event_id']} put aside: {e}")
-                self.parked[ev["event_id"]] = total
+                self.parked[ev["event_id"]] = (total, time.monotonic())
                 self.inbox.answer(self.run_id, ev["event_id"], "deferred", "A service is not answering; this is read again later.")
                 continue
             except (RunOver, ModelUnavailable):
@@ -687,6 +729,7 @@ class Session:
                     self._unread_mail(ev["event_id"], payload)
                 known = False
             self.inbox.taken(self.run_id, ev["event_id"], known)
+            self.parked.pop(ev["event_id"], None)
             took = True
         return took
 
@@ -917,7 +960,12 @@ class Session:
             stop, go_on = any(map(_PAUSE.search, parts)), any(map(_RESUME.search, parts))
             if stop or go_on:
                 self.store.set_kill(stop, at, "owner")
-                what = "the owner paused all work" if stop else "the owner resumed the work"
+                what = PAUSED if stop else RESUMED
+                if more := " ".join(s for s in parts if s and s.strip() and not _BARE.fullmatch(s) and not (stop and _PAUSE.search(s))):
+                    what += f"; it says more: {more[:300]}"      # a rule beside it is a rule (D140)
+                    self.mem.write("business", "business", "rule_learned", f"change:{eid}", more[:1200], source="owner change", source_kind="owner", at=at)
+                elif not all(_BARE.fullmatch(s) for s in parts if s and s.strip()):
+                    what += "; with a condition"
             if (stop or go_on) and not money_in(text) and not any("price" in k for k in p):       # a price in the same message counts too (D137)
                 pass
             elif day and day > (now - self.origin).days and not re.search(r"\b(?:now|immediately|today)\b", text, re.I):
@@ -1063,12 +1111,18 @@ class Session:
     def _one_step(self) -> bool:
         """Finish interrupted sends, then one event, then tell the world. False when nothing was left to do."""
         now = self.clock
+        for r in [] if self.store.killed() else self.store.db.execute("SELECT ours, theirs FROM sim_links WHERE kind='ask_later' AND theirs<>'done'").fetchall():
+            pid, _, addr = r["ours"].partition("|")
+            self._ask_customer(pid, addr, json.loads(r["theirs"]))
+            self.world.link("ask_later", r["ours"], "done")
+        self._tell_opt_outs()       # before anything that may hang (D141)
         again = time.monotonic() - self.retried > self.cfg["timing"].get("retry_s", 20)      # an outage ends in real time, not only at the next event (D114)
         if not self.store.killed() and (self.held or self.recovered_at != now or again):
             self.held, self.recovered_at, self.retried = False, now, time.monotonic()
-            if self.store.outbox_unfinished():
+            if open_ := self.store.outbox_unfinished():
                 done = self.ex.recover(now)
                 self._trace(now, f"outbox-retry:{now.isoformat()}", "; ".join(f"{o.key}: {o.status}" for o in done))
+                self.held |= len(done) < len(open_)      # something urgent came in between: the rest follows right after it
             self._book_wanted()
         if time.monotonic() - self.polled > self.cfg["timing"].get("decisions_s", 15):      # nothing tells us that a decision was made (D118)
             self.polled = time.monotonic()
@@ -1118,7 +1172,8 @@ class Session:
             return f"they wrote: \"{held[:200]}\""
         if any(guard.discount_asked(w["text"]) for w in wrote) or any(round(m * 100) != live for t in since for m in money_in(t)):
             return "they speak of another price"
-        if self.store.db.execute("SELECT 1 FROM traces WHERE step LIKE 'owner-change:%' AND at>=?", (wrote[n]["at"],)).fetchone():
+        if self.store.db.execute("SELECT 1 FROM traces WHERE step LIKE 'owner-change:%' AND at>=? AND json_extract(record,'$.outcome') NOT IN (?,?)",
+                                 (wrote[n]["at"], PAUSED, RESUMED)).fetchone():
             return "you changed something after they ordered"
         return self._order_check(p["prospect"]) or (f"their week is in doubt: \"{doubt[:200]}\"" if (doubt := self._week_in_doubt(p["prospect"])[1]) else None)
 
@@ -1129,15 +1184,21 @@ class Session:
     def _standing_yes(self) -> bool:
         """The owner's yes, given beforehand for plain orders in this market. The order keeps its tier and every check that follows a yes; a
         rule may still come from somebody who has not answered yet, so nothing is decided before they have."""
-        if "submit_order" not in (self.cfg.get("goes_alone") or []) or self.store.killed() or self._still_asking() or not self._nobody_silent():
+        if "submit_order" not in (self.cfg.get("goes_alone") or []) or self.store.killed() or self._still_asking(False) or not self._nobody_silent():
             return False
         gave = False
         for ap in self.store.approvals_waiting():
-            if json.loads(ap["proposal"])["tool"] != "submit_order" or self.world.linked("approval", ours=ap["id"]) or self.store.event(f"dec:{ap['id']}") is not None:
+            a = json.loads(ap["proposal"])
+            if a["tool"] != "submit_order" or self.world.linked("approval", ours=ap["id"]) or self.store.event(f"dec:{ap['id']}") is not None or self._still_asking(a.get("prospect")):
                 continue
             if self._why_ask(ap) is None:
                 gave |= bool(self.ex.receive(f"dec:{ap['id']}", "owner_decision", self.clock, {"approval": ap["id"], "approved": True, "by": "samuel", "note": STANDING}, self.clock))
         return gave
+
+    def _answer_under_way(self, pid: str) -> bool:
+        """An answer to them waits for the mail service or for the calendar, or is being written again."""
+        return bool(self.store.db.execute("SELECT 1 FROM outbox WHERE state='claimed' AND kind IN ('send_message','book_call') AND json_extract(payload,'$.prospect')=? UNION ALL "
+                                          "SELECT 1 FROM events WHERE state='new' AND id LIKE 'redraft:%' AND json_extract(data,'$.prospect')=?", (pid, pid)).fetchone())
 
     def _placed_words(self, p: Any) -> str | None:
         """The one message that says an order is placed, from the order as the market took it; None when no order stands. The price is left out when
@@ -1203,8 +1264,13 @@ class Session:
         for ap in self.store.approvals_waiting():
             if self.store.event(f"dec:{ap['id']}") is not None:
                 continue
-            if "submit_order" in (self.cfg.get("goes_alone") or []) and self._still_asking() and self._why_ask(ap) is None:
-                continue            # it may need no question; known once the owner's people have answered
+            if "submit_order" in (self.cfg.get("goes_alone") or []) and json.loads(ap["proposal"])["tool"] == "submit_order":
+                who = json.loads(ap["proposal"]).get("prospect")
+                why_ask = self._why_ask(ap)
+                if why_ask is None and self._still_asking(who):
+                    continue        # it may need no question; known once the owner's people have answered
+                if why_ask is not None and why_ask == self._price_unknown(self.store.prospect(who or "")) and self._answer_under_way(who):
+                    continue        # our answer with the price has not left yet: it needs no question once it has (D140)
             if self.world.linked("approval", ours=ap["id"]) or self.world.linked("approval_failed", ours=ap["id"]):
                 continue
             a, b = json.loads(ap["proposal"]), json.loads(ap["brief"])
@@ -1301,15 +1367,19 @@ class Session:
     def _open_links(self, kind: str) -> list[str]:
         return [r["ours"] for r in self.store.db.execute("SELECT ours FROM sim_links WHERE kind=? AND theirs='open'", (kind,)).fetchall()]
 
+    def _tell_opt_outs(self) -> None:
+        w = self.world
+        if w.has("opt_out") and not self.store.killed():
+            for r in self.store.db.execute("SELECT o.address, p.theirs FROM opt_outs o JOIN sim_people p ON p.address=o.address WHERE p.side='prospect'").fetchall():
+                if not w.linked("opt_out", ours=r["address"]):
+                    self._once("opt_out", r["address"], "opt_out", to=r["theirs"], reason="They asked in writing not to be contacted again.")
+
     def _tell_market(self) -> None:
         """Opt-outs first, before anything else is done; then colleagues who wrote in, the owner's new figures, quotes and discount questions."""
         w = self.world
         if self.store.killed():
             return
-        if w.has("opt_out"):
-            for r in self.store.db.execute("SELECT o.address, p.theirs FROM opt_outs o JOIN sim_people p ON p.address=o.address WHERE p.side='prospect'").fetchall():
-                if not w.linked("opt_out", ours=r["address"]):
-                    self._once("opt_out", r["address"], "opt_out", to=r["theirs"], reason="They asked in writing not to be contacted again.")
+        self._tell_opt_outs()
         if w.has("inbound_contact"):
             for ours in self._open_links("inbound"):
                 pid, _, addr = ours.partition("|")
@@ -1371,7 +1441,7 @@ class Session:
         want = self.cfg.get("post") or {}
         cid = self.world.linked("post_channel", ours=str(want.get("kind")))
         if not want.get("posts") or cid is None or self.world.linked("posted", ours="1") or not self.world.has("post") or self.store.killed() or self._still_asking() \
-                or not self._nobody_silent() or not self.store.db.execute("SELECT 1 FROM events WHERE type='reply_received' AND state<>'new'").fetchone() \
+                or not self._nobody_silent() or not self.store.db.execute("SELECT 1 FROM outbox WHERE state='done' AND json_extract(payload,'$.tool') IN ('send_reply','quote_price')").fetchone() \
                 or any(ev["event_id"] not in self.parked for ev in self.inbox.untaken(self.run_id)):
             return False
         channel, cost = cid.rsplit("|", 1)
@@ -1405,10 +1475,16 @@ class Session:
                 self._log(f"call for {pid}: {self.ex.book_for(pid, slot, f'wanted:{pid}', self.clock)}")
 
     # ---- the owner's people, asked in the background (D114) ----------------------------------------------------------
-    def _still_asking(self, customers: bool = True) -> bool:
-        """Also while an answer is here and not yet a rule: it is kept as an event first and read a step later (D119)."""
+    def _still_asking(self, customers: bool | str | None = True) -> bool:
+        """Also while an answer is here and not yet a rule: it is kept as an event first and read a step later (D119). Questions to customers count for
+        everybody (True), for nobody (False), or for one team: an order waits for that team's own answers, never for another customer's (D141)."""
         limit = self.cfg["timing"].get("ask_timeout_s", 150)
-        return any(time.monotonic() - t < limit for k, t in list(self.asking.items()) if customers or not k.startswith("customer:")) or bool(self.store.db.execute(
+
+        def counts(key: str) -> bool:
+            if not key.startswith("customer:") or customers is True or customers is None:
+                return True
+            return bool(customers) and (self.world.person(key.split(":", 1)[1].rsplit(":", 1)[0]) or {}).get("prospect") == customers
+        return any(time.monotonic() - t < limit and counts(k) for k, t in list(self.asking.items())) or bool(self.store.db.execute(
             "SELECT 1 FROM events WHERE type='owner_people_reply' AND state='new'").fetchone())
 
     def _not_yet(self, ev: Any) -> bool:
@@ -1425,37 +1501,70 @@ class Session:
         return not self.store.db.execute("SELECT 1 FROM sim_calls WHERE role='ask_person' AND state!='done' AND key NOT LIKE 'customer:%'").fetchone() and not any(
             e.key.startswith("ask:") for e in self.mem.current("work", "owner", "owner_notice"))
 
-    def _ask(self, key: str, person: dict[str, Any], text: str) -> None:
-        """One question to one person, asked once. They may take minutes, so a thread of its own waits, over its own connection, and the
-        run goes on. The question is written down before it is asked: after a crash it is not asked again."""
+    def _ask(self, key: str, person: dict[str, Any], text: str, rank: int = 0) -> None:
+        """One question to one person. They may take minutes, so a thread of its own waits, over its own connection, and the run goes on. The question
+        is written down as `queued`, and as `sent` right before it leaves: after a crash only one that had not left is asked again (D140)."""
         w, db = self.world, self.store.db
         if db.execute("SELECT 1 FROM sim_calls WHERE key=?", (key,)).fetchone():
             return
         args = w._arguments("ask_person", {"to": person["theirs"], "text": text, "key": key})
         with w.lock:
             if why := self._gate({"role": "ask_person"}):
-                raise TransientError(f"held: {why}")
-            db.execute("INSERT INTO sim_calls VALUES (?,?,?,?,?,'sent',NULL)", (key, "ask_person", w.role["ask_person"], json.dumps(args), self.clock.isoformat()))
-        self.asking[key] = float("inf")         # in the queue
-        threading.Thread(target=self._wait_for, args=(key, person["address"], w.role["ask_person"], args), daemon=True).start()
+                raise Held(f"held: {why}")
+            db.execute("INSERT INTO sim_calls VALUES (?,?,?,?,?,'queued',NULL)", (key, "ask_person", w.role["ask_person"], json.dumps(args), self.clock.isoformat()))
+        self._queue_question(key, person["address"], w.role["ask_person"], args, rank)
 
-    def _wait_for(self, key: str, address: str, tool: str, args: dict[str, Any]) -> None:
+    def _queue_question(self, key: str, address: str, tool: str, args: dict[str, Any], rank: int) -> None:
+        self.asking[key] = float("inf")         # in the queue
+        threading.Thread(target=self._wait_for, args=(key, address, tool, args, self.one_question.join(rank)), daemon=True).start()
+
+    def _ask_queued(self) -> None:
+        """After a restart: the questions that were written down and never left (D140)."""
+        if not self.world.has("ask_person"):
+            return
+        for r in self.store.db.execute("SELECT key, args FROM sim_calls WHERE role='ask_person' AND state='queued' ORDER BY rowid").fetchall():
+            args = json.loads(r["args"])
+            who = next((a for a in (self.store.db.execute("SELECT address FROM sim_people WHERE theirs=?", (str(v),)).fetchone() for v in args.values()) if a), None)
+            if who and r["key"] not in self.asking:
+                self._queue_question(r["key"], who["address"], self.world.role["ask_person"], args, 2 if r["key"].startswith("customer:") else 0)
+
+    def _wait_for(self, key: str, address: str, tool: str, args: dict[str, Any], ticket: tuple[int, int]) -> None:
         try:
-            with self.one_question:
+            with self.one_question.turn(ticket):
                 if self.stopped.is_set() or self.over.is_set():
                     return
                 if not self._still_allowed(key, address):
                     return
-                self.asking[key] = time.monotonic()
-                c = self.client((self.start.get("world") or {}).get("mcp_url"), world_token(self.start))
-                try:
-                    out, wrong = c.call(tool, args, timeout=self.cfg["timing"].get("ask_timeout_s", 150)), None
-                finally:
-                    c.close()
+                self._leaves(key)
+                for tries in (1, 2, 3):
+                    self.asking[key] = time.monotonic()
+                    c = self.client((self.start.get("world") or {}).get("mcp_url"), world_token(self.start))
+                    try:
+                        out, wrong = c.call(tool, args, timeout=self.cfg["timing"].get("ask_timeout_s", 150)), None
+                        self.asks_down = False
+                        break
+                    except McpError as e:       # the service said that it is down: asked again. Silence is not that, and is kept as silence (D119, D141)
+                        outage = e.temporary and not str(e).startswith("no answer")
+                        if tries == 3 or self.asks_down or not outage or self.stopped.wait(min(e.retry_after or 3 * tries, 20)):
+                            self.asks_down = outage
+                            raise
+                    finally:
+                        c.close()
+                    if not self._still_allowed(key, address):
+                        return
         except Exception as e:      # told to the worker, whatever it is
             out, wrong = None, f"{type(e).__name__}: {e}"
         self.answers.put((key, address, args, out, wrong))
         self.inbox.wake()
+
+    def _leaves(self, key: str) -> None:
+        """Written over a connection of its own, before the question is asked."""
+        import sqlite3
+        db = sqlite3.connect(self.dir / "state.sqlite", isolation_level=None, timeout=30)
+        try:
+            db.execute("UPDATE sim_calls SET state='sent' WHERE key=?", (key,))
+        finally:
+            db.close()
 
     def _still_allowed(self, key: str, address: str) -> bool:
         """Looked at once more when the question really leaves: it may have waited behind others for a minute (D129). During a pause every question

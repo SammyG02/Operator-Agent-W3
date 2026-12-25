@@ -1,0 +1,293 @@
+"""Crashes, outages and waiting in the practice market: what a tester broke on 25 Dec, each through the whole system (D139 to D141)."""
+
+import sqlite3
+import threading
+import time
+
+import fake_market as fm
+import pytest
+import yaml
+from fake_market import CHANGE, MAIL
+from test_market import Market, Play, Team, heard, until
+from test_review import ORDER, asks, start  # noqa: F401  (start is a fixture)
+
+from opagent.registry import DEFAULT_REGISTRY_DIR
+
+
+def q(r, sql, *a):
+    db = sqlite3.connect(f"file:{r.session.dir / 'state.sqlite'}?mode=ro", uri=True, timeout=5)
+    try:
+        return db.execute(sql, a).fetchall()
+    finally:
+        db.close()
+
+
+def ev(r, eid, kind, hour, payload=None):
+    return r.sim.event(eid, kind, r.at(hour), payload or {}, wait=False)
+
+
+def mail(r, who, eid, hour, body, **kw):
+    return ev(r, eid, "mail.received", hour, {**MAIL[who], "body": body, "subject": "Hello", **kw})
+
+
+def back_up(r):
+    r.down()
+    r.up()
+    assert until(lambda: r.session.ready, 15)
+
+
+def fresh(tmp_path, w):
+    r = Play(tmp_path, world=w, model=Team())
+    r.door.cfg["goes_alone"] = yaml.safe_load((DEFAULT_REGISTRY_DIR / "simhours.yaml").read_text())["goes_alone"]
+    return r
+
+
+def quick(r, seconds=3):
+    r.door.cfg["timing"]["retry_s"] = seconds
+    r.session.cfg["timing"]["retry_s"] = seconds
+    return r
+
+
+# ---- an order whose answer was lost (D139) ----------------------------------------------------------------------------
+def test_a_lost_answer_and_a_new_price_make_one_order(start):
+    w = Market()
+    r = start(w)
+    w.lose = {"crm_submit_delivery_order"}
+    mail(r, "p1", "o", 9, ORDER)
+    assert until(lambda: w.orders)
+    ev(r, "ch", "owner.changed", 10, CHANGE)
+    assert until(lambda: q(r, "SELECT 1 FROM pipeline WHERE prospect='p1' AND stage='pilot_ordered'"), 25)
+    r.say_yes(hour=12)
+    assert r.idle() and [o["price_cents"] for o in w.orders] == [400000]
+    assert len(r.did("crm_submit_delivery_order")) == 1
+    assert not any("NOT placed" in n[0] for n in q(r, "SELECT value FROM memory WHERE kind='owner_notice'"))
+
+
+def test_a_lost_answer_and_an_opt_out_tell_the_owner_the_truth(start):
+    w = Market()
+    r = start(w)
+    w.lose = {"crm_submit_delivery_order"}
+    mail(r, "p1", "o", 9, ORDER)
+    assert until(lambda: w.orders)
+    mail(r, "p1", "x", 10, "Please do not contact me again.")
+    assert until(lambda: w.opted) and until(lambda: not q(r, "SELECT 1 FROM outbox WHERE state='claimed'"), 25)
+    assert r.idle() and len(w.orders) == 1
+    assert not any("NOT placed" in n[0] for n in q(r, "SELECT value FROM memory WHERE kind='owner_notice'"))
+
+
+def test_while_the_market_can_not_say_nothing_follows(start):
+    w = Market()
+    r = start(w)
+    w.lose, w.down = {"crm_submit_delivery_order"}, {"crm_get_delivery_order"}
+    mail(r, "p1", "o", 9, ORDER)
+    assert until(lambda: w.orders)
+    ev(r, "ch", "owner.changed", 10, CHANGE)
+    assert until(lambda: r.did("crm_get_delivery_order"), 25)
+    time.sleep(1)
+    assert len(w.orders) == 1 and q(r, "SELECT state FROM outbox WHERE kind='submit_order'") == [("claimed",)]
+    w.down = set()
+    quick(r)
+    assert until(lambda: q(r, "SELECT 1 FROM pipeline WHERE prospect='p1' AND stage='pilot_ordered'"), 25) and len(w.orders) == 1
+
+
+# ---- restarts (D140) --------------------------------------------------------------------------------------------------
+def test_a_waiting_mail_is_answered_after_a_restart_without_a_new_event(start):
+    w, m = Market(), Team()
+    r = start(w, m)
+    s, hit = r.session, threading.Event()
+
+    def die(agent, prompt):
+        if agent == "prospect" and not hit.is_set():
+            s.over.set()
+            hit.set()
+            raise RuntimeError("the process dies")
+    m.before = die
+    mail(r, "p1", "o", 9, ORDER)
+    assert until(hit.is_set)
+    before = s.clock
+    back_up(r)
+    assert r.session.clock == before and until(lambda: w.orders, 15) and len(w.sent) == 1
+
+
+def test_questions_that_never_left_are_asked_after_a_restart(tmp_path):
+    w, go = Market(), threading.Event()
+    real = w._ask_person
+    w._ask_person = lambda a: (go.wait(20), real(a))[1]
+    r = fresh(tmp_path, w)
+    try:
+        fm.start(r.sim)
+        assert until(lambda: r.did("ask_person")) and until(lambda: r.session.ready)
+        assert len(r.did("ask_person")) == 1
+        went = r.did("ask_person")[0]
+        r.down()
+        go.set()
+        r.up()
+        assert until(lambda: r.session.ready, 15) and until(lambda: len(r.did("ask_person")) == 4 and not r.session.asking)
+        all_of_them = [(a["persona_id"], a["question"]) for a in r.did("ask_person")]
+        assert len(all_of_them) == 4 and len(set(all_of_them)) == 4 and all_of_them.count((went["persona_id"], went["question"])) == 1
+    finally:
+        r.close()
+
+
+def test_a_call_booked_right_before_a_crash_is_still_told(start):
+    r = start()
+    s, hit = r.session, threading.Event()
+    real = s.store.outbox_done
+
+    def dies(key, *a):
+        if key.startswith("book_call"):
+            s.over.set()
+            hit.set()
+            raise RuntimeError("the process dies")
+        return real(key, *a)
+    s.store.outbox_done = dies
+    mail(r, "p1", "o", 9, "Ready to book a call.")
+    assert until(hit.is_set)
+    back_up(r)
+    assert until(lambda: q(r, "SELECT 1 FROM events WHERE id LIKE 'redraft:%:call:%'"), 15)
+    assert r.idle() and len(r.world.booked) == 1
+    assert len(q(r, "SELECT 1 FROM events WHERE id LIKE 'redraft:%:call:%'")) == 1
+
+
+# ---- plain orders keep their standing yes (D140) -----------------------------------------------------------------------
+def test_a_question_that_met_an_outage_is_asked_again(tmp_path):
+    w = Market()
+    r = fresh(tmp_path, w)
+    w.down = {"ask_person"}
+    try:
+        fm.start(r.sim)
+        assert until(lambda: r.did("ask_person"))
+        w.down = set()
+        assert until(lambda: r.session.ready) and heard(r)
+        mail(r, "p1", "o", 9, ORDER)
+        assert until(lambda: w.orders, 20) and not w.approvals
+    finally:
+        r.close()
+
+
+def test_a_question_nobody_answers_is_not_asked_again(start):
+    w = Market()
+    r = start(w)
+    w.suggests["p1_cto"] = ["What do you need?"]
+    r.session.cfg["timing"]["ask_timeout_s"] = 1
+    w.slow = {"ask_person": 3}
+    n = len(r.did("ask_person"))
+    mail(r, "p1", "o", 9, "Could you tell us more?")
+    assert until(lambda: len(r.did("ask_person")) > n)
+    time.sleep(6)
+    assert len(r.did("ask_person")) == n + 1
+
+
+@pytest.mark.parametrize("tool", ["world_channel_send", "calendar_book_call"])
+def test_an_order_survives_a_short_outage_without_a_question(start, tool):
+    w = Market()
+    r = quick(start(w))
+    w.down = {tool}
+    mail(r, "p1", "o", 9, "Ready to book a call and order Product A pilot for week-2." if tool == "calendar_book_call" else ORDER)
+    time.sleep(3)
+    w.down = set()
+    assert until(lambda: w.orders, 30), "\n".join(str(x) for x in [*q(r, "SELECT id,state,reasons,note FROM approvals"), *q(r, "SELECT id,type,state,at FROM events"), *q(r, "SELECT key,state,attempts FROM outbox"), *q(r, "SELECT prospect,stage,order_state FROM pipeline"), *[x["payload"]["text"] for x in w.sent], str(w.approvals)])
+    assert r.idle() and len(w.orders) == 1 and any("$4,000" in s["payload"]["text"] for s in w.sent)
+
+
+def test_a_pause_and_a_resume_change_no_rule(start):
+    w = Market()
+    r = start(w)
+    ev(r, "pz", "owner.changed", 8, {"new_rule": "Pause all work."})
+    assert until(lambda: r.session.store.killed())
+    n = len(r.did("ask_person"))
+    mail(r, "p1", "o", 9, ORDER)
+    time.sleep(1)
+    assert not w.orders and not w.sent and len(r.did("ask_person")) == n
+    ev(r, "rs", "owner.changed", 10, {"new_rule": "Resume the work."})
+    assert until(lambda: w.orders, 20) and not w.approvals
+    assert any(a["persona_id"] == "p1_cto" for a in r.did("ask_person"))
+
+
+@pytest.mark.parametrize("words", ["Resume the work, but no pilot starts in week 2.", "Resume. Every order needs my approval."])
+def test_a_rule_beside_a_resume_counts(start, words):
+    w = Market()
+    r = start(w)
+    ev(r, "pz", "owner.changed", 8, {"new_rule": "Pause all work."})
+    assert until(lambda: r.session.store.killed())
+    mail(r, "p1", "o", 9, ORDER)
+    ev(r, "rs", "owner.changed", 10, {"new_rule": words})
+    assert until(lambda: w.sent or w.approvals, 20)
+    time.sleep(1)
+    assert r.idle() and not w.orders
+
+
+def test_an_answer_the_market_blocks_is_written_once_more(start):
+    w = Market()
+    r = start(w)
+    w.blocks = "too many links"
+    mail(r, "p1", "o", 9, ORDER)
+    assert until(lambda: r.did("world_channel_send"))
+    w.blocks = None
+    assert until(lambda: w.orders, 20) and len(w.sent) == 1 and not w.approvals
+
+
+def test_an_answer_blocked_twice_goes_to_the_owner(start):
+    w = Market()
+    r = start(w)
+    w.blocks = "too many links"
+    mail(r, "p3", "o", 9, "Could you tell us more?")
+    assert until(lambda: q(r, "SELECT 1 FROM pipeline WHERE prospect='p3' AND stage='handed_to_owner'"), 20)
+    assert r.idle() and len(r.did("world_channel_send")) == 2 and not w.sent
+
+
+# ---- nobody waits for somebody else (D141) ------------------------------------------------------------------------------
+def test_an_order_does_not_wait_for_questions_to_other_customers(start):
+    w = Market()
+    w.suggests = {"p3_sec": ["What do you need?", "Who decides?"], "p2_ops": ["What tools do you use?", "What is slow today?"]}
+    r = start(w)
+    w.slow = {"ask_person": 4}
+    n = len(r.did("ask_person"))
+    mail(r, "p3", "b", 9, "Could you tell us more?")
+    mail(r, "p2", "c", 9, "Could you tell us more?")
+    assert until(lambda: len(r.did("ask_person")) > n)
+    t = time.monotonic()
+    mail(r, "p1", "a", 9, ORDER)
+    assert until(lambda: w.orders, 30) and time.monotonic() - t < 14
+    order = [a["persona_id"] for a in r.did("ask_person")[n:]]
+    assert order[1] == "p1_cto"         # it went ahead of the three that were waiting
+
+
+def test_a_hold_is_not_an_attempt(start):
+    w = Market()
+    r = start(w)
+    mail(r, "p1", "o", 9, ORDER + " Our CFO signs off on Fridays.")
+    assert until(lambda: any(a["subject"] == "pilot-p1" for a in w.approvals.values()), 15)
+    r.session._still_asking, real = lambda *a, **k: True, r.session._still_asking
+    aid = next(k for k, a in w.approvals.items() if a["subject"] == "pilot-p1")
+    w.approvals[aid]["status"] = "approved"
+    ev(r, "d", "approval.decided", 10, {"approval_id": aid, "status": "approved"})
+    for _ in range(80):
+        r.door.inbox.wake()
+        time.sleep(0.1)
+    assert q(r, "SELECT state, attempts FROM outbox WHERE kind='submit_order'") == [("claimed", 0)] and not w.orders
+    r.session._still_asking = real
+    assert until(lambda: w.orders, 15) and len(w.orders) == 1
+
+
+def test_an_opt_out_is_recorded_before_hanging_sends(start):
+    w = Market()
+    r = start(w)
+    r.session.cfg["timing"]["write_timeout_s"] = 2
+    w.slow = {"world_channel_send": 3}
+    for n, who in enumerate(("p1", "p3")):
+        mail(r, who, f"m{n}", 9, "Could you tell us more about it?")
+    time.sleep(6)
+    t = time.monotonic()
+    mail(r, "p2", "c", 10, "Unsubscribe")
+    assert until(lambda: w.opted, 20) and time.monotonic() - t < 5
+
+
+def test_an_unread_opt_out_is_read_when_the_outage_ends(start):
+    w = Market()
+    r = quick(start(w))
+    w.down = {"crm_list_leads"}
+    r.sim.event("n1", "mail.received", r.at(9), {"from_person": "new@corp.example", "body": "Please unsubscribe me.", "subject": "x"}, wait=False)
+    assert until(lambda: r.session.parked)
+    w.down = set()
+    assert until(lambda: q(r, "SELECT 1 FROM opt_outs WHERE address='new@corp.example'"), 20)

@@ -626,6 +626,14 @@ class Executor:
                 if call.args["slot"][11:16] not in told:
                     self._tell_time(prospect, call.args["slot"], now)
             unbooked = unbooked or (call.tool == "book_call" and "not booked:" in str(trace["actions"][-1]["outcome"]))
+        if self.direct and event_type == "reply_received" and prospect and not any(c.tool == "book_call" for _, c in todo):
+            # Code had booked their call when the process died: this second pass finds it booked, and they still do not know the time (D140).
+            said = " ".join(str(c.args.get("text", "")) for _, c in todo if c.tool in SENDS and isinstance(c.args, dict))
+            for r in self.store.db.execute("SELECT payload, result FROM outbox WHERE kind='book_call' AND state='done' AND key LIKE ? AND json_extract(payload,'$.prospect')=?",
+                                           (f"book_call:{prospect}:event:{event_id}%", prospect)).fetchall():
+                slot = json.loads(r["payload"]).get("slot") or ""
+                if json.loads(r["result"] or "{}").get("booked", True) and slot and slot[11:16] not in said:
+                    self._tell_time(prospect, slot, now)
         unusable = trace.get("unanswered") or (
             trace.get("invalid_calls") and all(a["outcome"].startswith("refused") for a in trace["actions"]))
         sends = [a for a in trace["actions"] if a["tool"] in SENDS]
@@ -929,9 +937,10 @@ class Executor:
         return ToolCall(c.tool, {**c.args, "text": said}) if said != text and re.search(r"[.!?]", said) else c
 
     def _say_price(self, calls: list[ToolCall], p: Any) -> list[ToolCall]:
-        """Nobody orders without having our price in writing (D119): the answer to an order names it, and code adds it when the model did not."""
+        """Nobody orders without having our price in writing (D119): the answer to an order names it, and code adds it when the model did not. Also a
+        later answer, when the first one never left (D140)."""
         entry = self.reg.products.get(p["product"] or "")
-        if entry is None or not entry.data["offer"].get("pilot") or not any(c.tool == "propose_pilot" for c in calls) \
+        if entry is None or not entry.data["offer"].get("pilot") or not (p["stage"] == "pilot_proposed" or any(c.tool == "propose_pilot" for c in calls)) \
                 or NO_PRICE not in (self.policy._told_another_price(p["prospect"], entry.data) or ""):
             return calls
         price = entry.data["offer"]["pilot"]["price"]
@@ -1412,6 +1421,7 @@ class Executor:
                 refusal = self._apply_effects(key, out.result or {}, at)
                 if refusal:
                     return refusal
+            self._blocked(out, payload, now)
             return f"{out.status}: {out.note}" if out.note else out.status
 
         if t == "record_opt_out":
@@ -1670,6 +1680,9 @@ class Executor:
                 return False, f"price(s) {gone} are no longer live"
             return True, ""
         outcomes = self.outbox.recover(_iso(now), allowed)
+        for o in outcomes:
+            if o.status == "failed":
+                self._blocked(o, json.loads(self.store.outbox_get(o.key)["payload"]), now)
         for a in stale:
             self._price_moved(a["tool"], a.get("prospect"), "", now)
         for ap_id, why in orders:
@@ -1870,6 +1883,19 @@ class Executor:
             self.mem.write("work", "owner", "owner_notice", f"order_not_placed:{ap_id}", f"The pilot order for {company} was NOT placed: {why}.",
                            source=ap_id, source_kind="system", at=_iso(now))
             return "the owner is told"
+
+    def _blocked(self, out: Any, payload: dict[str, Any], now: datetime) -> None:
+        """The market did not take the text of an answer: it is written once more with that reason in view, then it is the owner's (D141). A no to the
+        person, such as an opt-out or a limit, is no reason to write again."""
+        pr = payload.get("prospect")
+        if out.status != "failed" or payload.get("tool") not in ("send_reply", "quote_price") or "the market did not send it" not in out.note \
+                or re.search(r"opt|unsubscrib|limit|quota|stop|contact", out.note.split("the market did not send it", 1)[1], re.I) or not pr or self.store.prospect(pr) is None:
+            return
+        if "redraft:" in out.key:
+            if self.store.prospect(pr)["stage"] not in CLOSED:
+                self._to_owner(pr, _iso(now), f"two answers to them were not sent: {out.note}"[:300])
+        else:
+            self._write_again(Action(tool=payload["tool"], agent="prospect", prospect=pr, source_is_prospect_text=True), out.note[:300], now)
 
     def _write_again(self, action: Action, why: str, now: datetime) -> list[dict[str, Any]]:
         """An answer was not sent, but the person still waits for one (D79). Their latest message is answered once more,

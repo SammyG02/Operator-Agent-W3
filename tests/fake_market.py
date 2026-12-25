@@ -204,6 +204,10 @@ class Market(World):
         self.leads[a["lead_id"]]["stage"] = "pilot_ordered"
         return {"order_id": a["order_id"], "status": "submitted"}
 
+    def _crm_get_delivery_order(self, a):
+        o = next((o for o in self.orders if o["order_id"] == a["order_id"]), None)
+        return {"order": {**o, "status": "submitted"}} if o else Error(error="not_found", message=f"no delivery order {a['order_id']}")
+
     def _teamchat_request_approval(self, a):
         aid = f"apr-{len(self.approvals) + 1}"
         self.approvals[aid] = {**a, "status": "pending"}

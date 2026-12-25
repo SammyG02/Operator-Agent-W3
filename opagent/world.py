@@ -19,7 +19,7 @@ import yaml
 
 from . import pages
 from .mcpclient import McpClient, McpError
-from .outbox import TransientError
+from .outbox import Held, TransientError
 from .store import Store
 
 SETTINGS = "simhours.yaml"
@@ -225,7 +225,7 @@ class World:
         keyed = any(args.get(n) == sent_key for n in self.cfg["args"]["key"])
         with self.lock:
             if why := self.gate({"role": role, **values}):
-                raise TransientError(f"held: {why}")
+                raise Held(f"held: {why}")
             before = db.execute("SELECT state FROM sim_calls WHERE key=?", (key,)).fetchone()
             if before is not None and not keyed:
                 return self._unknown(role, tool, key)   # it was sent before a crash, and the world cannot tell repeats
@@ -431,10 +431,30 @@ class Delivery:
     def lookup(self, kind: str, key: str) -> dict[str, Any] | None:
         """What came of this order before a crash, read exactly as the first time: a no stays a no (D133)."""
         out = self.w.done(key)
-        if out is None:
+        if out is None and (out := self._standing(key)) is None:
             return None
         r = self.w.store.db.execute("SELECT payload FROM outbox WHERE key=?", (key,)).fetchone()
         return self._result(out, json.loads(r["payload"]) if r is not None else {})
+
+    def _standing(self, key: str) -> Any:
+        """An order that was sent and never answered is looked up by its id before anything else is decided about it (D139). None: the market has
+        no such order. When the market can not say, nobody else can either, so it waits."""
+        w = self.w
+        r = w.store.db.execute("SELECT args FROM sim_calls WHERE key=? AND state='sent'", (key,)).fetchone()
+        oid = pick(json.loads(r["args"]), *w.cfg["args"]["order_id"]) if r is not None else None
+        if oid is None or not w.has("order_status"):
+            return None
+        try:
+            got = w.read("order_status", order_id=oid)
+        except Refused as e:
+            if re.search(r"not[ _]?found|unknown|no such|does ?n[o']t exist|no (?:delivery )?order", str(e), re.I):
+                return None
+            raise TransientError(f"nobody can say whether order {oid} stands: {e}") from None
+        o = {**got, **got["order"]} if isinstance(got, dict) and isinstance(got.get("order"), dict) else got
+        if not isinstance(o, dict) or not pick(o, "status", "state"):
+            return None
+        w.store.db.execute("UPDATE sim_calls SET state='done', result=? WHERE key=?", (json.dumps(o, default=str), key))
+        return o
 
     def _result(self, out: Any, payload: dict[str, Any]) -> dict[str, Any]:
         if why := said_no(out, "accepted", "ok"):

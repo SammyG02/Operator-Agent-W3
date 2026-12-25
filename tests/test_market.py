@@ -114,7 +114,7 @@ def heard(r, wait=15):
     def read():
         db = sqlite3.connect(f"file:{r.session.dir / 'state.sqlite'}?mode=ro", uri=True, timeout=5)
         try:
-            return not db.execute("SELECT 1 FROM sim_calls WHERE role='ask_person' AND state='sent'").fetchone() and not db.execute(
+            return not db.execute("SELECT 1 FROM sim_calls WHERE role='ask_person' AND state IN ('queued','sent')").fetchone() and not db.execute(
                 "SELECT 1 FROM events WHERE type='owner_people_reply' AND state='new'").fetchone()
         finally:
             db.close()
@@ -846,6 +846,7 @@ def test_somebody_who_was_asked_and_did_not_answer_leaves_the_order_to_the_owner
     w = Market(people=[OPS])
     w.down = {"ask_person"}
     r = ordered(play, "Order the pilot for week 2.", world=w)
+    assert until(lambda: r.world.approvals, 25)        # an outage is tried three times first (D141)
     assert r.world.orders == [] and [a["subject"] for a in r.world.approvals.values()] == ["pilot-p1"]
 
 

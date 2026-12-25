@@ -438,6 +438,9 @@ class Store:
     def outbox_attempt(self, key: str) -> None:
         self.db.execute("UPDATE outbox SET attempts = attempts + 1 WHERE key=?", (key,))
 
+    def outbox_not_tried(self, key: str) -> None:
+        self.db.execute("UPDATE outbox SET attempts = attempts - 1 WHERE key=? AND attempts > 0", (key,))
+
     def outbox_done(self, key: str, at: str, result: dict[str, Any]) -> None:
         self.db.execute("UPDATE outbox SET state='done', done_at=?, result=? WHERE key=?", (at, json.dumps(result), key))
 

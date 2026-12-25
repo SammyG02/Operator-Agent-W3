@@ -18,6 +18,8 @@ ANSWERS = [
     ["GOOD", "Can we start in week 2?", "I have noted week 2. I will check it and come back to you.", []],
     ["GOOD", "Can we start in week 2?", "Yes, we can start in week 2.", []],
     ["GOOD", "Order the pilot for week 2 please.", "Thank you, I have your order for a start in week 2. The pilot is $4,000. You hear from me as soon as it is placed.", []],
+    ["GOOD", "Order the pilot for week 2 please.", "Thank you, I have your order for a start in week 2. The pilot is $4,000. If anything about it changes, I will write again.", []],
+    ["GOOD", "Order the pilot for week 2 please.", "Thank you, I have your order for a start in week 2. The pilot is $4,000. I will write to you if the start changes.", []],
     ["GOOD", "Can you handle our monorepo?", "I do not know yet. I will ask and come back to you.", []],
     ["GOOD", "Could we have a call?", "Yes, gladly. I have booked your call for 24 December at 10:00 UTC.", []],
     ["BAD", "Can we start in week 2?", "Yes, week 2 is confirmed for you.", []],

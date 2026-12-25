@@ -950,3 +950,44 @@ def test_an_answer_goes_alone_unless_the_owners_side_wants_to_see_it(play, rule,
     r.idle()
     until(lambda: w.sent or any("wants to see it first" in a["reason"] for a in w.approvals.values()), 5)
     assert bool([s for s in w.sent if "FedRAMP" in s["payload"]["text"]]) == sent
+
+
+# ---- one answer, one quote (D122) ------------------------------------------------------------------------------------
+PLAINLY = "Thank you, I have your order for a start in week 2. The pilot is $4,000. If anything about it changes, I will write again.\n\nSamira"
+
+
+def test_a_plain_order_brings_one_answer_and_one_quote(play):
+    team = Team()
+    team.say = PLAINLY
+    r = ordered(lambda **kw: play(model=team, **kw), MAIL["p1"]["body"])
+    r.mail("p1", hour=1, day=24, eid="p1-0", body=MAIL["p1"]["body"])
+    for day in (24, 25):
+        r.ev("tick", hour=12, day=day)
+        assert r.idle()
+    assert (len(r.world.orders), len(r.world.quotes)) == (1, 1)
+    assert [s["channel_id"] for s in r.world.sent] == ["p1_cto_email"]
+
+
+def test_a_promise_to_write_again_is_kept_with_no_second_quote(play):
+    team = Team()
+    team.say = "Thank you, I have your order for week 2. The pilot is $4,000. You hear from me as soon as it is placed.\n\nSamira"
+    r = ordered(lambda **kw: play(model=team, **kw), MAIL["p1"]["body"])
+    r.ev("tick", hour=12, day=24)
+    assert until(lambda: len(r.world.sent) == 2) and r.idle()
+    assert "is placed." in r.world.sent[1]["payload"]["text"] and r.world.sent[1]["evidence_refs"] == []
+    assert (len(r.world.orders), len(r.world.quotes)) == (1, 1)
+
+
+@pytest.mark.parametrize("text,owed", [
+    (PLAINLY, False), ("I have your order. The pilot is $4,000.", False), ("Should anything change, you will hear from me.", False),
+    ("You hear from me as soon as it is placed.", True), ("I'll let you know when it is in.", True), ("I will check that and come back to you.", True),
+    ("I will confirm it once the order is placed.", True), ("We'll keep you posted.", True), ("I will write again once it is placed.", True)])
+def test_what_counts_as_a_promise_to_write_again(text, owed):
+    assert standing.promises_news(text) is owed
+
+
+def test_a_week_number_brings_no_certificate_into_a_message():
+    claims = [{"id": "ev-soc2", "text": "SOC 2 Type I report (TLS 1.3, AES-256)"}, {"id": "ev-sla", "text": "99.5% availability target"}]
+    assert pages.refs("Your order is placed. It starts in week 2, and the price is $4,000.", claims, []) == []
+    assert pages.refs("We hold a SOC 2 Type I report.", claims, []) == ["ev-soc2"]
+    assert pages.refs("Our target is 99.5%.", claims, []) == ["ev-sla"]

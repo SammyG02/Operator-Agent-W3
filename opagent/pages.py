@@ -130,8 +130,9 @@ def lacks(text: str, claims: list[str], limits: list[str]) -> tuple[str, bool] |
 
 
 def refs(text: str, claims: list[dict[str, Any]], cited: list[str]) -> list[str]:
-    """The evidence behind a message: what the writer cited, and every claim whose exact words stand in it."""
-    said = _marks(text)
+    """The evidence behind a message: what the writer cited, and every claim whose exact words stand in it. A bare figure names nothing: "week 2"
+    brought the SOC 2 report into a message about an order (D122)."""
+    said = {m for m in _marks(text) if not m.isdigit()}
     return [c["id"] for c in claims if c["id"] in cited or _marks(c["text"]) & said]
 
 

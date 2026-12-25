@@ -352,7 +352,7 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
             continue
         if new := [w for w in dict.fromkeys(words) if _stem(w) not in _EVERYDAY_STEMS | named | entry and not (_AMOUNT.search(s) and _stem(w) in _COST)]:
             return f"it says something about us that the offer does not ('{short}': {', '.join(new)[:80]})"
-        if _REACH.search(s):
+        if _REACH.search(re.sub(r"\bif anything\b", "if something", s, flags=re.I)):      # "if anything changes" promises nothing (D122)
             return f"it promises more than the offer says ('{short}')"
     return None
 

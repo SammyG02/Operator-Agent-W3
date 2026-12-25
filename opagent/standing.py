@@ -67,3 +67,12 @@ _HOLDS = re.compile(r"\b(?:if|unless|but|provided|assuming|once|after|until|till
 def holds_back(text: str) -> str | None:
     """The sentence of a customer that may put a condition on their order or take it back. Wrong too often is fine: then the owner is asked."""
     return next((s for s in _sentences(text) if _HOLDS.search(s)), None)
+
+
+_NEWS = re.compile(r"\b(?:hear (?:back )?from (?:me|us)|(?:write|get back|come back|be back|return|report back)\b(?: to you)?|let you know|keep you (?:posted|updated|informed)|"
+                   r"(?:confirm|tell you|update you|send you)\b[^.!?]*\b(?:once|when|as soon as|after)|(?:once|when|as soon as) (?:it|that|this|your order|the order)(?:'s| is| has been) (?:placed|confirmed|in))", re.I)
+
+
+def promises_news(text: str) -> bool:
+    """Our own message promises to write again, whatever happens. "If anything changes, I will write" promises nothing when nothing changes (D122)."""
+    return any(_NEWS.search(s) and not re.search(r"\b(?:if|should|unless|in case)\b", s, re.I) for s in re.split(r"(?<=[.!?])\s+|\n+", text.replace("\u2019", "'")))

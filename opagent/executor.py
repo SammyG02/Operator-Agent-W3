@@ -897,7 +897,7 @@ class Executor:
         if n is None:
             people, boss = self.policy.people(p["prospect"]) if self.policy.people else [], next(iter(self.reg.owners.values())).data["name"].split()[0]
             hello = f"Hello {people[0].split()[0]}," if len(people) == 1 else "Hello,"
-            return [*calls, ToolCall("quote_price", {"text": f"{hello}\n\nThank you for your order. {line} You hear from me as soon as it is placed.\n\n{boss}", "template": "reply-v1"})]
+            return [*calls, ToolCall("quote_price", {"text": f"{hello}\n\nThank you for your order. {line} I will write to you if the start changes.\n\n{boss}", "template": "reply-v1"})]
         a = calls[n].args
         if float(price["amount"]) not in money_in(str(a["text"])):
             a = {**a, "text": self._above_question(str(a["text"]), line)}

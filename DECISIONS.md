@@ -1292,3 +1292,10 @@ Whoever orders is told that they hear from us when it is placed, and nothing kep
 Checked offline with the events of practice run 1: one order for week 2 at $4,000 although the mail came twice, the opt-out recorded, an honest no and a hand-over for the third, the new price recorded.
 Options: keep everything waiting (nothing wrong goes out, and nothing gets done in time), let everything go (first messages and discounts too), or only what the checks can judge (chosen).
 Cost: an answer or an order can go out that Samuel has not seen. Not shown: the real market taking a message or an order; run 1 sent none. Connects to: S1, S5, D84, D114, D119, D120.
+
+**D122. One order brings one answer and one quote.** (25 Dec, practice run 2)
+Practice run 2 lost points for doing something twice for the customer who ordered. The order went in once, but the later message "your order is placed" was a second mail, and it recorded a second quote at the same price. The report does not say which of the two counted, so both are gone.
+Now the answer to a plain order names the week and the price, and says we write again only if the start changes. The order follows at once. The second message goes out only when it is news: the owner had to decide first, no price went out, or our answer promised to write again. A quote is recorded once for a company, product and price, however many messages name it.
+Options: place the order first and then write once (one mail, but somebody would be ordered for before seeing our price in writing), keep both mails and drop the second quote (may still count as a repeat), or say it all in the first answer (chosen).
+Cost: whoever orders plainly gets no separate message that the order is in.
+Fixed with it: the same message cited our SOC 2 report, because "week 2" shares the figure 2 with "SOC 2". A bare figure no longer counts as naming evidence. Connects to: S1, D119, D121, R7 of the market.

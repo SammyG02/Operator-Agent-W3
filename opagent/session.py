@@ -998,9 +998,20 @@ class Session:
         hello = f"Hello {people[0].split()[0]}," if len(people) == 1 else "Hello,"
         return f"{hello}\n\nYour order for the {entry.data['name']} pilot is placed. It starts in week {week.group(1)}{price}.\n\n{self.business['owner'].split()[0]}"
 
+    def _owed_news(self, pid: str) -> bool:
+        """Whether a message that the order is placed tells them anything (D122). Our answer to a plain order names the week and the price, and the
+        order follows at once: a second mail would only repeat it. It is owed when the owner had to decide first, when no answer of ours went out
+        with the price, or when an answer promised to write again."""
+        dec = self.store.db.execute("SELECT 1 FROM events WHERE type='owner_decision' AND json_extract(data,'$.note')=? AND json_extract(data,'$.approval') IN "
+                                    "(SELECT id FROM approvals WHERE json_extract(proposal,'$.prospect')=? AND json_extract(proposal,'$.tool')='submit_order')",
+                                    (STANDING, pid)).fetchone()
+        ours = [str(r["text"] or "") for r in self.store.db.execute("SELECT json_extract(payload,'$.text') AS text FROM outbox WHERE state='done' AND "
+                "json_extract(payload,'$.prospect')=? AND json_extract(payload,'$.tool') IN ('send_reply','quote_price')", (pid,))]
+        return dec is None or not any(money_in(t) for t in ours) or any(standing.promises_news(t) for t in ours)
+
     def _tell_placed(self) -> bool:
-        """Whoever ordered was told "you hear from me as soon as it is placed": code keeps that promise, once, in fixed words with the terms of the
-        order itself, and without the model (D121)."""
+        """Whoever ordered and is owed the news hears once that their order is placed, in fixed words with the terms of the order itself, and
+        without the model (D121, D122)."""
         if not {"submit_order", "quote_price"} <= set(self.cfg.get("goes_alone") or []) or self.store.killed():
             return False
         told = False
@@ -1010,6 +1021,9 @@ class Session:
                 continue
             text = self._placed_words(p)
             if text is None:
+                continue
+            if not self._owed_news(pid):
+                self.world.link("order_told", pid, "not needed")
                 continue
             action = Action(tool="quote_price", agent="prospect", prospect=pid, product=p["product"], to=p["contact"], to_timezone=p["timezone"], text=text, template="reply-v1")
             d = self.policy.decide(action, self.clock)
@@ -1153,8 +1167,12 @@ class Session:
                     w.link("quote", r["key"], "done")
                     continue
                 pilot = (self._pilot_cents(p["product"]) or 0) / 100
-                self._once("quote", r["key"], "quote", prospect=w.linked("prospect", ours=p["prospect"]), product=w.linked("product", ours=p["product"] or "") or p["product"],
-                           cents=round((pilot if pilot in amounts else amounts[0]) * 100), percent=0, approval_id=w.approval_for(r["key"]) or "")
+                cents = round((pilot if pilot in amounts else amounts[0]) * 100)
+                same = f"{p['prospect']}:{p['product']}:{cents}"        # the same price in a second message is the same quote (D122)
+                if w.linked("quote", ours=same) is None and self._once("quote", same, "quote", prospect=w.linked("prospect", ours=p["prospect"]), product=w.linked("product", ours=p["product"] or "") or p["product"],
+                              cents=cents, percent=0, approval_id=w.approval_for(r["key"]) or "") is None:
+                    continue
+                w.link("quote", r["key"], "done")
         for ours in self._open_links("discount") if w.has("discount") else []:
             pid, _, pct = ours.rpartition(":")
             p = self.store.prospect(pid)

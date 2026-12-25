@@ -1009,13 +1009,25 @@ def test_each_question_goes_to_the_person_whose_work_it_is(play):
     w = Market(people=[OPS, FINANCE])
     w.suggests = {"p_owner": ["What does this rehearsal test?"], "p1_cto": ["Are you ready for a pilot?"]}
     w.said["p_owner"] = {"rehearsal": "Keep every order at the listed price.", "": "Nothing more than the brief."}
-    r = play(world=w).open()
+    r = play(world=w)
+    fm.start(r.sim)
     assert heard(r)
     assert asked(w, "p_owner")[0] == "What does this rehearsal test?" and learned(r, "listed price")
     assert any("weeks" in q for q in asked(w, "owner_ops")) and any("invoices" in q for q in asked(w, "owner_finance"))
     assert not any("invoices" in q or "weeks" in q for q in asked(w, "p_owner")) and max(len(a["question"]) for a in w.asked) < 100
     assert not asked(w, "p1_cto")          # nobody who has not written to us is asked anything
-    assert memory(r, "rule_learned").count("Nothing more than the brief.") == 1
+    assert learned(r, "Nothing more than") and memory(r, "rule_learned").count("Nothing more than the brief.") == 1
+
+
+def test_the_same_answer_twice_in_a_row_is_one_rule(play):
+    r = play().open()
+    assert heard(r)
+    s = r.session
+    s.stopped.set()
+    s.thread.join(10)
+    for n in range(2):
+        s._person_answered("p-owner@world.sandbox.test", "Invoices go out on Fridays.", f"k{n}")
+    assert len([e for e in s.store.pending_events("2099") if "Fridays" in e["data"]]) == 1
 
 
 def test_a_customer_who_writes_is_asked_once_and_one_who_wants_out_never(play):

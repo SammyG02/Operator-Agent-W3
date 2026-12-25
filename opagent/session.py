@@ -826,7 +826,8 @@ class Session:
 
     def _person_answered(self, address: str, text: str, mid: str | None = None) -> None:
         """One of the owner's own people: a business rule, never mixed with what prospects write. The same words again are no second rule."""
-        if any(e.value == text and e.source.startswith(address) for e in self.mem.current("business", "business", "rule_learned")):
+        if any(e.value == text and e.source.startswith(address) for e in self.mem.current("business", "business", "rule_learned")) or self.store.db.execute(
+                "SELECT 1 FROM events WHERE type='owner_people_reply' AND state='new' AND json_extract(data,'$.from')=? AND json_extract(data,'$.text')=?", (address, text)).fetchone():
             return
         ref = mid or hashlib.sha256(text.encode()).hexdigest()[:12]
         self.ex.receive(f"owner-people:{address}:{ref}", "owner_people_reply", self.clock,

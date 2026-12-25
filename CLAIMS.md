@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v28.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v28.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v28.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v28.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v29.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v29.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v29.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v29.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -124,8 +124,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v28 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v28.md` marks it.
+33. **One eval shows nothing on one seed.** In v29 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v29.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free

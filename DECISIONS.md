@@ -1284,3 +1284,11 @@ The writer hears the reason and may write once more; then the owner decides. Hon
 Measured: 66 answers with their questions, 30 true and 36 false. All true ones go and all false ones wait. 26 of them were written after the checks; at first none of the 14 false ones passed, and 5 of the 12 true ones were still held, which was then mended.
 Options: every answer waits (safe, but customers wait for days), let a second model judge (more requests, and it can be talked into a yes), or read the claims by code (chosen).
 Cost: English only, and a false claim in words we did not think of can still pass when the evidence does not name it. Connects to: S1, S5, D84, D96, D100, D114.
+
+**D121. In Sim Hours, answers, the price in force and plain orders go out without a separate yes; this is now switched on.** (25 Dec)
+Samuel decided it. The setting is `goes_alone: [send_reply, quote_price, submit_order]` in `registries/simhours.yaml`, which only a Sim Hours run reads. In our own system new wording, prices and pilot orders still wait for him, as the brief says.
+What still waits: first messages, until Samuel has read their wording; discounts and special terms, always. A rule of the market's owner or their people that wants to see messages first beats the setting, also when it comes in the middle of a run.
+Whoever orders is told that they hear from us when it is placed, and nothing kept that promise. Now code sends that one message, in fixed words, from the order as the market took it. It needs no model request. If the price has changed since, the message leaves it out. The owner's rule on spacing holds for it too, so it goes out the next day, or sooner when they write.
+Checked offline with the events of practice run 1: one order for week 2 at $4,000 although the mail came twice, the opt-out recorded, an honest no and a hand-over for the third, the new price recorded.
+Options: keep everything waiting (nothing wrong goes out, and nothing gets done in time), let everything go (first messages and discounts too), or only what the checks can judge (chosen).
+Cost: an answer or an order can go out that Samuel has not seen. Not shown: the real market taking a message or an order; run 1 sent none. Connects to: S1, S5, D84, D114, D119, D120.

@@ -182,6 +182,8 @@ class Policy:
         self.mem = Memory(store)      # made once: making one ends an open transaction
         self.before = before  # "S2": the weak version, for the before/after eval only (D11, D49)
         self.people: Any = lambda prospect: []      # names of people at a team that their address does not show
+        self.own_message: Any = None    # the one text that code itself writes from the records: that their order is placed (D121)
+        self.asks_first: Any = None     # a rule of the owner's side that wants to see this kind of message first (D121)
         self.week_check: Any = None     # what a message says about a start that is not settled (D120)
         self.order_check: Any = None    # why no order may be placed for a team now, where a market asks for a start week (D114)
 
@@ -298,6 +300,9 @@ class Policy:
         # An owner may let plain messages go out alone (D84). Everything below still applies to them: prices, discounts,
         # promises, unsupported figures and tricks wait whatever this says.
         alone = action.tool in owner.get("sends_alone", []) and not action.suspicious
+        if alone and self.asks_first and (rule := self.asks_first(action.tool)):       # said later than the setting, and stronger (D121)
+            alone = False
+            up("wait_for_approval", f"your side wants to see it first: \"{rule[:200]}\"")
         if action.source_is_prospect_text and action.tool not in ("record_opt_out", "ask_owner_people") and not alone:
             up("wait_for_approval", "the request came from a prospect's message, not from the owner", "prospect_text_is_data")
 
@@ -520,6 +525,8 @@ class Policy:
         owner = next(iter(self.reg.owners.values())).data
         if action.tool not in owner.get("sends_alone", []) or action.suspicious or not action.text:
             return None
+        if self.own_message and action.text == self.own_message(action.prospect):
+            return None         # word for word what the order in our records says; every other check still runs
         entry = self.reg.products.get(action.product or "")
         theirs = "\n".join(self.store.messages_from(action.prospect)) if action.prospect else ""
         own, names, words = plain.own_sentences(entry.data if entry else {}), self._names(action, owner), guard.own_words(entry.data if entry else None)

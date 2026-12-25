@@ -335,6 +335,8 @@ class Session:
             self.ex.week_note = lambda pid: self._week_in_doubt(pid)[1]
             self.ex.names = [n for p in self._all_products() for n in (p["name"], p.get("called"), p["their_id"]) if n]
             self.policy.order_check, self.policy.week_check = self._order_check, self._week_promised
+            self.policy.own_message = lambda pid: self._placed_words(self.store.prospect(pid)) if pid else None
+            self.policy.asks_first = lambda tool: standing.asks_to_see(self._said(), price=tool == "quote_price")
             self.ex.says_price = "submit_order" in (self.cfg.get("goes_alone") or [])
 
     # ---- facts of this market for the agents' checks (D114) --------------------------------------------------------
@@ -925,7 +927,7 @@ class Session:
             if a["tool"] == "submit_order" and (why := self.policy.order_check(a.get("prospect"))):
                 self.ex._order_back(ap["id"], why, now)
         ran = bool(self.ex.run_pending(now, limit=1)) or bool(self.store.pending_events(now.isoformat()) and not self.store.killed())
-        ran |= self._standing_yes()
+        ran |= self._standing_yes() | self._tell_placed()
         self._ask_approvals()
         self._sync()
         return ran
@@ -978,6 +980,50 @@ class Session:
             if self._why_ask(ap) is None:
                 gave |= bool(self.ex.receive(f"dec:{ap['id']}", "owner_decision", self.clock, {"approval": ap["id"], "approved": True, "by": "samuel", "note": STANDING}, self.clock))
         return gave
+
+    def _placed_words(self, p: Any) -> str | None:
+        """The one message that says an order is placed, from the order as the market took it; None when no order stands. The price is left out when
+        it has changed since: the old one may not be quoted any more, and the new one is not theirs."""
+        entry = self.reg.products.get((p["product"] if p else None) or "")
+        if entry is None or p["stage"] != "pilot_ordered" or not p["order_state"] or p["order_state"] in FAILED:
+            return None
+        theirs = self.world.linked("prospect", ours=p["prospect"])
+        sent = next((a for r in self.store.db.execute("SELECT args FROM sim_calls WHERE role='order_submit' AND state='done' ORDER BY rowid DESC") if theirs in (a := json.loads(r["args"])).values()), None)
+        week = re.fullmatch(r"week-(\d+)", str((sent or {}).get("start_week") or ""))
+        if week is None:
+            return None
+        cents = next((v for k, v in sent.items() if "cents" in k and isinstance(v, int)), None)
+        price = f", and the price is ${cents / 100:,.0f}" if cents and cents == self._pilot_cents(p["product"]) else ""
+        people = self.policy.people(p["prospect"]) if self.policy.people else []
+        hello = f"Hello {people[0].split()[0]}," if len(people) == 1 else "Hello,"
+        return f"{hello}\n\nYour order for the {entry.data['name']} pilot is placed. It starts in week {week.group(1)}{price}.\n\n{self.business['owner'].split()[0]}"
+
+    def _tell_placed(self) -> bool:
+        """Whoever ordered was told "you hear from me as soon as it is placed": code keeps that promise, once, in fixed words with the terms of the
+        order itself, and without the model (D121)."""
+        if not {"submit_order", "quote_price"} <= set(self.cfg.get("goes_alone") or []) or self.store.killed():
+            return False
+        told = False
+        for p in self.store.pipeline():
+            pid = p["prospect"]
+            if p["stage"] != "pilot_ordered" or not p["order_state"] or p["order_state"] in FAILED or self.world.linked("order_told", ours=pid):
+                continue
+            text = self._placed_words(p)
+            if text is None:
+                continue
+            action = Action(tool="quote_price", agent="prospect", prospect=pid, product=p["product"], to=p["contact"], to_timezone=p["timezone"], text=text, template="reply-v1")
+            d = self.policy.decide(action, self.clock)
+            if d.allowed_now:
+                out = self.ex._carry_out(action, d, make_key("send_message", pid, "order-placed"), self.clock, source="session", source_kind="system")
+                if out.startswith(("retry_later", "in_progress")):
+                    continue        # an outage: the same key is tried again
+                told = True
+            elif d.deferred:
+                continue
+            else:
+                self._notice(f"order-told:{pid}", f"{p['company']} was not told that their order is placed: {'; '.join(d.reasons)[:200]}")
+            self.world.link("order_told", pid, "yes")
+        return told
 
     def _ask_approvals(self) -> None:
         if not self.store.approvals_waiting() or self.store.killed():

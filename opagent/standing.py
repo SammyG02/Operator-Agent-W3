@@ -42,6 +42,24 @@ def asks_approval(said: list[str]) -> str | None:
     return None
 
 
+_SEE = re.compile(r"\b(?:show|send|run|pass) (?:it |them |\w+ ){0,4}?(?:by |to |past )?(?:me|us|the owner)\b|\b(?:i|we) (?:want|need|have|must|like|would like|wish) to (?:see|read|check|review|approve)\b"
+                  r"|\b(?:reviewed|checked|seen|read) by (?:me|us|the owner)\b|\bwithout (?:asking|showing) (?:me|us|the owner)\b", re.I)
+_MESSAGES = re.compile(r"\b(?:messages?|e-?mails?|mails?|repl(?:y|ies)|answers?|texts?|wording|writes?|writing|contact\w*|outreach|everything|anything|nothing)\b", re.I)
+_PRICES = re.compile(r"\b(?:prices?|quotes?|quoting|quotations?)\b", re.I)
+
+
+def asks_to_see(said: list[str], price: bool = False) -> str | None:
+    """The sentence in which the owner's side wants to see answers before they go out (`price`: or prices), or None (D121). Discounts and first
+    messages wait anyway, so a sentence about those alone changes nothing."""
+    for s in (s for t in said for s in _sentences(t)):
+        rest = _NOT_NEEDED.sub(" ", re.sub(r"\bapproval[ _](?:requests?|ids?|queue)\b", " ", s, flags=re.I))
+        if not (_ASKS.search(rest) or _SEE.search(rest)) or re.search(r"\b(?:first|cold|opening|new) (?:messages?|e-?mails?|mails?|templates?|outreach)\b|\btemplates?\b", rest, re.I):
+            continue
+        if (_MESSAGES.search(rest) or price and _PRICES.search(rest)) and not _ONLY_DISCOUNT.search(rest):
+            return s
+    return None
+
+
 _HOLDS = re.compile(r"\b(?:if|unless|but|provided|assuming|once|after|until|till|before|not|no|never|cannot|wait|hold|pause|postpone|delay\w*|subject to|depend\w*|condition\w*|approval|board|legal|contract|"
                     r"terms|budget|cfo|boss|colleague|cheaper|lower|discount|instead|maybe|perhaps|might|probably|except|only|cancel\w*|sorry)\b|n't\b", re.I)
 

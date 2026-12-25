@@ -1201,10 +1201,12 @@ Lesson: saving a promise is not keeping it. Ask who reads it at the moment it ma
 
 **D111. A no counts for the person who said it; between two colleagues the owner decides.** (25 Dec)
 Samuel asked the group what to do when one colleague says "not interested" and another wants to buy. Played on our code: when the buyer wrote first and a known colleague then said no, the deal was closed and the owner was not told.
-Now (`opagent/voices.py`): when somebody we know there has plainly shown interest, a colleague's no is kept for that colleague only. Nobody writes to them any more without the owner, the deal stays open with the other one, and the owner gets both messages. No price, call or order goes out before the owner has said yes with both in view; an order that already waited comes back with the no.
-The same when the no came first. A trick, an automatic note, a plain "thanks" or a stranger is no second voice.
+Now (`opagent/voices.py`): when somebody we know there has plainly shown interest, a colleague's no is kept for that colleague only. Nobody writes to them any more without the owner, the deal stays open with the other one, and the owner gets both messages. Nothing goes out to that company before the owner has said yes with both in view; an order that already waited comes back with the no.
+The same when the no came first. When code reads no clear wish in what a colleague wrote, the deal closes or stays closed, and the owner still gets their words. A trick, an automatic note, a plain "thanks" or a stranger is no second voice.
 Options, also from the group: the person with more authority wins (an email does not prove authority, and a no to being written to counts from anybody); pause the whole deal (then any colleague can freeze a real sale); store the no per person and let the owner decide (chosen).
 "Stop contacting us" still ends it for the whole company: writing on after that is worse than a lost sale.
-Cost: one more approval when two people disagree; interest is recognised by English words, so an unusual wish can be missed, and then the deal closes as before (CLAIMS gap 57).
+The first list of words was bad: a second reader's 26 hard sentences showed 3 of 14 wishes found and 12 of 12 others read as a wish ("Your prices are ridiculous"). The list was narrowed to a wish with its object. On a last set of 24 hard sentences, written after it was fixed, it is right on 9 of 12 wishes and 9 of 12 others.
+That is not good enough to act on, so nothing rests on it: a wish read wrongly sends nothing, because everything waits for the owner, and a missed one is shown to the owner.
+Cost: one more approval when two people disagree (CLAIMS gap 57).
 The other question, two machines thanking each other for ever, was solved before (D88, R15): code counts answers without progress and stops. Whether a "thanks" needs an answer is left to the model, because "Thanks, Tuesday works" is a yes.
 Connects to: S3, D69, D88, D92, D96, D99.

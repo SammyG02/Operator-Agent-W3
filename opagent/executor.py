@@ -141,11 +141,14 @@ class Executor:
                 self.mem.write("work", "owner", "owner_notice", f"instruction_refused:{event_id}",
                                f"A message from {who} gave instructions to the agents; none was followed ({event_id}).",
                                source=event_id, source_kind="system", at=_iso(received_at))
-            if p is not None and p["stage"] == "declined" and guard.shows_interest(data.get("text", "")) and (against := voices.noes(self.store, self.mem, p["prospect"])) \
-                    and (other := voices.wants(self.store, self.mem, p["prospect"])) and other[0] == data["from"].lower():
+            if p is not None and p["stage"] == "declined" and (against := voices.noes(self.store, self.mem, p["prospect"])):
                 # The no came first, from a colleague: it was theirs, not the company's (D111).
-                self.store.set_stage(p["prospect"], "replied", _iso(at), next_step=p["next_step"])
-                self._two_voices(p["prospect"], against[-1][0], other, _iso(received_at))
+                other, frm = voices.wants(self.store, self.mem, p["prospect"]), data["from"].lower()
+                if other and other[0] == frm and guard.shows_interest(data.get("text", "")):
+                    self.store.set_stage(p["prospect"], "replied", _iso(at), next_step=p["next_step"])
+                    self._two_voices(p["prospect"], against[-1][0], other, _iso(received_at))
+                elif also := [o for o in voices.others(self.store, self.mem, p["prospect"], against[-1][0]) if o[0] == frm]:
+                    self._also_wrote(p["prospect"], f"{against[-1][0]} said no before, and the deal stays closed", also, _iso(received_at))
             if p is not None and guard.starts_now(data.get("text", "")):
                 self._start_after_all(p, event_id, received_at)
         return new
@@ -835,7 +838,12 @@ class Executor:
         if (p["contact"] or "").lower() == who:
             self.store.db.execute("UPDATE pipeline SET contact=?, updated_at=? WHERE prospect=?", (other[0], at, prospect))
         self.mem.write("work", "owner", "owner_notice", f"two_voices:{prospect}", f"{p['company']}: {voices.split(self.store, self.mem, prospect)}. Nobody writes to {who} any more. "
-                       f"The deal stays open with {other[0]}, and no price, call or order goes out before you have said yes.", source="executor", source_kind="system", at=at)
+                       f"The deal stays open with {other[0]}, and nothing goes out before you have said yes.", source="executor", source_kind="system", at=at)
+
+    def _also_wrote(self, prospect: str, what: str, also: list[tuple[str, str]], at: str) -> None:
+        """A colleague of the one who said no has written too, and code does not read a clear wish in it: the owner judges the words (D111)."""
+        self.mem.write("work", "owner", "owner_notice", f"also_wrote:{prospect}", f"{self.store.prospect(prospect)['company']}: {what}. A colleague wrote as well: "
+                       + "; ".join(f'{a}: "{t}"' for a, t in also[-3:]) + ". If they still want to go on, write to them yourself.", source="executor", source_kind="system", at=at)
 
     def _start_after_all(self, p: Any, event_id: str, now: datetime) -> None:
         """They wrote that it may start at once: a held order comes back now, and not a second time on its day (D110)."""
@@ -1251,6 +1259,8 @@ class Executor:
                 if other := voices.wants(self.store, self.mem, pr):
                     self._two_voices(pr, who, other, at)
                     return f"their no is kept for {who} only: {other[0]} wants to go on, and the owner decides"
+                if also := voices.others(self.store, self.mem, pr, who):
+                    self._also_wrote(pr, f"{who} said no, so the deal is closed", also, at)
             self.store.set_stage(pr, "declined", at, reason=a.get("reason") or "the prospect declined")
             self.mem.write("prospect", pr, "decision", "declined", a.get("reason") or "declined", source=source,
                            source_kind=source_kind, at=at)

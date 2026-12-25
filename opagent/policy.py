@@ -266,7 +266,7 @@ class Policy:
         if action.prospect and "S3" not in self.before:
             if action.tool in CONTACTS and action.to and any(a == action.to.lower() for a, _, _ in voices.noes(self.store, self.mem, action.prospect)):
                 up("wait_for_approval", f"{action.to} said no; only the owner may write to them again")
-            if action.tool in SELLS and (both := voices.split(self.store, self.mem, action.prospect)) \
+            if action.tool in SELLS | CONTACTS and (both := voices.split(self.store, self.mem, action.prospect)) \
                     and (action.tool == "submit_order" or not voices.decided(self.store, self.mem, action.prospect)):
                 up("wait_for_approval", both)
 

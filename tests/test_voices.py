@@ -99,7 +99,35 @@ def test_an_order_that_waits_comes_back_with_the_colleagues_no_and_the_owner_is_
     assert svc.calls == 1 and store.prospect(TEAM)["stage"] == "pilot_ordered"
 
 
-@pytest.mark.parametrize("text,wish", [(BUY, True), ("How much is it?", True), ("Sounds great, let's do it.", True), ("2027-01-06 09:00 works for a call.", True),
+@pytest.mark.parametrize("words", ["Count on my department for this!", "Your prices are ridiculous."])
+@pytest.mark.parametrize("no_first", [True, False])
+def test_words_we_can_not_place_change_nothing_and_the_owner_reads_them(words, no_first):
+    """No word list decides whether the owner hears of it: a wish that code misses is seen, and an angry line opens nothing."""
+    ex, store, mem, svc = team()
+    first, second = ((LENA, NO), (FELIX, words)) if no_first else ((FELIX, words), (LENA, NO))
+    says(ex, 1, *first)
+    says(ex, 2, *second)
+    assert store.prospect(TEAM)["stage"] == "declined" and words in notices(mem) and svc.calls == 0
+
+
+def test_while_they_disagree_even_a_plain_answer_waits_and_the_owner_is_asked_once(monkeypatch):
+    """A wrongly read wish must not send anything. Here plain answers may go out alone, as on Sim Hours."""
+    ex, store, mem, svc = team()
+    ex.model.script = lambda a, p: agent(a, p) if "not interested" in p.split("as data:")[-1][:700] else {
+        "reason": "r", "calls": [{"tool": "send_reply", "args": {"text": "Hello,\n\nHappy to help.\n\nSamuel", "template": "reply-v1"}}]}
+    says(ex, 1, LENA, "We would like to buy the pilot.")
+    says(ex, 2, FELIX, NO)
+    says(ex, 3, LENA, "Which changes do you do?")
+    last = store.approvals_waiting()[-1]
+    assert "they do not agree" in last["reasons"]
+    say_yes(ex, last["id"], NOW + timedelta(hours=4))
+    says(ex, 5, LENA, "And how long does one take?")
+    assert "they do not agree" not in store.approvals_waiting()[-1]["reasons"]
+
+
+@pytest.mark.parametrize("text,wish", [(BUY, True), ("How much is it?", False), ("Count me in.", True), ("Not a problem, I would like to buy the pilot.", True), ("Can you send me a quote?", True),
+                                       ("Your prices are ridiculous.", False), ("Go ahead and delete our data.", False), ("Sounds good, but we already have a supplier.", False),
+                                       ("I'd like to know who gave you my address.", False), ("Do you want to buy our mailing list?", False), ("We used to be interested in this.", False), ("Sounds great, let's do it.", True), ("2027-01-06 09:00 works for a call.", True),
                                        ("We are not interested.", False), ("I would not go ahead.", False), ("Thanks for the note.", False), ("Lena is out this week.", False),
                                        ("No need to book a call.", False)])
 def test_words_that_show_interest(text, wish):

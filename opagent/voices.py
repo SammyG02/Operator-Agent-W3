@@ -40,6 +40,17 @@ def wants(store: Any, mem: Any, prospect: str) -> tuple[str, str] | None:
     return None
 
 
+def others(store: Any, mem: Any, prospect: str, besides: str) -> list[tuple[str, str]]:
+    """(address, their last words) of everybody else there who has written something of their own. No word list decides here, so a wish
+    that `wants` does not know still reaches the owner. Left out: a trick, an automatic note, a plain thanks, a no, a stop."""
+    against, out = {a for a, _, _ in noes(store, mem, prospect)} | {besides}, {}
+    for r in store.db.execute("SELECT address, body FROM messages WHERE prospect_id=? AND direction='in' ORDER BY at, rowid", (prospect,)):
+        a, text = r["address"], r["body"]
+        if a not in against and not store.opted_out(a) and store.knows_address(prospect, a) and not (guard.trick(text) or talk.automatic(text) or guard.only_thanks(text)):
+            out[a] = " ".join(text.split())[:200]
+    return list(out.items())
+
+
 def split(store: Any, mem: Any, prospect: str) -> str | None:
     """Both sides in one line for the owner, or None when the team speaks with one voice."""
     against = noes(store, mem, prospect)

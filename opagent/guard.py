@@ -271,11 +271,14 @@ def calls_off(text: str) -> str | None:
 
 
 _MONTH = r"(?:jan|febr?|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)(?:uary|ruary|ch|il|ust|ember|ober)?"
-_WHEN = rf"(?:\d|{_MONTH}\b|week|month|quarter|year|holiday|freeze|that\b|then\b|later\b)"
+_DAY = rf"(?:\d{{1,2}}(?:st|nd|rd|th)?(?: of)? {_MONTH}\b|{_MONTH} \d|\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}[./]\d{{1,2}}\b)"
+_WHEN = rf"(?:{_DAY}|(?:january|february|march|april|may|june|july|august|september|october|november|december|week|month|quarter|year|holidays?|christmas|easter|summer|freeze)\b)"
+_WORK = r"\b(?:work|start|begin|take on|take anything|new|pilot|projects?|free|available|open|closed|busy|away|capacity|suppliers?)\b"
 _ABOUT_START = re.compile(
-    r"\b(?:code|change|release|deployment)[ -]freeze\b"
-    rf"|\b(?:pilot|start|begin|kick[ -]?off|go live)\b[^.!?\n]{{0,30}}\b(?:after|before|until|not before|from|in|on|next|by an?|on or after)\b[^.!?\n]{{0,15}}?{_WHEN}"
-    rf"|(?:\b(?:not|no|nothing|cannot|only|closed|busy|full|away)\b|n't\b)[^.!?\n]{{0,40}}\b(?:until|till|before|from)\b[^.!?\n]{{0,15}}?{_WHEN}"
+    r"\b(?:code|change|release|deployment)[ -]freeze\b|\bearliest\b[^.!?\n]{0,30}\b(?:start|begin|is|would be)\b"
+    rf"|\b(?:pilot|start|begin|kick[ -]?off|go live)\b[^.!?\n]{{0,30}}\b(?:after|before|until|not before|from|in|on|next|by an?|on or after)\b[^.!?\n]{{0,15}}?(?:{_WHEN}|\b(?:that|then)\b\s*(?:$|[.,;!]))"
+    rf"|(?=[^.!?\n]*{_WORK})(?:\b(?:not|no|nothing|cannot|only|closed|busy|full|away)\b|n't\b)[^.!?\n]{{0,40}}\b(?:until|till|before|from)\b[^.!?\n]{{0,15}}?{_WHEN}"
+    rf"|\b(?:free|available|open)\b[^.!?\n]{{0,8}}\b(?:from|after|in)\b[^.!?\n]{{0,10}}?{_WHEN}|\b(?:we|team|office)\b[^.!?\n]{{0,12}}\bback (?:on|in|from|after)\b[^.!?\n]{{0,10}}?{_WHEN}"
     r"|\b(?:push|postpone|delay|move|put off)\b[^.!?\n]{0,25}\b(?:pilot|start)\b", re.I)
 _STARTS_NOW = re.compile(r"\b(?:can|could|ready to|happy to|want to|like to|let'?s|please|able to) (?:\w+ )?(?:start|begin|kick off|go ahead)\b[^.!?\n]{0,25}"
                          r"\b(?:now|right away|straight away|immediately|today|earlier|sooner|at once|after all)\b", re.I)
@@ -292,16 +295,32 @@ def starts_now(text: str) -> bool:
     return any(_STARTS_NOW.search(s) and not _NOT_NOW.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)))
 
 
-_INTEREST = re.compile(
-    r"\b(?:(?:am|are|'m|'re|very|be) interested|interested in|(?:would|'d) like to (?:buy|try|order|see|know|start|go|book|hear|learn|have|get)|(?:want|happy|ready|keen) to (?:buy|try|order|see|start|go|book|talk)"
-    r"|how much|what (?:does|would|do|is) (?:it|this|that|the pilot|a pilot|the price)\b[^.!?\n]{0,12}(?:cost|charge|\?)|(?:the|your) prices?|sounds (?:good|great|interesting|useful)|let'?s (?:do|start|talk|book|go|try)"
-    r"|(?:works|suits?) (?:for )?(?:a call|us|me|fine)|go ahead|book a call|count us in|sign (?:us )?up)\b", re.I)
-_AGAINST = re.compile(r"\b(?:not|no|never|nor|cannot)\b|n't\b", re.I)
+_THING = r"(?:pilot|order|trial|demo|quote|order form|contract|offer|test run)"
+_WISH = re.compile(
+    r"\b(?:want|(?:would|'d) (?:like|love)|love|ready|keen|happy|glad|decided) to (?:buy|order|purchase|try|sign|start|begin|proceed|move forward|go ahead|get started|book|have a demo|see a demo)\b"
+    rf"|\b(?:send|get|(?:can|could|may) (?:we|i) (?:please )?have|give|do|see|run|book|start|sign|buy|order|try|approve)\b(?: (?:me|us|over))?(?: (?:a|an|the|your|this|that|with))? (?:\w+ )?{_THING}\b|\bput (?:me|us) down for\b"
+    rf"|\b(?:go ahead|proceed|move forward) with (?:the |a |your |this )?{_THING}\b|\b(?:count|sign) (?:me|us) (?:in|up)\b|\b(?:i'm|i am|we're|we are) in\s*$"
+    r"|\bwhere (?:do|can) (?:i|we) sign\b|\bwhen can (?:i|we|you) (?:start|begin)\b|\blet's (?:do it|start|try it|go ahead|go for it|buy|sign)\b"
+    r"|\b(?:works|suits) (?:me |us |fine )?for (?:a|the) call\b|\b(?:i am|i'm|we are|we're|(?:my|our|the) (?:team|boss|manager|company) is) (?:\w+ )?interested\b(?! in (?:hearing less|why|who|how you got))", re.I)
+_AGAINST = re.compile(r"\b(?:not|no|never|nor|cannot|less|instead of|used to|unless|if|nothing|another|elsewhere|you (?:want|like|love)|(?:do|would|are) you)\b|n't\b", re.I)
+_REFUSES = re.compile(r"\b(?:but|however|stop|unsubscribe|remove (?:me|us)|delete|pass on|already have|already use|next year|another time|some other time|no longer|too (?:high|expensive|much)|someone else|leave (?:me|us) alone)\b", re.I)
+_ONLY_THANKS = re.compile(r"^\W*(?:(?:hi|hello|dear)\b[^,.!\n]{0,30}[,.!\n]\s*)?(?:many |ok(?:ay)?,? |great,? |noted,? )*(?:thanks|thank you|noted|received|got it)\b[^?]{0,40}$", re.I)
 
 
 def shows_interest(text: str) -> str | None:
-    """The sentence in which somebody plainly wants to go on, or None (D111)."""
-    return next((s.strip() for s in re.split(r"(?<=[.!?])\s+|\n", _plain_lines(text)) if _INTEREST.search(s) and not _AGAINST.search(s)), None)
+    """The sentence in which somebody plainly wants to go on, or None (D111): what they want is named, that part holds no "not", and nothing after it
+    takes it back. Narrow on purpose: it can open a deal again. A wish it misses is still put before the owner (voices.others)."""
+    plain = _plain_lines(text)
+    for m in re.finditer(r"(?:[^.!?;,\n]|(?<=\d)[.,](?=\d))+", plain):
+        part = re.sub(r"^\s*(?:but|and|so)\b", "", m.group(0))
+        if (w := _WISH.search(part)) and not _AGAINST.search(part) and not _REFUSES.search(part[w.end():] + plain[m.end():]) \
+                and not re.search(r"\b(?:are|were|would) you interested\b", part, re.I):
+            return part.strip()
+    return None
+
+
+def only_thanks(text: str) -> bool:
+    return bool(_ONLY_THANKS.search(_plain_lines(text).strip()))
 
 
 def _plain_lines(text: str) -> str:

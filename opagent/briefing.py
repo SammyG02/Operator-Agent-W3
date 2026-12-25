@@ -166,7 +166,7 @@ def replace_price(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[
 # ---- the owner's figures in their own words (D130, D137) -------------------------------------------------------------
 # A price is taken from a sentence only when code knows every word in it. "Raise it by $500", "we are considering $4,500" and "Product B is $500" each
 # hold one amount and the word price, and none of them is our new price.
-_PRICE_KNOWN = frozenset("""effective immediately now today from as of right away here on the a an our new pilot pilots price prices priced pricing cost costs is are be will goes go going to up down raise raised raises
+_PRICE_KNOWN = frozenset("""effective immediately now today from as of right away here on the a an our new full plan pilot pilots price priced pricing cost costs is are be will goes go going to up down raise raised raises
 raising set sets change changed changes changing increase increased increases decrease decreased lower lowered reduce reduced for all every each everyone everybody customers customer clients companies teams please use this usd dollars
 cents and at instead old was were longer no charge charged charges we i it its becomes become moves move moved rises rise drops drop standard product only same applies apply list listed updated update that's day week
 note important hi hello thanks thank you""".split())
@@ -222,21 +222,25 @@ def _other_product(s: str, names: list[str]) -> bool:
     return any(re.sub(r"[\W_]+", " ", m.group(0)).lower().strip() not in ours for m in re.finditer(r"\bproduct[ -][A-Z0-9]\b", s, re.I))
 
 
-def plain_price(text: str, names: list[str], live: list[float]) -> tuple[str, float] | None:
+def plain_price(text: str, names: list[str], live: dict[str, float]) -> tuple[str, float] | None:
     """("pilot_price", 4500.0) when one sentence says our new price in words code knows, and no other says another."""
     found = set()
     for s in _said(text):
         amounts = set(money_in(s))
         if len(amounts) > 1 and re.search(r"\b(?:now|instead|was|were|longer|from)\b", s, re.I):
-            amounts -= set(live)        # "the $4,000 pilot is now $4,500"
+            was = {k for k, v in live.items() if v in amounts}
+            amounts -= set(live.values())        # "the $4,000 pilot is now $4,500"
+        else:
+            was = set()
         if len(amounts) != 1 or _OTHER_MONEY.search(s) or partial(s) or _other_product(s, names):
             continue
         rest = s
         for n in sorted(filter(None, map(str, names)), key=len, reverse=True):
             rest = re.sub(rf"(?<!\w){re.escape(n)}(?!\w)", " ", rest, flags=re.I)
         words = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", rest.lower())
-        if all(w in _PRICE_KNOWN for w in words) and {"price", "prices", "priced", "pricing", "pilot", "pilots", "cost", "costs", "charge", "product"} & {*words, *(["product"] if rest != s else [])}:
-            found.add(("pilot_price" if "pilot" in s.lower() else "price", amounts.pop()))
+        key = "pilot_price" if "pilot" in s.lower() else "price" if re.search(r"\bplan\b", s, re.I) or len(live) < 2 else next(iter(was)) if len(was) == 1 else None      # which of two prices
+        if key and all(w in _PRICE_KNOWN for w in words) and {"price", "priced", "pricing", "pilot", "pilots", "cost", "costs", "charge", "product"} & {*words, *(["product"] if rest != s else [])}:
+            found.add((key, amounts.pop()))
     return found.pop() if len(found) == 1 else None
 
 
@@ -261,7 +265,7 @@ def new_figures(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[st
         names = [n for q in out["products"] for n in (q["name"], q.get("their_id"), str(q.get("their_id") or "").replace("-", " ")) if n]
         if found and partial(text, later=not isinstance(change.get("effective_day"), (int, float))):       # a figure in the event's own field, but not for everybody or not yet
             found = {}
-        elif not found and (plain := plain_price(text, names, [float(p[k]["amount"]) for k in ("price", "pilot_price") if k in p])):
+        elif not found and (plain := plain_price(text, names, {k: float(p[k]["amount"]) for k in ("price", "pilot_price") if k in p})):
             found = dict([plain])
         for k, amount in found.items():
             if k in p:

@@ -916,7 +916,7 @@ class Session:
                 what = "the owner paused all work" if stop else "the owner resumed the work"
             if (stop or go_on) and not money_in(text) and not any("price" in k for k in p):       # a price in the same message counts too (D137)
                 pass
-            elif day and day > (now - self.origin).days + 1 and not re.search(r"\b(?:now|immediately|today)\b", text, re.I):
+            elif day and day > (now - self.origin).days and not re.search(r"\b(?:now|immediately|today)\b", text, re.I):
                 self.world.link("later_change", eid, json.dumps(p))     # applied on its day, not before (D130)
                 self._notice(f"later:{eid}", f"Your change counts from day {day} on, so nothing changes before: \"{text[:200]}\"")
                 what = f"kept until day {day}"
@@ -928,7 +928,7 @@ class Session:
                 pid = p.get("product_id")
                 if pid and all(q.get("their_id") not in (None, pid) for q in self.business["records"]["products"]):
                     self.world.link("change_applied", f"change:{eid}", "other product")
-                elif moved is None and (same := briefing.plain_price(text, self._our_names(), [])) and same[1] in now_is.values():
+                elif moved is None and (same := briefing.plain_price(text, self._our_names(), {})) and same[1] in now_is.values():
                     self.world.link("change_applied", f"change:{eid}", f"{same[1]:g}")      # it says again what is already in force
                 elif moved is not None:
                     self.world.link("change_applied", f"change:{eid}", f"{moved:g}")
@@ -943,7 +943,7 @@ class Session:
     def _later_changes(self) -> None:
         for r in self.store.db.execute("SELECT ours, theirs FROM sim_links WHERE kind='later_change' AND theirs<>'done'").fetchall():
             p = json.loads(r["theirs"])
-            if (self.clock - self.origin).days + 1 >= int(p["effective_day"]):
+            if (self.clock - self.origin).days >= int(p["effective_day"]):       # the first day is day 0, as in the market's own events (D117)
                 self._owner_change(f"{r['ours']}:due", {k: v for k, v in p.items() if k != "effective_day"})
                 self.world.link("later_change", r["ours"], "done")
 

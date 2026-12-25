@@ -276,6 +276,8 @@ def test_a_change_counts_from_its_day(start):
     ours = next(iter(r.session.reg.products))
     r.ev("owner.changed", {"new_rule": "Product A pilot price is $4,500.", "new_pilot_price_cents": 450000, "product_id": "product-a", "effective_day": 9}, hour=8)
     assert r.session._pilot_cents(ours) == 400000
+    r.ev("tick", hour=9, day=30)
+    assert r.idle() and r.session._pilot_cents(ours) == 400000
     r.ev("tick", hour=9, day=31)
     assert r.idle() and r.session._pilot_cents(ours) == 450000
 
@@ -415,7 +417,7 @@ OURS = ["Product A", "product-a", "product a", "Checked Release"]
     ("We are considering a pilot price of $4,500. No decision yet.", None), ("The minimum price for the pilot is $3,000.", None), ("The pilot price is not $4,500.", None),
     ("Starting in January the pilot price is $5,000.", None), ("New customers pay $4,500 for the pilot.", None), ("Pilots over $5,000 need my approval.", None)])
 def test_a_price_is_read_only_from_words_code_knows(text, price):
-    got = briefing.plain_price(text, OURS, [4000.0, 18000.0])
+    got = briefing.plain_price(text, OURS, {"pilot_price": 4000.0, "price": 18000.0})
     assert (got[1] if got else None) == price
 
 
@@ -464,7 +466,7 @@ PRICED = {"new_pilot_price_cents": 450000, "product_id": "product-a"}
 
 
 @pytest.mark.parametrize("changes,price", [
-    ([("Effective day 4: Product A pilot price is $4,500 (450000 cents).", {**PRICED, "effective_day": 1})], 450000),
+    ([("Effective day 4: Product A pilot price is $4,500 (450000 cents).", {**PRICED, "effective_day": 0})], 450000),
     ([("Raise the Product A pilot price by $500.", {})], None), ([("Product A pilot price is $3,000 for Beacon Health.", {})], None),
     ([("Effective now: Product B pilot price is $500.", {})], 400000), ([("Pilots over $5,000 need my approval.", {})], None),
     ([("Existing customers pay $3,000 for the pilot.", {}), ("Free audits are for companies of at least 20 people.", {"min_free_company_size": 20})], None),

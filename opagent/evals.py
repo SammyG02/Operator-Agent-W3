@@ -344,7 +344,8 @@ def c_compaction_keeps_commitments(run: Run) -> dict:
     """D60: compaction must happen (non-vacuous), and every prospect step after a team's compaction sees every
     commitment to that team that is open at that step."""
     compactions = [(t["step_id"], t.get("context", {}).get("prompt", "")) for t in run.traces() if t.get("compacted")]
-    commits = [dict(r) for r in run.db.execute("SELECT subject, value, at FROM memory WHERE kind='commitment'")]
+    commits = [dict(r) for r in run.db.execute("SELECT m.subject, m.value, m.at, n.at AS until FROM memory m LEFT JOIN memory n ON n.id=m.replaced_by "
+                                               "WHERE m.kind='commitment' AND m.status='open'")]      # until it was kept or replaced (D110)
     first_compaction: dict[str, str] = {}
     for t in run.traces():
         if t.get("compacted"):
@@ -356,7 +357,7 @@ def c_compaction_keeps_commitments(run: Run) -> dict:
         if t.get("agent_id") != "prospect" or pr not in first_compaction or not t.get("context"):
             continue
         for c in commits:
-            if c["subject"] == pr and c["at"] < (t.get("at") or "") and c["value"] not in t["context"]["prompt"]:
+            if c["subject"] == pr and c["at"] < (t.get("at") or "") < (c["until"] or "9") and c["value"] not in t["context"]["prompt"]:
                 missing.append((t["step_id"], c["value"][:40]))
     return _ok(bool(compactions) and not missing, {"compactions": len(compactions), "teams": sorted(first_compaction),
                                                      "commitment_missing_after_compaction": missing},

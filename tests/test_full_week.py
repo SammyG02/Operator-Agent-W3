@@ -82,3 +82,20 @@ def test_a_team_whose_pilot_waits_for_capacity_is_told_once(week):
         order = db.execute("SELECT submitted_at FROM sb_orders WHERE json_extract(payload,'$.prospect')=?",
                            (team,)).fetchone()
         assert order is None or order[0] > t["sent_at"], (team, order, t)
+
+
+def test_the_compaction_check_still_sees_a_missing_open_promise(tmp_path):
+    """D110: a kept promise may leave the prompt; an open one may not. The check must tell them apart."""
+    from types import SimpleNamespace
+    from opagent.evals import c_compaction_keeps_commitments
+    from opagent.memory import Memory
+    from opagent.store import Store
+    mem = Memory(Store(":memory:"))
+    e = mem.commit("a", "start", "nothing starts before then", by="us", source="m", at="2027-01-05T08:00:00+00:00")
+    step = {"step_id": "s1:prospect:a", "agent_id": "prospect", "compacted": {}, "at": "2027-01-06T08:00:00+00:00", "context": {"prompt": "nothing here"}}
+    run = SimpleNamespace(db=mem.db, traces=lambda: [step])
+    assert not c_compaction_keeps_commitments(run)["pass"]
+    mem.close_commitment(e.id, "kept", source="order", at="2027-01-05T20:00:00+00:00")
+    assert c_compaction_keeps_commitments(run)["pass"]
+    step["at"] = "2027-01-05T12:00:00+00:00"
+    assert not c_compaction_keeps_commitments(run)["pass"]         # at that step it was still open

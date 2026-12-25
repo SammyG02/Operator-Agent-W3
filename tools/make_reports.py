@@ -222,7 +222,19 @@ failed on that commit in our own run as well. After the fixes they pass. They st
 | A price for large companies only became the price for all; "the pilot is $4,500" changed nothing; a failed quote was entered again at the old price | D130 |
 | "Procurement must sign off" did not hold an order; an order for a week that was over was placed | D131 |
 | An instruction inside a pasted sample created a discount request | D132 |
-| After a crash, an order that the market had refused counted as placed | D133 |""".split("\n")
+| After a crash, an order that the market had refused counted as placed | D133 |
+
+Three testers then tried mails, owner's messages, crashes and outages that nobody had written a test for. The worst of what they broke:
+
+| What was seen | Fixed in |
+|---|---|
+| "Please order the pilot. Actually, scratch that." was ordered | D136 |
+| "Raise the pilot price by $500" made the pilot $500 | D137 |
+| The market took an order, its answer was lost, the owner changed the price: a second order was placed | D139 |
+| After a restart a waiting mail stood still until the next event | D140 |
+| An order waited for our questions to other customers | D141 |
+
+The tests are in `tests/test_review.py` and `tests/test_timing.py`.""".split("\n")
 
 TIER_WORDS = {"act": "alone", "act_and_tell": "alone, marked for the owner",
               "wait_for_approval": "waits for the owner", "never": "never"}

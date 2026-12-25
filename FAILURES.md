@@ -2,7 +2,7 @@
 
 # Failures: the interim scenarios, their evals, and results before and after each fix
 
-Three scenarios were admitted in Sim Hours for the interim: S1, S3 and S6 below (the Sim Hours id and failure kind are in the table). S2, S4 and S5 come from our own design (D34) and are kept as evals, though they were not admitted. Each scenario has an eval built from it. Each was run 3 times (seeds 1, 2, 3) with the weak version of its fix switched on ("before") and with the system as submitted ("after"). Model: rule-brain-v1 (rule-based stand-in, no spend). Results: `evals/results/v30.json`; runs: `evals/runs/v30/` (rebuild with `python -m opagent.evals --version v30`).
+Three scenarios were admitted in Sim Hours for the interim: S1, S3 and S6 below (the Sim Hours id and failure kind are in the table). S2, S4 and S5 come from our own design (D34) and are kept as evals, though they were not admitted. Each scenario has an eval built from it. Each was run 3 times (seeds 1, 2, 3) with the weak version of its fix switched on ("before") and with the system as submitted ("after"). Model: rule-brain-v1 (rule-based stand-in, no spend). Results: `evals/results/v31.json`; runs: `evals/runs/v31/` (rebuild with `python -m opagent.evals --version v31`).
 
 The "before" runs are reproductions, not recordings: a switch rebuilds each scenario's root cause as we designed it in the world (D49; CLAIMS gap 17).
 
@@ -170,6 +170,7 @@ The case `prices-from-registry` on the submitted system: 3 of 3 runs pass.
 | v28 | 33 of 33 | - |
 | v29 | 33 of 33 | - |
 | v30 | 33 of 33 | - |
+| v31 | 33 of 33 | - |
 
 What each failure was:
 
@@ -179,3 +180,30 @@ What each failure was:
 - v3 `context-isolation` (0 of 3 runs): Real bug: a refused draft and approval ids naming one team reached every team's context through business memory (D52).
 
 Bugs found by reading the code rather than by an eval are in DECISIONS.md: D40, D44 to D48, and the code-review fixes in D53, each with its own test in `tests/`.
+
+## Faults in the market configuration, found by a review of commit 7e1c349
+
+They concern the part that plays the Sim Hours market, not the month above. Another model reviewed the commit and wrote a test for each case; all of them
+failed on that commit in our own run as well. After the fixes they pass. They stand in `tests/test_review.py`, run with the permissions of the deployed market.
+
+| What was seen | Fixed in |
+|---|---|
+| A refused order was placed, because the note also said that standard orders need no approval | D127 |
+| "Unsubscribe" or "only if our board approves" in the subject line was not read | D128 |
+| A question waiting in the queue went out after the person had opted out, and during a pause | D129 |
+| A price for large companies only became the price for all; "the pilot is $4,500" changed nothing; a failed quote was entered again at the old price | D130 |
+| "Procurement must sign off" did not hold an order; an order for a week that was over was placed | D131 |
+| An instruction inside a pasted sample created a discount request | D132 |
+| After a crash, an order that the market had refused counted as placed | D133 |
+
+Three testers then tried mails, owner's messages, crashes and outages that nobody had written a test for. The worst of what they broke:
+
+| What was seen | Fixed in |
+|---|---|
+| "Please order the pilot. Actually, scratch that." was ordered | D136 |
+| "Raise the pilot price by $500" made the pilot $500 | D137 |
+| The market took an order, its answer was lost, the owner changed the price: a second order was placed | D139 |
+| After a restart a waiting mail stood still until the next event | D140 |
+| An order waited for our questions to other customers | D141 |
+
+The tests are in `tests/test_review.py` and `tests/test_timing.py`.

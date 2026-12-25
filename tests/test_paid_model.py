@@ -8,12 +8,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+import yaml
 from test_market import Market, until
 from test_openrouter import ASK, OK, body
 from test_review import ORDER, start  # noqa: F401  (start is a fixture)
 
 from opagent.model import ModelLimit, ModelUnavailable, StoodAside
 from opagent.openrouter import ROOT, Failed, KeyRefused, OpenRouter, key_trouble, read_keys
+from opagent.registry import DEFAULT_REGISTRY_DIR
 
 HAIKU = "anthropic/claude-haiku-5.5"
 KEYS = [("OWN", "key-own"), ("OTHER", "key-other")]
@@ -122,6 +124,16 @@ def test_with_both_keys_dry_a_free_model_answers(tmp_path):
     assert [k for k, _ in p.seen[:2]] == ["key-own", "key-other"] and p.seen[2][1].endswith(":free")
     m.complete(**ASK)
     assert p.seen[3][1].endswith(":free")       # and the next request does not knock at the paid model first
+
+
+def test_the_training_pays_first_and_free_models_use_the_account_that_has_free_requests(tmp_path):       # D148
+    cfg = yaml.safe_load((DEFAULT_REGISTRY_DIR / "models.yaml").read_text())
+    names = cfg["keys"]
+    assert names == ["OPENROUTER_PAID_API_KEY", "OPENROUTER_API_KEY"] and cfg["free_keys"] == names[::-1]
+    p, m = client(tmp_path, lambda k, b, n: OK if b["model"].endswith(":free") else key_trouble(402, "no credit"), keys=[(n, n) for n in names])
+    assert m.complete(**ASK).calls
+    assert [k for k, _ in p.seen[:2]] == names                       # the paid model: the training's key, then Samuel's, inside one request
+    assert p.seen[2] == ("OPENROUTER_API_KEY", p.seen[2][1]) and p.seen[2][1].endswith(":free")
 
 
 def test_one_key_is_enough_and_the_same_key_twice_is_one(tmp_path):

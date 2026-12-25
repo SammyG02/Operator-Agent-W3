@@ -182,7 +182,7 @@ class McpClient:
     def call(self, tool: str, args: dict[str, Any], *, timeout: float | None = None) -> Any:
         with self._lock:
             try:
-                self._open(timeout or self.timeout)
+                self._open(min(timeout or self.timeout, self.timeout))      # a slow answer may be worth a wait of minutes, a greeting is not (D149)
             except McpError as e:
                 e.sent = False  # only the greeting failed: the tool itself was never called
                 raise

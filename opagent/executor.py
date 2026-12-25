@@ -1718,7 +1718,8 @@ class Executor:
             if payload.get("tool") in ENDED_BY_A_STOP and self.store.contact_hold(payload.get("prospect")):
                 return False, f"contact with {payload['prospect']} is stopped"
             if gone := self._old_prices(payload.get("tool"), payload.get("prospect"), payload.get("text", "")):
-                stale.append(payload)
+                if not key.endswith(":order-placed"):      # code writes that one anew; their old mail needs no second answer (D149)
+                    stale.append(payload)
                 return False, f"price(s) {gone} are no longer live"
             return True, ""
         outcomes = self.outbox.recover(_iso(now), allowed)

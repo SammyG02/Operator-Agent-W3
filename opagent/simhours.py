@@ -221,6 +221,9 @@ class FrontDoor:
         run, kind = item.get("run_id"), str(item.get("type") or body.get("type") or "")
         with self.lock:
             session = self.sessions.get(run) if run else None
+            if kind == "approval.decided" and session is not None and not session.stopped.is_set() and not session.over.is_set():
+                session.look_now()          # what was decided is read from the queue itself: this message only says when to look (D149)
+                return {"status": "accepted"}
             if kind != "delivery.updated" or session is None or session.stopped.is_set() or session.over.is_set() or not isinstance(body.get("data"), dict):
                 return {"status": "ignored"}
             self.inbox.add(run, f"hook:{item.get('webhook_id') or item.get('message_id')}", kind, "", body["data"])

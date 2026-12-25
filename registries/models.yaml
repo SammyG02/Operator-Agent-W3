@@ -1,8 +1,10 @@
 # Which models answer for each agent profile (agents name a profile, never a model), and the limits on calling them (D142).
 provider: openrouter
 base_url: https://openrouter.ai/api/v1
-# Samuel's own key first. A key that is refused or has no money left is replaced by the next one inside the same request, for every process.
-keys: [OPENROUTER_API_KEY, OPENROUTER_PAID_API_KEY]
+# The training's key pays first, Samuel's own is the backup (D148). A key that is refused or has no money left is replaced by the next one inside
+# the same request, for every process.
+keys: [OPENROUTER_PAID_API_KEY, OPENROUTER_API_KEY]
+free_keys: [OPENROUTER_API_KEY, OPENROUTER_PAID_API_KEY]     # for free models the other way round: only Samuel's account has 1,000 free requests a day
 key_rest_s: 900            # a key without money is looked at again after this: it may have been topped up
 money:                     # hard caps over both keys together; the highest possible price of a request is set aside before it is sent
   run_usd: 0.50

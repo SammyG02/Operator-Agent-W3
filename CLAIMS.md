@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v34.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v34.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v34.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v34.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v35.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v35.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v35.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v35.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -124,8 +124,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v34 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v34.md` marks it.
+33. **One eval shows nothing on one seed.** In v35 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v35.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Claude Haiku 5.5 and the free backup models are reached through OpenRouter. We have not
@@ -134,14 +134,15 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 36. **The paid model is quick, but its budget is small, and behind it are free models** (D142). Claude Haiku 5.5 may cost $0.50 in a run and $2.00 in all. When that is used, both keys are empty or
     it fails three times in a row, free models answer, and those are slow and not always there. In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
-37. **The practice market has been played three times, and the code has changed since.** Run 1 scored 47, run 2 scored 74 and run 3 scored 76 of 100, by the market's own
+37. **The practice market has been played four times, and the code has changed since.** Run 1 scored 47, run 2 scored 74, run 3 scored 76 and run 4 scored 85 of 100, by the market's own
     grader. In run 1 Claude asked two people by hand, so about 16 of its 47 points are not the agent's own work. In run 2 nobody touched the market, and
     three parts lost points: no hidden fact was found, one customer got a second mail and a second quote for one order, and the grader named
     `roi_below_target`, a return on what messages cost. Run 3 found the hidden fact and did nothing twice, but two of seven outcomes came too late, because
     routine planning was in front of them (D126), and `roi_below_target` came again. Nothing answers that one: a mail to one person shows no return there, and
     the target is not published. The scores part by part are in `evidence/practice-runs/`; the full recordings are kept outside this repository.
     After run 3 a review of commit 7e1c349 by another model found seven faults in this configuration, which are fixed (D127 to D133, listed in FAILURES.md).
-    D126 to D134 were tested on our local copy of the market, not yet in the real one.
+    In run 4 every answer was in time, but one order was never placed: a refused connection was taken for silence, and "does not need my approval" was read as a no.
+    Both are fixed (D149), and tested on our local copy of the market only. `roi_below_target` came a third time.
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
     for word, but it cannot notice something the model left out. Prices not in USD are not offered.
 39. **In a Sim Hours run ordinary answers, the price in force and plain pilot orders go out without a separate approval** (D119 to D121, Samuel's
@@ -195,7 +196,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     Only pilot orders are held. A promise about anything else ("I'll write on Thursday") is shown to the prospect agent at every step, and nothing makes sure that it is done. No real model has recorded such a day yet.
 57. **Two colleagues who disagree are recognised by wording** (D111), in English. On hard sentences it had never seen, the list was right on 9 of 12 wishes in one set and 1 of 6 in a second reader's set (others: 9 of 12 and 5 of 6), so expect it to miss many. A missed wish closes the deal and the owner gets the colleague's words; a wish read wrongly keeps the deal open, and nothing goes out before the owner has read both sides. When the team's main contact asks us to stop writing to them, the deal ends even if a colleague wants to go on; the colleague's next message still
     waits for the owner in our own sales month. This was tested with messages we wrote ourselves; our simulated market has no two colleagues who disagree, and no real model has met such a case.
-58. **The public post in the practice market is a try, not a proven fix** (D138). The market marked our return on spending as too low in practice run 3, and does not publish its target or how it counts. The agent now makes one text post in a run, for 400 cents of pretend money, in Sim Hours only. It has only been tested in our own copy of the market. Wishes of the owner's side against posts are found by wording, in English.
+58. **The public post in the practice market is a try, not a proven fix** (D138). The market marked our return on spending as too low in practice run 3, and does not publish its target or how it counts. The agent now makes one text post in a run, for 400 cents of pretend money, in Sim Hours only. It has only been tested in our own copy of the market: in practice run 4 it was held back, because a question to the owner had been lost (D149). Wishes of the owner's side against posts are found by wording, in English.
 59. **Whether our messages read well is judged by a model and by wording** (D144, D145). The second reader is the same model as the writer. In a trial on 50 replies it caught all four planted faults, but called two cold mails from practice run 3 fine and asked for a rewrite of 18 of 44 others, not always with good reason. It is off with the stand-in model, so the evals do not measure it, and no customer has judged our wording. Dates are put in words, and the owner in the third person is found, in English only.
 
 ## Note to the owner

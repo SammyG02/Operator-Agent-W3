@@ -73,6 +73,7 @@ class RunStore(Store):
 
 
 CANCELLED = "not asked: "
+NEVER_LEFT = "never left: "      # the same, for a question that no connection took
 PAUSED, RESUMED = "the owner paused all work", "the owner resumed the work"
 STANDING = "Standing yes: a plain order at the price in force, in Sim Hours only."
 
@@ -127,6 +128,7 @@ class Session:
         self.one_question = Turns()                 # one at a time: nobody is asked two things at once, and other calls are not held up
         self.no_model: dict[str, float] = {}        # a step that no model answered -> when we saw that
         self.asks_down = False                      # the last question gave up after an outage: the next ones try once
+        self.queued_again: float | None = None      # when a question that never left went back in the queue (D149)
         self.kinds_refused: set[str] | None = None
         self.client = client
         self.store = RunStore(folder / "state.sqlite")
@@ -1124,6 +1126,9 @@ class Session:
             self.world.link("ask_later", r["ours"], "done")
         self._tell_opt_outs()       # before anything that may hang (D141)
         self._ask_models_again()
+        if self.queued_again is not None and time.monotonic() - self.queued_again > self.cfg["timing"].get("retry_s", 20):
+            self.queued_again = None
+            self._ask_queued()
         again = time.monotonic() - self.retried > self.cfg["timing"].get("retry_s", 20)      # an outage ends in real time, not only at the next event (D114)
         if not self.store.killed() and (self.held or self.recovered_at != now or again):
             self.held, self.recovered_at, self.retried = False, now, time.monotonic()
@@ -1148,6 +1153,11 @@ class Session:
         self._ask_approvals()
         self._sync()
         return ran or self._post()
+
+    def look_now(self) -> None:
+        """The market says that something was decided: the queue is read on the next step, not up to 15 seconds later (D149)."""
+        self.polled = float("-inf")
+        self.inbox.wake()
 
     def _ask_models_again(self) -> None:
         """A step that no model answered waits minutes to hours of the owner's time. This market's clock moves only with its events, so the step
@@ -1547,6 +1557,7 @@ class Session:
                 self._queue_question(r["key"], who["address"], self.world.role["ask_person"], args, 2 if r["key"].startswith("customer:") else 0)
 
     def _wait_for(self, key: str, address: str, tool: str, args: dict[str, Any], ticket: tuple[int, int]) -> None:
+        never: set[str] = set()
         try:
             with self.one_question.turn(ticket):
                 if self.stopped.is_set() or self.over.is_set():
@@ -1561,8 +1572,12 @@ class Session:
                         out, wrong = c.call(tool, args, timeout=self.cfg["timing"].get("ask_timeout_s", 150)), None
                         self.asks_down = False
                         break
-                    except McpError as e:       # the service said that it is down: asked again. Silence is not that, and is kept as silence (D119, D141)
-                        outage = e.temporary and not str(e).startswith("no answer")
+                    except McpError as e:       # the service said that it is down, or the question never left: asked again. Silence is kept as silence (D119, D141, D149)
+                        outage = e.temporary and (not e.sent or not str(e).startswith("no answer"))
+                        if outage and not e.sent:
+                            never.add(key)
+                        else:
+                            never.discard(key)
                         if tries == 3 or self.asks_down or not outage or self.stopped.wait(min(e.retry_after or 3 * tries, 20)):
                             self.asks_down = outage
                             raise
@@ -1571,7 +1586,7 @@ class Session:
                     if not self._still_allowed(key, address):
                         return
         except Exception as e:      # told to the worker, whatever it is
-            out, wrong = None, f"{type(e).__name__}: {e}"
+            out, wrong = None, f"{NEVER_LEFT if key in never else ''}{type(e).__name__}: {e}"
         self.answers.put((key, address, args, out, wrong))
         self.inbox.wake()
 
@@ -1627,6 +1642,11 @@ class Session:
             if wrong and wrong.startswith(CANCELLED):       # it never left, so it is no call of ours
                 self.store.db.execute("UPDATE sim_calls SET state='cancelled', result=? WHERE key=?", (json.dumps({"cancelled": wrong[len(CANCELLED):]}), key))
                 self._log(f"{address} was not asked: {wrong[len(CANCELLED):]}")
+                continue
+            if wrong and wrong.startswith(NEVER_LEFT):      # nobody has read it, so nobody was silent: it goes back in the queue (D149)
+                self.store.db.execute("UPDATE sim_calls SET state='queued' WHERE key=?", (key,))
+                self.queued_again = time.monotonic()
+                self._log(f"{address} could not be reached, asked again later: {wrong[len(NEVER_LEFT):]}")
                 continue
             self.world._note({"write": "ask_person", "args": args, "result": out, "error": wrong})
             self.store.db.execute("UPDATE sim_calls SET state=?, result=? WHERE key=?", ("unknown" if wrong else "done", json.dumps(out if wrong is None else {"error": wrong}), key))

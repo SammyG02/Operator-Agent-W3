@@ -35,10 +35,12 @@ def _sentences(text: str) -> list[str]:
 # What may stand beside "no approval is needed" in a note that is a no: the bare verdict, what the approver does look at, a word of courtesy. Anything
 # else may be the real reason for the no, and then the no stands (D127). The same for the other words of that sentence itself.
 _BESIDE = re.compile(r"(?:not approved|declined|rejected|refused|denied|no|thanks?(?: you)?|(?:please |just )?(?:go ahead|proceed|(?:place|order) (?:it|the order|them))|"
-                     r"i (?:only )?(?:look at|review|handle|decide(?: on)?|check|approve) (?:only )?(?:the )?(?:exceptions?|discounts?|special terms|and|or|,| |here)+(?: here)?)", re.I)
+                     r"(?:i|we) (?:only |just )?(?:look at|review|handle|decide(?: on)?|check|approve|deal with|take care of) (?:only |just )?(?:the )?(?:exceptions?|discounts?|special (?:terms|cases)|and|or|,| )+"
+                     r"(?: ?(?:here|(?:in|on|through|with) this (?:channel|queue|place|inbox|chat)))?"
+                     r"|this (?:channel|queue|inbox|chat) is (?:only |just )?for (?:only )?(?:the )?(?:exceptions?|discounts?|special (?:terms|cases)|and|or|,| )+(?: only)?)", re.I)
 _ORDINARY = frozenset("""a an the pilot pilots order orders standard plain normal ordinary simple regular at listed list price prices in force current of this that these such it they you we do does for from me us my our your
 here and so just please note as is are kind type like one ones any every all""".split())
-_BUT_RULES = re.compile(r"\bunless (?:a|the|any|your) rules?\b[^.;]*", re.I)
+_BUT_RULES = re.compile(r"\bunless (?:(?:one|any) of )?(?:a|the|any|your|my|our|these|those) (?:\w+ )?rules?\b[^.;]*", re.I)
 
 
 def not_needed(note: str) -> bool:

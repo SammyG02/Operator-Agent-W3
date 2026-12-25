@@ -214,6 +214,13 @@ def test_restart_after_refusal(start):
 @pytest.mark.parametrize("note,frees", [
     ("Not approved. I look at exceptions and discounts here. A pilot order at the price in force does not need my approval unless a rule asks for it.", True),
     ("Standard orders need no approval.", True), ("Declined. No approval is needed for this. Go ahead.", True),
+    # The words of practice run 4, and others nobody had tried (D149).
+    ("Not approved. I only decide exceptions in this channel. An order at the price in force does not need my approval unless one of my rules asks for it.", True),
+    ("Rejected. We only handle discounts and exceptions in this queue. Orders at the listed price don't need my approval unless any of our written rules says so.", True),
+    ("Not approved. This channel is only for exceptions. A standard order needs no approval.", True),
+    ("Not approved. I only decide exceptions in this channel. This customer owes us money.", False), ("Not approved. I only decide exceptions in this channel.", False),
+    ("Not approved. I only decide exceptions for this customer. An order does not need my approval.", False),
+    ("Not approved. An order does not need my approval unless one of them is late with a payment.", False),
     ("Declined. Standard orders need no approval. This customer is ineligible.", False), ("Rejected. Orders under $1,000 need no approval.", False),
     ("Standard orders need no approval, though this customer is ineligible.", False), ("No approval needed usually. They owe us money.", False),
     ("Orders from existing customers only need no approval.", False), ("Declined.", False), ("", False)])

@@ -252,7 +252,7 @@ class OpenRouter:
         self.stop_at_limit = stop_at_limit  # a test run ends when a cap is reached, rather than hand every team over
         self.send, self.clock, self.sleep = send, clock, sleep
         self.give_way: Callable[[], bool] | None = None    # set by the executor for one step: True once something more urgent waits (D126)
-        self.quota = quota or (lambda: read_quota(self.cfg["base_url"], self._keys()[0][1]))
+        self.quota = quota or (lambda: read_quota(self.cfg["base_url"], self._keys(free=True)[0][1]))
         self.left: int | None = None        # what the provider said was left today, less our tries since then
         self.asked_at: float | None = None
         self.said_at: float | None = None   # when the provider last told us its number
@@ -264,10 +264,11 @@ class OpenRouter:
         self.log: list[dict[str, Any]] = []   # every attempt: model, seconds, result
         self.name = "openrouter"
 
-    def _keys(self) -> list[tuple[str, str]]:
-        """The keys in the order to try them: one that had no money comes last, and is tried all the same before we give up."""
-        empty = self.purse.empty_keys(self.clock() - self.cfg["key_rest_s"])
-        return sorted(self.keys, key=lambda k: k[0] in empty)
+    def _keys(self, free: bool = False) -> list[tuple[str, str]]:
+        """The keys in the order to try them: one that had no money comes last, and is tried all the same before we give up. `free`: for a free model,
+        where an account's daily requests count and not its money (D148)."""
+        empty, first = self.purse.empty_keys(self.clock() - self.cfg["key_rest_s"]), self.cfg.get("free_keys") or [] if free else []
+        return sorted(self.keys, key=lambda k: (k[0] in empty, first.index(k[0]) if k[0] in first else len(first)))
 
     def about(self) -> str:
         """One line for whoever starts a run. No key is shown."""
@@ -347,7 +348,7 @@ class OpenRouter:
 
         def send() -> dict[str, Any]:
             refused = None
-            for name, key in self._keys():
+            for name, key in self._keys(free=body["model"] not in self.cfg["prices"]):
                 try:
                     return self._pay(key, body, max(5.0, end - self.clock()))
                 except KeyRefused as e:

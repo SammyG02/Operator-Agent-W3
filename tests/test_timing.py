@@ -11,6 +11,7 @@ from fake_market import CHANGE, MAIL
 from test_market import Market, Play, Team, heard, until
 from test_review import ORDER, asks, start  # noqa: F401  (start is a fixture)
 
+from opagent.mcpclient import McpError
 from opagent.registry import DEFAULT_REGISTRY_DIR
 
 
@@ -163,6 +164,81 @@ def test_a_question_that_met_an_outage_is_asked_again(tmp_path):
         assert until(lambda: w.orders, 20) and not w.approvals
     finally:
         r.close()
+
+
+def unreachable(session, times):
+    """The first `times` connections for a question are refused, as in practice run 4: the question never leaves."""
+    real, left = session.client, [times]
+
+    class Refusing:
+        def call(self, *a, **k):
+            raise McpError("no answer: ConnectionRefusedError", temporary=True, sent=False)
+
+        def close(self):
+            pass
+
+    def client(*a, **k):
+        if left[0] > 0:
+            left[0] -= 1
+            return Refusing()
+        return real(*a, **k)
+    session.client = client
+    return left
+
+
+@pytest.mark.parametrize("times", [1, 3, 4])
+def test_a_question_that_never_left_is_no_silence(start, times):       # D149: one refused connection cost practice run 4 its order and its post
+    w = Market()
+    r = start(w)
+    s = r.session
+    s.cfg["timing"].update(retry_s=1, decisions_s=0.3)
+    unreachable(s, times)
+    who = s.world.person(s.store.db.execute("SELECT address FROM sim_people WHERE theirs='p_owner'").fetchone()[0])
+    n = len(r.did("ask_person"))
+    s._ask("send_message:owner-people:late", who, "Is there anything else we should know?")
+    assert not s._nobody_silent()                                # until it is answered, nothing goes out on the standing yes
+    assert until(lambda: len(r.did("ask_person")) == n + 1, 40) and until(s._nobody_silent, 10)
+    assert not [e for e in s.mem.current("work", "owner", "owner_notice") if e.key.startswith("ask:")]
+    mail(r, "p1", "o", 9, ORDER)
+    assert until(lambda: w.orders, 20) and not [a for a in w.approvals.values() if a["subject"] == "pilot-p1"]
+
+
+def test_news_of_an_order_that_met_a_new_price_is_no_second_answer(start):      # D149, found by playing practice run 4 again
+    w = Market()
+    w.pages["written-rules"][1] += "\nR13. Every pilot order needs my approval."
+    r = quick(start(w), 0.5)
+    mail(r, "p1", "o", 9, ORDER)
+    assert until(lambda: [a for a in w.approvals.values() if a["subject"] == "pilot-p1"], 20) and r.idle()
+    w.down = {"world_channel_send"}             # the news waits to go out, with the old price in it, when the price changes
+    r.sim.event("t", "tick", r.at(9, 25), {}, wait=False)
+    for a in w.approvals.values():
+        a["status"] = "approved" if a["subject"] == "pilot-p1" else a["status"]
+    r.session.look_now()
+    assert until(lambda: q(r, "SELECT 1 FROM outbox WHERE key LIKE '%:order-placed' AND state='claimed'"), 15) and len(w.orders) == 1
+    r.sim.event("ch", "owner.changed", r.at(17, 25), CHANGE, wait=False)
+    assert until(lambda: w.policy, 10)
+    time.sleep(1.5)
+    w.down = set()
+    assert until(lambda: len([s for s in w.sent if s["to"] == "p1_cto"]) == 2, 15)
+    time.sleep(1.5)
+    mine = [s["payload"]["text"] for s in w.sent if s["to"] == "p1_cto"]
+    assert len(mine) == 2 and "is placed" in mine[1] and "$" not in mine[1] and len(w.orders) == 1
+    assert not q(r, "SELECT id FROM events WHERE id LIKE 'redraft:%'")
+
+
+def test_a_decision_is_read_as_soon_as_the_market_says_there_is_one(start):     # D149
+    w = Market()
+    w.pages["written-rules"][1] += "\nR13. Every pilot order needs my approval."
+    r = start(w)
+    r.session.cfg["timing"]["decisions_s"] = 300
+    mail(r, "p1", "o", 9, ORDER)
+    assert until(lambda: [a for a in w.approvals.values() if a["subject"] == "pilot-p1"], 20) and r.idle()
+    next(a for a in w.approvals.values() if a["subject"] == "pilot-p1")["status"] = "approved"
+    time.sleep(1)
+    assert not w.orders
+    item = {"run_id": r.session.run_id, "type": "approval.decided", "message_id": "m-1", "body": {"data": {"approval_id": "somebody-elses", "approved": True}}}
+    assert r.door.hook(item) == {"status": "accepted"}             # its content counts for nothing: the queue does
+    assert until(lambda: w.orders, 10)
 
 
 def test_a_question_nobody_answers_is_not_asked_again(start):

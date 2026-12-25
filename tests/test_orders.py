@@ -201,6 +201,21 @@ def test_their_cancellation_reaches_the_owner_even_when_the_agent_misses_it():
     assert svc.calls == 1
 
 
+@pytest.mark.parametrize("later,warned", [(None, True), ("Sorry for the back and forth: yes, go ahead with the pilot.", False)])
+def test_an_order_written_after_the_cancellation_says_so(later, warned):
+    """The yes, then the no, and only then the order was written: the owner saw nothing of the no (D105, fixed in D109)."""
+    ex, store, mem, svc, model = build(order)
+    resolvers(ex)
+    store.set_stage(TEAM, "pilot_proposed", NOW.isoformat())
+    for n, text in enumerate(x for x in ("Yes, go ahead with the pilot.", "Sorry, we changed our mind. Please cancel the pilot.", later) if x):
+        store.record_message("in", LENA, (NOW + timedelta(minutes=n)).isoformat(), text, prospect_id=TEAM)
+    ex.step("pilot", "t-1", "task", {"task": "pilot", "prospect": TEAM, "product": "delivery-harness"}, LATER)
+    [ap] = store.approvals_waiting()
+    assert ("TOOK THEIR YES BACK" in ap["reasons"]) is warned and ("changed our mind" in ap["reasons"]) is warned
+    say_yes(ex, ap["id"], LATER + timedelta(hours=1))
+    assert svc.calls == 1       # the owner has read their words and decides
+
+
 def test_a_friendly_message_does_not_hold_the_order():
     ex, store, mem, svc, ap = queued()
     reply(ex, "m-1", "Thanks, we look forward to it! Is there a way to cancel if our budget changes?", LATER)

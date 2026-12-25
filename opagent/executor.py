@@ -556,7 +556,8 @@ class Executor:
                 if not call.args["facts"]:
                     continue
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
-                                              prospect, context.refs, now, waits if call.tool in SENDS and waits else self._invented_call(prospect, call) or self._call_unheard(prospect, call, data)))
+                                              prospect, context.refs, now, waits if call.tool in SENDS and waits else self._invented_call(prospect, call) or self._call_unheard(prospect, call, data)
+                                              or self._yes_taken_back(prospect, call)))
             if call.tool == "book_call" and trace["actions"][-1].get("approval"):
                 waits = CONFIRMS   # D96
             unbooked = unbooked or (call.tool == "book_call" and "not booked:" in str(trace["actions"][-1]["outcome"]))
@@ -792,6 +793,16 @@ class Executor:
                 and not any(c.tool in ("propose_pilot", "handoff_to_owner", "record_opt_out", "record_decline") for c in calls):
             bad.append("they said yes to the pilot and the call has taken place: use propose_pilot now, and offer no other call")
         return bad
+
+    def _yes_taken_back(self, prospect: str | None, call: ToolCall) -> str | None:
+        """An order is written after they took their yes back: the owner reads their words with it (D109). A new yes after that counts again.
+        What they write after the order was written is found when the owner decides (_called_off, D99)."""
+        if call.tool != "submit_order" or not prospect or "S5" in self.before:
+            return None
+        words = None
+        for text in self.store.messages_from(prospect):
+            words = guard.calls_off(text) or (None if guard.wants_pilot(text) else words)
+        return f"THEY TOOK THEIR YES BACK: \"{words[:200]}\"" if words else None
 
     def _call_unheard(self, prospect: str | None, call: ToolCall, data: dict[str, Any]) -> str | None:
         """An offer after a call that nobody reported may go out, but the owner sees it on the approval: they may know that it never took place (D109)."""

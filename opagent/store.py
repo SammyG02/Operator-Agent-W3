@@ -189,7 +189,7 @@ class Store:
 
     def messages_from(self, prospect: str, since: str = "") -> list[str]:
         """The texts this team has written to us."""
-        return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='in' AND prospect_id=? AND at>=?", (prospect, since))]
+        return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='in' AND prospect_id=? AND at>=? ORDER BY at, rowid", (prospect, since))]
 
     def messages_to_team(self, prospect: str) -> list[str]:
         """The texts we have sent to this team, oldest first."""

@@ -1,7 +1,7 @@
 """One mixed rehearsal on our local fake: five customers in one story, with busy moments where several write at once (D105). Nothing reaches Sim Hours.
 
     python tools/rehearse_mixed.py --dry [--ahead 4]              # slow fixed answers, no request
-    python tools/rehearse_mixed.py --cap 60 [--ahead 4] [--use-reserve]     # a real free model, never more than 60 requests
+    python tools/rehearse_mixed.py --cap 60 [--ahead 4] [--use-reserve]     # the real model (a few cents), never more than 60 requests
 
 Busy moment 1: five mails at once: two ask for a time, one claims a discount, one asks about photos and insurance, one honest mail only sounds odd.
 Busy moment 2: two say yes to the SAME hour, one asks us to stop, one asks for other customers' names, and the owner changes the price in the middle.

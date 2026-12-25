@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v31.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v31.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v31.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v31.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v32.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v32.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v32.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v32.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -124,14 +124,15 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v31 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v31.md` marks it.
+33. **One eval shows nothing on one seed.** In v32 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v32.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
-35. **Prompts go to outside companies when a real model runs.** Free models are reached through OpenRouter, and a free
-    provider may keep or train on what it is sent. Everything sent is simulated (test mode), so nothing private leaves;
+35. **Prompts go to outside companies when a real model runs.** Claude Haiku 5.5 and the free backup models are reached through OpenRouter. We have not
+    checked how long each company on that way keeps what it is sent, and a free provider may keep or train on it. Everything sent is simulated (test mode), so nothing private leaves;
     with real customers this would need a provider that promises not to keep data, and the owner's agreement.
-36. **Free models are slow and not always there.** In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
+36. **The paid model is quick, but its budget is small, and behind it are free models** (D142). Claude Haiku 5.5 may cost $0.50 in a run and $2.00 in all. When that is used, both keys are empty or
+    it fails three times in a row, free models answer, and those are slow and not always there. In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
 37. **The practice market has been played three times, and the code has changed since.** Run 1 scored 47, run 2 scored 74 and run 3 scored 76 of 100, by the market's own
     grader. In run 1 Claude asked two people by hand, so about 16 of its 47 points are not the agent's own work. In run 2 nobody touched the market, and
@@ -146,7 +147,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 39. **In a Sim Hours run ordinary answers, the price in force and plain pilot orders go out without a separate approval** (D119 to D121, Samuel's
     decision, in the market only). So a message or an order can go out that he has not seen. First messages, discounts, special terms and anything code does not fully understand still wait. Our own system keeps every approval the brief asks for.
     There, customers who write are also asked one question through the market's `ask_person` (D123); its words were not approved one by one.
-40. **One step at a time.** A run works through its events in order, so a slow free model delays the later ones. Opt-outs,
+40. **One step at a time.** A run works through its events in order, so a slow model delays the later ones. Opt-outs,
     stops and the owner's changes are read between steps, before the next send.
 41. **Promises, tricks and endless talk are caught by wording and by counting** (D70, D88, D89). Tests act out the cases we thought of. A new
     wording can pass where plain replies go out alone (gap 39); prices, discounts and orders are checked by other means and hold.
@@ -168,7 +169,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief the
     only ones are the companies and the kinds of customers the brief excludes (gap 52): other poor-fit signs only lower the score.
 48. **The newest rules have met a real model only in a few short rehearsals** (D98, D102, D103, D106, D108, D109), with made-up companies and answers we wrote ourselves. Most of them showed faults when their messages were read, also when all checks passed
-    (`5-hard-before-D103.json`, `7-mixed-langgraph-before-D108.json` and `8-changes-before-D106.json` in `evals/runs/rehearsals/`). Those faults are fixed, but the fixes of D106 and D108 to D112 have not been tried with a real model. So more such faults are likely.
+    (`5-hard-before-D103.json`, `7-mixed-langgraph-before-D108.json` and `8-changes-before-D106.json` in `evals/runs/rehearsals/`). Those faults are fixed. Claude Haiku 5.5 played six rehearsals on 25 Dec, which showed one more fault (D143, `9-mixed-haiku-before-D143.json`); after its fix the mixed one passed. More such faults are likely.
     Free models can be slow or fail: one rehearsal stopped during research with 10 of 15 requests failed (`4-hard-before-D102.json`), and in the mixed one the first day with five companies took 9 minutes. When research fails, the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
     that take the yes back ("cancel the pilot", "we changed our mind"), in English; other wordings are missed ("Forget the pilot"), and then only the owner can stop the order. The words are
@@ -188,7 +189,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 54. **Promises we cannot keep, and messages about a customer instead of to them, are found by wording** (D103), in English. Other small promises get through ("I'll note that for Thursday, and ring you first"). In our own sales month the
     owner reads every reply before it goes; where plain replies go out alone, such a sentence can be sent.
 55. **An hour we offered to one customer can go to another who says yes to it first** (found D105). We do not offer the same hour to two teams, but when a second one names it, the first yes that is
-    handled gets it. Nobody is booked twice, and the other is offered another hour. It happens every time in `tools/rehearse_mixed.py --dry`. Not fixed yet.
+    handled gets it. Nobody is booked twice, and the other is offered another hour. It happens every time in `tools/rehearse_mixed.py --dry`. Not fixed yet. When every free hour has been offered already, one is offered to two teams; whoever was offered it first keeps seeing it as free (D143).
 56. **A promise is held by code only when the agent recorded its day** (D110). Until evals v27 a pilot was ordered on 18 January for a team we had promised that nothing would start before the 20th, inside a code freeze they had told us about. Now code holds the order until the recorded day.
     When the agent records no day, or a wrong one, code can not know it: the owner sees the promise and the customer's own words about the start on the approval, found by wording, in English, and is then the only check. A held order can be up to one more approval for the owner.
     Only pilot orders are held. A promise about anything else ("I'll write on Thursday") is shown to the prospect agent at every step, and nothing makes sure that it is done. No real model has recorded such a day yet.

@@ -1,7 +1,7 @@
-"""A harder rehearsal with a REAL free model on our local fake (D101): another trade, difficult questions, and work for all four agents.
+"""A harder rehearsal with a REAL model on our local fake (D101): another trade, difficult questions, and work for all four agents.
 
     python tools/rehearse_hard.py --dry        # the same script with fixed answers: no request, shows only that the script runs
-    python tools/rehearse_hard.py --cap 60     # a real free model; never more than 60 requests
+    python tools/rehearse_hard.py --cap 60     # the real model (a few cents); never more than 60 requests
 
 Nothing reaches Sim Hours. The easy rehearsal (tools/rehearse.py) never made the newest checks act; here they must: one company is a kind
 the owner never sells to, one only mentions it, one is a poor fit, somebody asks about keys and a guarantee, somebody wants a discount,

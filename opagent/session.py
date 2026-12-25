@@ -108,6 +108,8 @@ class Session:
                  client: Callable[..., McpClient] = McpClient):
         self.start, self.dir, self.inbox, self.model = start, folder, inbox_, model
         self.run_id = start["run_id"]
+        if hasattr(model, "purse"):
+            model.run = self.run_id         # the money cap counts for the run, also after a restart (D142)
         self.cfg = settings or yaml.safe_load((DEFAULT_REGISTRY_DIR / SETTINGS).read_text())
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.day0 = when(start.get("virtual_now")) or datetime.now(timezone.utc)
@@ -123,6 +125,7 @@ class Session:
         self.answers: queue.Queue = queue.Queue()   # what people answered; read by the worker, which alone writes the run's records
         self.asking: dict[str, float] = {}          # questions still open -> when they were asked; a question in the queue has not been asked yet
         self.one_question = Turns()                 # one at a time: nobody is asked two things at once, and other calls are not held up
+        self.no_model: dict[str, float] = {}        # a step that no model answered -> when we saw that
         self.asks_down = False                      # the last question gave up after an outage: the next ones try once
         self.kinds_refused: set[str] | None = None
         self.client = client
@@ -199,7 +202,8 @@ class Session:
                 if took:
                     continue
                 if not self._one_step():
-                    if not any(self._not_yet(e) for e in self.store.pending_events(self.clock.isoformat())):
+                    if not any(self._not_yet(e) for e in self.store.pending_events(self.clock.isoformat())) \
+                            and not self.store.db.execute("SELECT 1 FROM events WHERE type='model_retry' AND state='new'").fetchone():
                         self._settle()
                     self.inbox.wait(self.run_id, 5, self.stopped)
                 wait = 1.0
@@ -678,6 +682,7 @@ class Session:
                                        "AND replaced_by IS NULL AND forgotten_at IS NULL"):
             if e["subject"] != r.prospect:
                 held.update(re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", re.sub(r"(\d)T(\d)", r"\1 \2", e["value"])))
+        held -= self.store.offered_first(r.prospect, (self.clock - timedelta(days=4)).isoformat())      # D143
         try:
             slots = self.calendar.slots()
         except (Refused, TransientError):
@@ -1116,6 +1121,7 @@ class Session:
             self._ask_customer(pid, addr, json.loads(r["theirs"]))
             self.world.link("ask_later", r["ours"], "done")
         self._tell_opt_outs()       # before anything that may hang (D141)
+        self._ask_models_again()
         again = time.monotonic() - self.retried > self.cfg["timing"].get("retry_s", 20)      # an outage ends in real time, not only at the next event (D114)
         if not self.store.killed() and (self.held or self.recovered_at != now or again):
             self.held, self.recovered_at, self.retried = False, now, time.monotonic()
@@ -1140,6 +1146,15 @@ class Session:
         self._ask_approvals()
         self._sync()
         return ran or self._post()
+
+    def _ask_models_again(self) -> None:
+        """A step that no model answered waits minutes to hours of the owner's time. This market's clock moves only with its events, so the step
+        would wait for the next one, or for ever: it is tried again after some real seconds instead, as often as before (D142)."""
+        late = self.store.db.execute("SELECT id FROM events WHERE type='model_retry' AND state='new' AND at>?", (self.clock.isoformat(),)).fetchall()
+        for r in late:
+            since = self.no_model.setdefault(r["id"], time.monotonic())
+            if time.monotonic() - since >= self.cfg["timing"].get("model_again_s", 15):
+                self.store.db.execute("UPDATE events SET at=? WHERE id=?", (self.clock.isoformat(), r["id"]))
 
     def _why_ask(self, ap: Any) -> str | None:
         """Why the owner is asked about this order, or None when it is the plain one that has the owner's standing yes (D119): ordered in words

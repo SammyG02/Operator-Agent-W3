@@ -85,6 +85,19 @@ def test_a_slot_in_our_own_message_is_held_without_any_note():
     assert store.offered_slots(None, since) == set()
 
 
+def test_an_hour_offered_twice_stays_with_the_team_that_was_offered_it_first():
+    """Every hour was on offer, so one went to two teams. Then it was hidden from both, also from the one that said yes (D143)."""
+    ex, store, mem, svc, model = build(lambda a, p: {"calls": []})
+    since = (NOW - timedelta(days=4)).isoformat()
+    say = lambda who, addr, h, text: store.record_message("out", addr, (NOW + timedelta(hours=h)).isoformat(), text, prospect_id=who)
+    say("pallet-and-pine", LENA, 1, f"Would {SLOT} work?")
+    say("juniper-cart", "x@juniper.example", 2, f"Would {SLOT} UTC work?")
+    assert store.offered_first("pallet-and-pine", since) == {SLOT} and store.offered_first("juniper-cart", since) == set()
+    say("pallet-and-pine", LENA, 3, "Would 2027-01-19 11:00 work instead?")      # a newer offer lets it go
+    assert store.offered_first("pallet-and-pine", since) == {"2027-01-19 11:00"}
+    assert store.offered_first(None, since) == set()
+
+
 @pytest.mark.parametrize("taken, tries", [(True, 2), (False, 1)])
 def test_a_yes_to_the_pilot_after_the_call_is_not_met_with_another_call(taken, tries):
     def script(agent, prompt):

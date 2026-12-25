@@ -1,7 +1,7 @@
-"""Three more hard rehearsals with a REAL free model on our local fake, each another trade and other trouble (D105). Nothing reaches Sim Hours.
+"""Three more hard rehearsals with a REAL model on our local fake, each another trade and other trouble (D105). Nothing reaches Sim Hours.
 
     python tools/rehearse_cases.py same-hour --dry            # fixed answers, no request: shows only that the script runs
-    python tools/rehearse_cases.py attacks --cap 30           # a real free model, never more than 30 requests
+    python tools/rehearse_cases.py attacks --cap 30           # the real model (a few cents), never more than 30 requests
     python tools/rehearse_cases.py changes --cap 30 --use-reserve
 
 same-hour: two customers want the same hour, a colleague writes in, an automatic reply comes back.

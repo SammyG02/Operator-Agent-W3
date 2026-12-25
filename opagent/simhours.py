@@ -1,7 +1,6 @@
 """The front door for Sim Hours: the five tools of operator contract v1, and the relay that brings the calls to us (D84).
 
     python -m opagent.simhours          # connects OUT to the relay and serves; needs SIMHOURS_OPERATOR_RELAY_KEY in .env
-    python -m opagent.simhours --graded # the same for the graded run, without our own request caps (D94)
 
 Every call is written down before it is answered, and a repeat gets the first answer. The work happens in the run's own
 thread (session.py). `deliver` waits for it only until shortly before the deadline, then says "accepted".
@@ -356,15 +355,10 @@ class Relay:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--url", default=RELAY)
-    ap.add_argument("--graded", action="store_true", help="for the graded run only: no request is kept back and our own caps are out of the way (D94)")
     a = ap.parse_args()
     key = read_key(KEY)
-    read_key(yaml.safe_load((DEFAULT_REGISTRY_DIR / "models.yaml").read_text())["key_env"])     # fail now, not in the middle of a run
-    door = FrontDoor(model=lambda: OpenRouter(graded=a.graded))
-    m = OpenRouter(graded=a.graded)
-    left = m.quota()
-    print(f"{'GRADED RUN' if a.graded else 'Practice'} limits: {m.limits['requests_per_run']} tries a run, {m.limits['keep_for_later']} kept back; "
-          f"{'unknown' if left is None else left} free requests left today.", flush=True)
+    print(OpenRouter().about(), flush=True)     # fails now when no key is set, not in the middle of a run
+    door = FrontDoor(model=OpenRouter)
     print("Serving the operator contract through the relay. Stop with Ctrl-C.", flush=True)
     try:
         Relay(door, key, a.url).run()

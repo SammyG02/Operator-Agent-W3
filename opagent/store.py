@@ -119,6 +119,10 @@ CREATE TABLE IF NOT EXISTS control (
 PUBLIC_MAIL = ("gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me")
 
 
+def _hours(text: str | None) -> set[str]:
+    return set(re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", re.sub(r"(\d)T(\d)", r"\1 \2", text or "")))
+
+
 class Store:
     def __init__(self, path: str | Path = ":memory:"):
         self.path = str(path)
@@ -269,6 +273,27 @@ class Store:
         team holds its slot (D95). A real model often leaves out the note this used to rest on, and four teams were
         offered the same hour. `since` lets an offer nobody answered go."""
         latest: dict[str, tuple[str, set[str]]] = {}
+        for pr, at, text in self._times_named(since):
+            slots = _hours(text)
+            if pr != but_not and slots and at >= latest.get(pr, ("", set()))[0]:
+                latest[pr] = (at, slots)
+        gone = {r["prospect"] for r in self.pipeline() if r["stage"] in ("declined", "opted_out")}
+        return {s for pr, (_, slots) in latest.items() if pr not in gone for s in slots}
+
+    def offered_first(self, prospect: str | None, since: str) -> set[str]:
+        """Hours we named to this team before we named them to anybody else: theirs while they are free. When every hour was
+        on offer, one was offered twice and then hidden from both teams, also from the one that had just said yes (D143)."""
+        first: dict[str, str] = {}
+        latest: set[str] = set()        # a newer offer to them lets the older hours go
+        for pr, _, text in sorted(self._times_named(since), key=lambda r: r[1]):
+            for s in _hours(text):
+                first.setdefault(s, pr)
+            if pr == prospect and _hours(text):
+                latest = _hours(text)
+        return {s for s in latest if first[s] == prospect}
+
+    def _times_named(self, since: str) -> list[tuple[str, str, str]]:
+        """What we wrote or drafted to each team since then: (team, when, text)."""
         rows = [(r["prospect_id"], r["at"], r["body"]) for r in self.db.execute(
             "SELECT prospect_id, at, body FROM messages WHERE direction='out' AND at>=? AND prospect_id IS NOT NULL", (since,))]
         rows += [(r["pr"], r["created_at"], r["text"]) for r in self.db.execute(
@@ -277,12 +302,7 @@ class Store:
         rows += [(r["pr"], r["received_at"], r["text"]) for r in self.db.execute(
             "SELECT json_extract(data,'$.action.prospect') pr, received_at, json_extract(data,'$.action.text') text FROM events "
             "WHERE type='action_retry' AND state='new' AND received_at>=?", (since,))]
-        for pr, at, text in rows:
-            slots = set(re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", re.sub(r"(\d)T(\d)", r"\1 \2", text or "")))
-            if pr and pr != but_not and slots and at >= latest.get(pr, ("", set()))[0]:
-                latest[pr] = (at, slots)
-        gone = {r["prospect"] for r in self.pipeline() if r["stage"] in ("declined", "opted_out")}
-        return {s for pr, (_, slots) in latest.items() if pr not in gone for s in slots}
+        return [r for r in rows if r[0]]
 
     def approvals_waiting(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM approvals WHERE state='waiting' ORDER BY created_at").fetchall()

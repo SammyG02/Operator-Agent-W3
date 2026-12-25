@@ -1,33 +1,35 @@
-# Which models answer for each agent profile (agents name a profile, never a model), and the limits on calling them.
-# Order matters: the first is tried first, the next when it fails. Probed 23 Dec 2026 on one real sales prompt (D77).
-# glm-5.3 was dropped after two sales weeks: 116 rate limits and 1 answer (D81).
+# Which models answer for each agent profile (agents name a profile, never a model), and the limits on calling them (D142).
 provider: openrouter
 base_url: https://openrouter.ai/api/v1
-key_env: OPENROUTER_API_KEY
-free_only: true            # any id without ':free' is refused, and a call that reports a cost stops all calls
-limits:
-  requests_per_minute: 18  # OpenRouter allows 20 for free models
-  keep_for_later: 100      # stop when OpenRouter says this many of the day's 1,000 are left (D87)
-  requests_per_day: 900    # our own count of tries; used only when OpenRouter's number cannot be read
-  requests_per_run: 450    # one sales week needs about 220
-  attempts_per_call: 6
-  timeout_s: 90            # one request; at 60, good answers that took 49 and 59 s were almost cut off, and eight others were (D102)
-  deadline_s: 240          # one answer, over every attempt and wait
-graded_run:                # these replace the limits above when the connection is started with --graded (D94): there is one graded
-  keep_for_later: 0        # run and nothing to keep requests for. Cut off early, it would hand every open team to the owner.
-  requests_per_run: 2000   # free models only, as always; OpenRouter's own 1,000 a day still ends it
-  requests_per_day: 2000
-thinking_tokens: 4000      # room to think on top of the agent's max_output_tokens; at 2000 many answers were cut off (D86)
-# The order comes from our own 1,494 tries of 23 and 24 Dec (D86): particle-1 was busy more often than it answered, and as first in
-# line it wasted a try on most steps. Code also moves a model that keeps failing behind the others while it does.
+# Samuel's own key first. A key that is refused or has no money left is replaced by the next one inside the same request, for every process.
+keys: [OPENROUTER_API_KEY, OPENROUTER_PAID_API_KEY]
+key_rest_s: 900            # a key without money is looked at again after this: it may have been topped up
+money:                     # hard caps over both keys together; the highest possible price of a request is set aside before it is sent
+  run_usd: 0.50
+  total_usd: 2.00
+prices:                    # USD per million tokens, in and out, as OpenRouter lists them (25 Dec 2026). The request itself refuses a dearer provider.
+  anthropic/claude-haiku-5.5: [0.10, 0.50]
 profiles:
-  mid:                     # prospect and lead
-    - nvidia/nemotron-3.5-super-vl:free
-    - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
-    - particle-ai/particle-1:free
-    - nvidia/nemotron-3.5-lightning:free
-  small:                   # research and pilot
-    - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
-    - nvidia/nemotron-3.5-super-vl:free
-    - particle-ai/particle-1:free
-    - nvidia/nemotron-3.5-lightning:free
+  mid: [anthropic/claude-haiku-5.5]        # prospect and lead
+  small: [anthropic/claude-haiku-5.5]      # research and pilot
+limits:                    # for the paid model; how many requests go out is limited by the money only
+  attempts_per_call: 6
+  tries_before_backup: 3   # then a free model is asked
+  timeout_s: 25            # one request. In six rehearsals 76 answers took 6 s in the middle and 16 s at most (25 Dec); the rest hung
+  deadline_s: 180          # one answer, over every attempt and wait
+thinking_tokens: 4000      # room to think on top of the agent's max_output_tokens; at 2000 many answers of the free models were cut off (D86)
+# Asked only when the paid model does not answer or may not be paid for, and in a run that is started with free models only.
+# The order comes from our own 1,494 tries of 23 and 24 Dec (D86).
+backup:
+  - nvidia/nemotron-3.5-super-vl:free
+  - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
+  - particle-ai/particle-1:free
+  - nvidia/nemotron-3.5-lightning:free
+backup_limits:
+  requests_per_minute: 18  # OpenRouter itself allows 20 for free models
+  keep_for_later: 0
+  requests_per_day: 2000   # our own count; used only when OpenRouter's number cannot be read
+  requests_per_run: 2000
+  attempts_per_call: 6
+  timeout_s: 90            # at 60, good answers that took 49 and 59 s were almost cut off, and eight others were (D102)
+  deadline_s: 240

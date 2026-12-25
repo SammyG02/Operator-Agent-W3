@@ -234,7 +234,9 @@ Three testers then tried mails, owner's messages, crashes and outages that nobod
 | After a restart a waiting mail stood still until the next event | D140 |
 | An order waited for our questions to other customers | D141 |
 
-The tests are in `tests/test_review.py` and `tests/test_timing.py`.""".split("\n")
+The tests are in `tests/test_review.py` and `tests/test_timing.py`.
+
+A rehearsal with Claude Haiku 5.5 on our own copy of the market showed one more: when every free hour had been offered, one went to two customers and was then hidden from both, also from the one that said yes (D143, `evals/runs/rehearsals/9-mixed-haiku-before-D143.json`).""".split("\n")
 
 TIER_WORDS = {"act": "alone", "act_and_tell": "alone, marked for the owner",
               "wait_for_approval": "waits for the owner", "never": "never"}

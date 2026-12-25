@@ -38,12 +38,12 @@ def answered(folder: Path) -> int:
 
 class Resumed(OpenRouter):
     def __init__(self, old: Path, new: Path, **kw: Any):
-        super().__init__(cache=True, stop_at_limit=True, **kw)
+        super().__init__(free=True, cache=True, stop_at_limit=True, **kw)     # these months were started on free models (D142)
         self.goal, self.new, self.left_open = answered(old), new, 0
 
     def _complete(self, **kw: Any):
-        chain = self.cfg["profiles"][kw.get("profile", "mid")]
-        saved = self._cache_path(chain, self.request(kw["system"], kw["prompt"], kw["tools"], kw["max_output_tokens"]))
+        chain = self.cfg["backup"]
+        saved = self._cache_path(chain, self.request(kw["system"], kw["prompt"], kw["tools"], kw["max_output_tokens"], chain[0]))
         if not saved.exists() and answered(self.new) < self.goal:
             self.left_open += 1
             raise ModelUnavailable("no model answered this step in the stopped run")
@@ -62,7 +62,7 @@ def main() -> int:
     if not answered(a.old):
         raise SystemExit(f"no answers in {a.old}: nothing to carry on")
     m = Resumed(a.old, a.out, trial=f"seed{a.seed}")
-    print(f"{m.goal} answers saved; {m.quota()} free requests left today, {m.limits['keep_for_later']} are kept", flush=True)
+    print(f"{m.goal} answers saved; {m.quota()} free requests left today, {m.backup_limits['keep_for_later']} are kept", flush=True)
     try:
         s = SalesWeek(a.out, label=a.label, model=m, seed=a.seed).run()
         print(json.dumps({k: s[k] for k in ("goal", "end_state_matches", "messages", "opt_outs", "repeats")}, indent=1))

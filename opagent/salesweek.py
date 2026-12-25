@@ -174,6 +174,7 @@ class SalesWeek:
                                        "AND replaced_by IS NULL AND forgotten_at IS NULL"):
             if e["subject"] != r.prospect:  # a model may write the time with a space or a T
                 held.update(re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", re.sub(r"(\d)T(\d)", r"\1 \2", e["value"])))
+        held -= self.store.offered_first(r.prospect, (self.world.clock - timedelta(days=4)).isoformat())     # D143
         free = [f"{s[:10]} {s[11:16]}" for s in self.calendar.free_slots(days=16)
                 if _t(s) >= self.world.clock + timedelta(days=5)]
         free = [s for s in free if s not in held]
@@ -536,7 +537,7 @@ def main() -> int:
     model = None
     if args.model == "free":
         from .openrouter import OpenRouter
-        model = OpenRouter(cache=True, trial=f"seed{args.seed}", stop_at_limit=True)
+        model = OpenRouter(free=True, cache=True, trial=f"seed{args.seed}", stop_at_limit=True)
     sw = SalesWeek(Path(args.out), days=args.days, label=args.label, model=model, seed=args.seed)
     summary = sw.run(traces_dir=ROOT / "traces" if args.publish else None,
                      memory_dir=ROOT / "memory" if args.publish else None)

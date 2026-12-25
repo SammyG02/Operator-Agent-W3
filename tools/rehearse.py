@@ -1,4 +1,4 @@
-"""A rehearsal of a Sim Hours run with a REAL free model, against our local fake (D94). Nothing reaches Sim Hours.
+"""A rehearsal of a Sim Hours run with a REAL model, against our local fake (D94). Nothing reaches Sim Hours.
 
     python tools/rehearse.py [--out var/rehearsal] [--cap 90]
 

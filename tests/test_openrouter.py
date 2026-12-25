@@ -46,6 +46,7 @@ class Fake:
 def client(tmp_path, *answers, **kw):
     f = Fake(*answers)
     kw.setdefault("quota", lambda: None)
+    kw.setdefault("free", True)         # the paid model has its own tests in test_paid_model.py
     return f, OpenRouter(key="test", state_dir=tmp_path, send=f.send, clock=lambda: f.t, sleep=f.sleep, **kw)
 
 
@@ -63,11 +64,11 @@ def test_an_answer_becomes_tool_calls_with_the_models_own_reason(tmp_path):
     assert all("why" in t["function"]["parameters"]["required"] for t in sent["tools"])
 
 
-@pytest.mark.parametrize("change", [{"profiles": {"mid": ["z-ai/glm-5.3"]}}, {"free_only": False}])
-def test_a_model_that_is_not_free_is_refused_at_start(tmp_path, change):
+@pytest.mark.parametrize("change, why", [({"backup": ["z-ai/glm-5.3"]}, "only free models"), ({"profiles": {"mid": ["z-ai/glm-5.3"]}}, "needs its price")])
+def test_a_paid_model_without_a_price_or_in_the_free_list_is_refused_at_start(tmp_path, change, why):
     cfg = {**yaml.safe_load((ROOT / "registries" / "models.yaml").read_text()), **change}
     (tmp_path / "models.yaml").write_text(yaml.safe_dump(cfg))
-    with pytest.raises(SystemExit, match="only free models"):
+    with pytest.raises(SystemExit, match=why):
         OpenRouter(config=tmp_path / "models.yaml", key="test", state_dir=tmp_path)
 
 
@@ -88,7 +89,7 @@ def test_an_unreadable_usage_report_is_unknown_not_free(tmp_path):
 def test_a_busy_or_broken_model_rests_and_the_next_one_answers(tmp_path):
     f, m = client(tmp_path, Failed("HTTP 429", 45), body(finish="length"), OK)
     r = m.complete(**ASK)
-    chain = m.cfg["profiles"]["mid"]
+    chain = m.cfg["backup"]
     assert [b["model"] for b in f.seen] == chain[:3] and r.meta["attempts"] == 3 and len(r.meta["failed"]) == 2
     m.complete(**ASK)
     assert f.seen[3]["model"] == chain[2]  # the two that failed are still resting
@@ -116,6 +117,7 @@ def test_requests_are_counted_across_processes_per_minute_and_per_day(tmp_path):
 def test_the_providers_number_decides_the_day_and_a_reserve_is_kept(tmp_path):
     said = [103, 101, 100]
     f, m = client(tmp_path, OK, quota=lambda: said.pop(0))
+    m.backup_limits["keep_for_later"] = 100
     m.counter.per_day = 1  # our own count is far too strict: it also counts refusals the provider does not charge (D87)
     for _ in range(3):
         m.complete(**ASK)   # 103, 102, 101 left: each try is taken off without asking again
@@ -169,21 +171,6 @@ def test_the_runs_own_cap_stops_it(tmp_path):
         m.complete(**ASK)
 
 
-def test_the_graded_run_is_not_cut_off_by_our_own_caps_and_stays_free(tmp_path):
-    """D94: with 100 requests left an ordinary run stops; the graded one goes on until the provider has none."""
-    f, m = client(tmp_path, OK, quota=lambda: 100)
-    with pytest.raises(ModelLimit, match="are kept"):
-        m.complete(**ASK)
-    said = [2]
-    f, m = client(tmp_path, OK, quota=lambda: said[0], graded=True)
-    m.sent = 450
-    m.complete(**ASK), m.complete(**ASK)
-    with pytest.raises(ModelLimit, match="0 free requests left"):
-        m.complete(**ASK)
-    assert all(b["provider"]["max_price"] == {"prompt": 0, "completion": 0} for b in f.seen)
-    assert client(tmp_path, OK)[1].limits["requests_per_run"] == 450     # an ordinary run keeps its caps
-
-
 def test_an_identical_request_in_a_repeated_test_uses_no_quota_but_a_new_trial_asks_again(tmp_path):
     f, m = client(tmp_path, OK, cache=True, trial="1")
     first, second = m.complete(**ASK), m.complete(**ASK)
@@ -201,11 +188,6 @@ def test_arguments_that_are_not_json_reach_the_schema_check_and_are_refused(tmp_
     out = ex.run_pending(NOW)[0]
     assert len(f.seen) == 2 and svc.calls == 0  # one retry with the errors shown
     assert store.prospect("pallet-and-pine")["stage"] == "handed_to_owner" and out["invalid_calls"]
-
-
-def test_the_paid_key_is_never_read():
-    src = (ROOT / "opagent" / "openrouter.py").read_text() + (ROOT / "registries" / "models.yaml").read_text()
-    assert "OPENROUTER_PAID" not in src
 
 
 def test_a_missing_key_is_named_without_being_shown(tmp_path):
@@ -330,13 +312,13 @@ def test_a_model_that_keeps_failing_rests_longer_each_time(tmp_path):
     assert all(m.resting[x] - f.t <= 120 for x in m.resting) and max(m.misses.values()) >= 2
     f.answers, f.t = [OK], f.t + 200
     m.complete(**ASK)
-    assert m.cfg["profiles"]["mid"][0] not in m.misses
+    assert m.cfg["backup"][0] not in m.misses
 
 
 def test_a_model_that_is_mostly_busy_goes_to_the_back_and_returns_when_it_recovers(tmp_path):
     """24 Dec: the first model in line refused two tries out of three, and each refusal used a try (D86)."""
     f, m = client(tmp_path, OK)
-    first, second = m.cfg["profiles"]["mid"][:2]
+    first, second = m.cfg["backup"][:2]
     busy = {"on": True}
 
     def send(url, key, b, timeout):

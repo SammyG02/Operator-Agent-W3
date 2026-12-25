@@ -2,7 +2,7 @@
 
     python tools/practice_run.py --folder var/practice-1     # connects to the relay and serves, until it is stopped
 
-It runs the same front door as `python -m opagent.simhours`, with the practice limits, never the graded ones, and adds only recording:
+It runs the same front door as `python -m opagent.simhours`, and adds only recording:
   wire.jsonl     every message to and from the market and the relay, as sent (long polls that brought nothing are left out)
   models.jsonl   every request to a model with the full answer, or the full text of the refusal
   errors.log     the whole trace of every error the run caught and survived
@@ -13,6 +13,7 @@ Keys and tokens are never written. `--cap` counts every try in the folder, so a 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import sys
@@ -91,8 +92,9 @@ class Recorder:
             try:
                 return opened[0](*a, **kw)
             except urllib.error.HTTPError as e:
-                said.text = e.read().decode("utf-8", "replace")[:4000]
-                raise
+                raw = e.read()
+                said.text = raw.decode("utf-8", "replace")[:4000]
+                raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, io.BytesIO(raw)) from None      # still to be read by the caller: it tells a spent key (D142)
 
         def model(url: str, key: str, body: dict[str, Any], timeout: float) -> dict[str, Any]:
             rec.secrets.add(key)
@@ -159,14 +161,14 @@ class Recorder:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--folder", type=Path, required=True)
-    ap.add_argument("--cap", type=int, default=450)
+    ap.add_argument("--cap", type=int, default=2000, help="a stop for a loop gone wrong; the money has its own caps in registries/models.yaml")
     a = ap.parse_args()
     rec = Recorder(a.folder, a.cap)
     rec.install()
     make = lambda: openrouter.OpenRouter(send=rec.model)  # noqa: E731
     key = openrouter.read_key(simhours.KEY)
     rec.secrets.add(key)
-    print(f"Practice, free models only. OpenRouter says {make().quota()} requests are left today; {rec.tries} of {a.cap} used in this folder.", flush=True)
+    print(f"Practice. {make().about()} {rec.tries} of {a.cap} tries used in this folder.", flush=True)
     try:
         simhours.Relay(simhours.FrontDoor(a.folder, model=make), key).run()
     except KeyboardInterrupt:

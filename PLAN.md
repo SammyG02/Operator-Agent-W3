@@ -16,7 +16,7 @@ A persistent multi-agent system that sells the products its owner registers, sta
 
 | # | Work | When | Needs Samuel |
 |---|---|---|---|
-| 1 | Connect a real model behind `Model`: free OpenRouter models, with a free-only guard | **Done** Thu 24 (D77) | A cap, only if a paid model is wanted later |
+| 1 | Connect a real model behind `Model`: free OpenRouter models first (D77), then Claude Haiku 5.5 with two keys and hard caps (D142) | **Done** Fri 25 | Caps given: $0.50 a run, $2.00 in all |
 | 2 | Before that model runs: opt-outs, tricks, saved answers and tool checks in code, and a test with a model that always obeys the trick | **Done** Wed 23 (D69 to D76) | |
 | 3 | The operator-contract adapter: built, endpoint registered, Check health and Check contract passed | **Done** Thu 24 (D84, D85) | |
 | 4 | The safety steps D88 to D93 (endless talk, binding promises, "are you an AI", stops in other languages, strangers) | **Done** Thu 24 | |

@@ -49,6 +49,7 @@ in `.env`, which Sim Hours shows once at registration. `tests/test_simhours.py` 
 
     .venv/bin/python tools/rehearse.py              # the same path with a real free model against that fake (D94)
     .venv/bin/python tools/rehearse_hard.py --dry  # a harder one for another trade; --dry: fixed answers, no request (D101)
+    .venv/bin/python tools/practice_run.py --folder var/practice-1   # a practice run with everything written down (D113)
     .venv/bin/python -m opagent.simhours --graded   # for the graded run only: our own request caps are out of the way (D94)
 
 ## What is where

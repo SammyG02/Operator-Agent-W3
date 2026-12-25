@@ -1216,3 +1216,11 @@ The evals on D110 failed "no prospect step sees another team" on all three seeds
 The fault is older than D110: it needed a waiting order whose price had changed, and the new order of pilots brought that about. Now the id holds a short code in place of the name.
 Options: hide sources from the agent (then it can not say where a fact came from); clean them when shown (a list to keep up); never write the name (chosen).
 Cost: the trace shows a code, not whose pilot freed the place; the time tells it. Connects to: D2, D52, D53, D110.
+
+**D113. A practice run is recorded in full, by a tool outside the system.** (25 Dec)
+Samuel wants every message, log and error of the first practice run, so that we can fix as much as possible before the next one. The system's own logs hold the events, the messages and the services' answers. They do not hold the models' full raw answers, the text of a refused request, the whole trace of an error the run survived, or what the market's server says about itself.
+Now `tools/practice_run.py` runs the same front door, with the practice limits, and writes those down too. Its hard cap (450 tries) is counted in the folder, so a restart does not start the count again.
+Options: add the logging to `opagent/` (then the evals must run again, and every run pays for it); only read the logs we had (what is not recorded can not be learned from); a recorder around it (chosen).
+Its own test found a fault before any run: the relay hands over the start of a run as text inside text, and the run's token would have been written into the log. Tokens are now also found by their name inside text.
+The plan with it, decided by Samuel: free models only; practise and fix first; one graded run, and only on Samuel's word.
+Cost: a practice run leaves larger files, kept in `var/`, which is never committed. Connects to: D84, D85, D94.

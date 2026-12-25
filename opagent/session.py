@@ -29,7 +29,7 @@ from .policy import FAILED, Action, Policy, money_in
 from .registry import DEFAULT_REGISTRY_DIR
 from .schedule import follow_ups
 from .store import PUBLIC_MAIL, Store
-from .world import SETTINGS, Calendar, Delivery, Mail, Refused, RunOver, World, answer_of, company_of, pick, rows, when, working_days_ahead
+from .world import SETTINGS, Calendar, Delivery, Mail, Refused, RunOver, World, answer_of, company_of, not_sent, pick, rows, when, working_days_ahead
 
 # A sentence that names a company beside words like these is about leaving it alone: contact waits for the owner.
 _LEAVE = re.compile(r"\b(?:do not|don't|never|stop|avoid|not to|no more)\b.{0,60}\b(?:contact|write|e-?mail|message|approach|call|sell|pitch|"
@@ -244,6 +244,10 @@ class Session:
             w.link("session", "owner_person", boss["theirs"])
         if w.has("channels"):
             for c in (c for c in rows(w.read("channels")) if isinstance(c, dict) and c.get("id")):
+                want = str((self.cfg.get("post") or {}).get("kind"))
+                cost = next((f.get("production_cost_cents") for f in c.get("formats") or [] if isinstance(f, dict) and f.get("kind") == "text"), None)
+                if c.get("mode") == "broadcast" and want in str(c.get("kind")) and isinstance(cost, int):      # with no cost named there is no post
+                    w.link("post_channel", want, f"{c['id']}|{cost}")
                 owner, kind, who = str(c.get("owner") or ""), str(c.get("kind") or ""), ""
                 if owner.startswith("component:") and "email" in kind and c.get("mode") in (None, "direct"):
                     who = "mail"
@@ -1081,7 +1085,7 @@ class Session:
         ran |= self._standing_yes() | self._tell_placed()
         self._ask_approvals()
         self._sync()
-        return ran
+        return ran or self._post()
 
     def _why_ask(self, ap: Any) -> str | None:
         """Why the owner is asked about this order, or None when it is the plain one that has the owner's standing yes (D119): ordered in words
@@ -1350,6 +1354,45 @@ class Session:
                 given = pick(out, "approval_id") if isinstance(out, dict) else None
                 self._notice(f"discount:{ours}", f"{p['company']} asked for {pct}% off. " + (f"The market holds your written yes to it ({given}); tell them yourself." if given else
                              "There is no written decision of yours on it, so nothing was promised."))
+
+    def _post_words(self) -> tuple[str, list[str]] | None:
+        """The words of the public post and the evidence behind them (D138). Every point is a sentence of the owner's own evidence. No figure and no
+        certificate: those need the words around them, and a price can change."""
+        for entry in self.reg.products.values():
+            points = [c for c in entry.data["claims"] if c.get("usable", True) and not re.search(r"\d|\bSOC\b|\bISO\b|\bNOTE\b|\btarget\b", c["text"])][:3]
+            if points and entry.data["offer"].get("pilot"):
+                lines = "\n".join(f"- {c['text'].strip().rstrip('.')}." for c in points)
+                return (f"{entry.data['name']}: what every change gets.\n\n{lines}\n\nEach point is backed by an evidence file. Would you like to see it on one of your own changes? "
+                        "Write to us, and we will find a time for a call."), [c["id"] for c in points]
+        return None
+
+    def _post(self) -> bool:
+        """One public post in a run, when nobody waits for anything else and the first customer has been answered (D138)."""
+        want = self.cfg.get("post") or {}
+        cid = self.world.linked("post_channel", ours=str(want.get("kind")))
+        if not want.get("posts") or cid is None or self.world.linked("posted", ours="1") or not self.world.has("post") or self.store.killed() or self._still_asking() \
+                or not self._nobody_silent() or not self.store.db.execute("SELECT 1 FROM events WHERE type='reply_received' AND state<>'new'").fetchone() \
+                or any(ev["event_id"] not in self.parked for ev in self.inbox.untaken(self.run_id)):
+            return False
+        channel, cost = cid.rsplit("|", 1)
+        words = self._post_words()
+        no = standing.no_posts(self._said()) or standing.asks_to_see(self._said())
+        if no or words is None or int(cost) > want.get("max_cents", 0):
+            self.world.link("posted", "1", "no")
+            self._notice("post", "No public post was made: " + (f"your side said \"{no[:200]}\"" if no else "it costs more than allowed" if words else "your evidence gives no sentence for one") + ".")
+            return False
+        text, evidence = words
+        try:
+            out = self.world.write("post", "post:1", channel=channel, format="text", payload={"text": text}, evidence=evidence)
+        except TransientError as e:
+            self._log(f"the post waits: {e}")
+            return False
+        except Refused as e:
+            out = {"blocked": True, "reason": str(e)}
+        self.world.link("posted", "1", "yes")
+        seen = {k: out[k] for k in ("spend_cents", "projected_reach", "projected_conversions", "projected_revenue_cents") if isinstance(out, dict) and k in out}
+        self._notice("post", f"The public post was not made: {why}" if (why := not_sent(out)) else f"One public post went out on {channel}: {json.dumps(seen)}. Its text: {text}")
+        return True
 
     def _book_wanted(self) -> None:
         """Somebody asked for a call while no slot could be read: booked now, and they are told the time (D114)."""

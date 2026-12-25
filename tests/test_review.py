@@ -491,3 +491,48 @@ def test_after_a_restart_the_products_still_have_their_names(start):
     r.down()
     r.up()
     assert until(lambda: r.session and r.session.ready) and r.session.ex.names == names and names
+
+
+# ---- one public post in the market (D138) -----------------------------------------------------------------------------
+def test_one_post_after_the_first_customer_and_never_again(start):
+    r = start()
+    assert not r.world.posts
+    r.mail("p1", body=ORDER)
+    assert heard(r) and until(lambda: r.world.posts)
+    r.down()
+    r.up()
+    r.mail("p3")
+    r.ev("tick", hour=12)
+    assert heard(r) and r.idle() and len(r.world.posts) == 1
+    p = r.world.posts[0]
+    assert p["channel_id"] == "practice_linkedin" and p["format"] == "text" and not p.get("boost_cents") and not p.get("to")
+    text = p["payload"]["text"]
+    print(text, p["evidence_refs"])
+    pages = " ".join(t for _, t in r.world.pages.values())
+    points = [x[2:].rstrip(".") for x in text.split("\n") if x.startswith("- ")]
+    assert points and all(x in pages for x in points) and len(p["evidence_refs"]) == len(points)
+    assert "$" not in text and not any(c.isdigit() for c in text)
+
+
+@pytest.mark.parametrize("cost,said", [(900, ""), (None, ""), (400, "Do not publish anything on LinkedIn."), (400, "Every post needs my approval."), (400, "Show me every message before it goes out.")])
+def test_no_post_when_it_costs_more_or_the_owner_does_not_want_it(start, cost, said):
+    w = Market()
+    w.post_cost = cost
+    r = start(w)
+    if said:
+        rule(r, said)
+    r.mail("p3")
+    assert heard(r)
+    r.ev("tick", hour=12)
+    assert r.idle() and not w.posts
+
+
+def test_no_post_during_a_pause_and_a_customer_comes_first(start):
+    r = start()
+    rule(r, "Pause all work.")
+    r.mail("p3")
+    assert heard(r) and not r.world.posts
+    rule(r, "Resume.", hour=11)
+    assert r.idle() and until(lambda: r.world.posts)
+    sends = [a["channel_id"] for a in r.did("world_channel_send")]
+    assert sends[-1] == "practice_linkedin"

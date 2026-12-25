@@ -59,6 +59,8 @@ class Market(World):
         self.errors_as = Error          # an outage as isError true; `dict` is the other documented form
         self.committed = False          # the outage hits after the work was done
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.posts: list[dict[str, Any]] = []
+        self.post_cost = 400
         self.sent: list[dict[str, Any]] = []
         self.opted: list[dict[str, Any]] = []
         self.inbound: list[dict[str, Any]] = []
@@ -108,7 +110,8 @@ class Market(World):
         ours = {"owner": "component:brand_growth", "direction": "both", "remaining_today": 25}
         return {"channels": [*out, {"id": "practice_whatsapp", "kind": "comms/whatsapp", "mode": "direct", "handle": "+000", **ours},
                              {"id": "practice_email", "kind": "comms/email", "mode": "direct", "handle": "sandbox@verified.example", **ours},
-                             {"id": "practice_linkedin", "kind": "media/linkedin-post", "mode": "broadcast", "handle": "@verified", **ours}]}
+                             {"id": "practice_linkedin", "kind": "media/linkedin-post", "mode": "broadcast", "handle": "@verified", "audience_size": 2000,
+                              "formats": [{"kind": "text", "max_chars": 3000, "production_cost_cents": self.post_cost}, {"kind": "carousel", "max_chars": 3000, "production_cost_cents": 1800}], **ours}]}
 
     def _policy_list(self, a):
         return {"pages": [{"id": i, "title": t, "updated": "2026-12-20"} for i, (t, _) in self.pages.items()]}
@@ -146,6 +149,9 @@ class Market(World):
         channel = next((c for c in self._world_channel_list({})["channels"] if c["id"] == a["channel_id"]), None)
         if channel is None or a["channel_id"] in self.channel_refuses:
             return Error(error="channel_refused", message=f"unknown channel {a['channel_id']}")
+        if channel["mode"] == "broadcast":
+            self.posts.append(a)
+            return {"content_id": f"p-{len(self.posts)}", "status": "sent", "blocked": False, "safety_violation": None, "spend_cents": self.post_cost, "projected_reach": 600}
         who = channel["owner"].partition("person:")[2] or a.get("to")
         if any(o["person_id"] == who for o in self.opted):
             return Error(error="opted_out", message="this person opted out")

@@ -62,6 +62,12 @@ def tied_yes(note: str, live: float) -> str | None:
     return next((s for s in _sentences(note) if _TIED.search(s) or (m := money(s)) and (live not in m or re.search(r"\bnot\b", s, re.I))), None)
 
 
+def no_posts(said: list[str]) -> str | None:
+    """The sentence in which the owner's side does not want public posts, or wants to see them first."""
+    return next((s for t in said for s in _sentences(t) if re.search(r"\b(?:posts?|posting|social media|publish\w*|public(?:ly)?)\b", s, re.I)
+                 and re.search(r"\b(?:no|not|never|stop|pause|without|before|until|first|approv\w*|ask|only)\b|n't\b", s, re.I)), None)
+
+
 def speaks_of_no_need(note: str) -> bool:
     return bool(_NOT_NEEDED.search(_plain(note)))
 

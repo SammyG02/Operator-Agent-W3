@@ -194,6 +194,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     Only pilot orders are held. A promise about anything else ("I'll write on Thursday") is shown to the prospect agent at every step, and nothing makes sure that it is done. No real model has recorded such a day yet.
 57. **Two colleagues who disagree are recognised by wording** (D111), in English. On hard sentences it had never seen, the list was right on 9 of 12 wishes in one set and 1 of 6 in a second reader's set (others: 9 of 12 and 5 of 6), so expect it to miss many. A missed wish closes the deal and the owner gets the colleague's words; a wish read wrongly keeps the deal open, and nothing goes out before the owner has read both sides. When the team's main contact asks us to stop writing to them, the deal ends even if a colleague wants to go on; the colleague's next message still
     waits for the owner in our own sales month. This was tested with messages we wrote ourselves; our simulated market has no two colleagues who disagree, and no real model has met such a case.
+58. **The public post in the practice market is a try, not a proven fix** (D138). The market marked our return on spending as too low in practice run 3, and does not publish its target or how it counts. The agent now makes one text post in a run, for 400 cents of pretend money, in Sim Hours only. It has only been tested in our own copy of the market. Wishes of the owner's side against posts are found by wording, in English.
 
 ## Note to the owner
 

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import consent, fit, guard, plain, says, voices
+from . import consent, fit, guard, plain, says, standing, voices
 from .memory import Memory
 from .registry import Registry
 from .store import Store
@@ -184,6 +184,7 @@ class Policy:
         self.people: Any = lambda prospect: []      # names of people at a team that their address does not show
         self.own_message: Any = None    # the one text that code itself writes from the records: that their order is placed (D121)
         self.asks_first: Any = None     # a rule of the owner's side that wants to see this kind of message first (D121)
+        self.price_doubt: Any = None    # (prospect, product) -> the owner's words that may change this team's price, not applied by code (D130)
         self.week_check: Any = None     # what a message says about a start that is not settled (D120)
         self.order_check: Any = None    # why no order may be placed for a team now, where a market asks for a start week (D114)
 
@@ -303,6 +304,10 @@ class Policy:
         if alone and self.asks_first and (rule := self.asks_first(action.tool)):       # said later than the setting, and stronger (D121)
             alone = False
             up("wait_for_approval", f"your side wants to see it first: \"{rule[:200]}\"")
+        if self.price_doubt and (action.tool in ("quote_price", "submit_order", "propose_pilot") or money_in(action.text or "")) \
+                and (words := self.price_doubt(action.prospect, action.product)):
+            alone = False
+            up("wait_for_approval", f"your change may alter this team's price, and code could not tell how: \"{words[:200]}\"")
         if action.source_is_prospect_text and action.tool not in ("record_opt_out", "ask_owner_people") and not alone:
             up("wait_for_approval", "the request came from a prospect's message, not from the owner", "prospect_text_is_data")
 
@@ -414,6 +419,11 @@ class Policy:
         # 8. Pilot orders (R06) and capacity (R14).
         if action.tool == "submit_order" and self.order_check and (why := self.order_check(action.prospect)):
             up("never", why)        # the week it starts, where a market asks for one (D114)
+        if action.tool == "submit_order" and action.prospect and (why := standing.lacks_po_number(
+                [e.value for e in self.mem.current("business", "business", "rule_learned")] if self.mem else [],
+                self.store.messages_from(action.prospect) + ([e.value for e in self.mem.current("prospect", action.prospect, "fact")] if self.mem else []),
+                ((product or {}).get("offer", {}).get("pilot") or {}).get("price", {}).get("amount"))):
+            up("never", why)
         if action.tool == "submit_order" and self._rules("pilot_order_needs_approval", action):
             up("wait_for_approval", "a pilot order", "pilot_order_needs_approval")
         if action.tool == "submit_order" and product is not None:

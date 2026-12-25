@@ -191,6 +191,10 @@ class Store:
         """The texts this team has written to us."""
         return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='in' AND prospect_id=? AND at>=? ORDER BY at, rowid", (prospect, since))]
 
+    def message_days(self, prospect: str) -> list[str]:
+        """When each of `messages_from` came, in the same order."""
+        return [r["at"] for r in self.db.execute("SELECT at FROM messages WHERE direction='in' AND prospect_id=? ORDER BY at, rowid", (prospect,))]
+
     def messages_to_team(self, prospect: str) -> list[str]:
         """The texts we have sent to this team, oldest first."""
         return [r["body"] for r in self.db.execute("SELECT body FROM messages WHERE direction='out' AND prospect_id=? ORDER BY at, rowid", (prospect,))]

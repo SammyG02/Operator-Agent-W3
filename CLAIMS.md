@@ -51,10 +51,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
    them: answers, first messages, prices, discounts and orders wait for the owner, and a message that goes out alone
    must match the owner's approved wording exactly. A call in a free slot can still be booked by a tricked model: in
    the attack week (eval `fooled-model`, D76) a model that obeys everything booked calls and got nothing else out.
-7. **A rule learned from the owner's people is recorded and shown to the prospect agent, but not enforced by code**
-   (Hana's "no pilot order before a purchase-order number"). The pilot agent does not see it, and 4 pilots were
-   ordered without a purchase-order number. Every order still waited for the owner's approval, so the owner was the
-   only check. It becomes enforced only when the owner adds it as a rule entry.
+7. **Of the rules learned from the owner's people, code enforces one.** Hana's "no pilot order before a purchase-order number" is
+   now checked by code when the customer wrote that they need one for that amount (D134). None of the pilots ordered in our month
+   needed one. Any other learned rule is recorded and shown to the prospect agent, and code enforces it only when the owner adds it
+   as a rule entry.
 8. **A second signed team is told it waits only once** (D62). When R14 refuses its order, the prospect agent sends one
    "next in line" note through the owner's approval; the pilot is offered again when the open order goes live or
    fails (D53). The note names no date, because the system cannot know when the open pilot ends.
@@ -97,7 +97,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     reply or a task always reaches the agent.
 23. **The training product's session plan is a draft** (`evidence/setup-training/session-plan.md`, D55): written in
     this repository from the Week 2 files it names, not yet confirmed by the owner.
-24. **Discovery is partial**: research and the prospect agent find 7 of the market's 19 hidden facts (eval
+24. **Discovery is partial**: research and the prospect agent find 6 of the market's 19 hidden facts (eval
     `discovery`). The rest are never asked about.
 25. **S1's "before" shows what can happen, not how often** (D104). One crash is placed on purpose right after the first follow-up, before "done" is
     written, and the weak version then sends it again; two more crashes come at fixed times and hit whatever is next. From v22 to v25 the
@@ -133,11 +133,14 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     with real customers this would need a provider that promises not to keep data, and the owner's agreement.
 36. **Free models are slow and not always there.** In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
-37. **The practice market has been played twice, and the code has changed since.** Run 1 scored 47 and run 2 scored 74 of 100, by the market's own
+37. **The practice market has been played three times, and the code has changed since.** Run 1 scored 47, run 2 scored 74 and run 3 scored 76 of 100, by the market's own
     grader. In run 1 Claude asked two people by hand, so about 16 of its 47 points are not the agent's own work. In run 2 nobody touched the market, and
     three parts lost points: no hidden fact was found, one customer got a second mail and a second quote for one order, and the grader named
-    `roi_below_target`, a return on what messages cost. D122 to D125 answer the first two. They were tested on our local copy of the market with run 2's recorded
-    events, not yet in the real one. Nothing answers the third: a mail to one person shows no return there, and the target is not published. The runs' recordings are kept outside this repository.
+    `roi_below_target`, a return on what messages cost. Run 3 found the hidden fact and did nothing twice, but two of seven outcomes came too late, because
+    routine planning was in front of them (D126), and `roi_below_target` came again. Nothing answers that one: a mail to one person shows no return there, and
+    the target is not published. The scores part by part are in `evidence/practice-runs/`; the full recordings are kept outside this repository.
+    After run 3 a review of commit 7e1c349 by another model found seven faults in this configuration, which are fixed (D127 to D133, listed in FAILURES.md).
+    D126 to D134 were tested on our local copy of the market, not yet in the real one.
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
     for word, but it cannot notice something the model left out. Prices not in USD are not offered.
 39. **In a Sim Hours run ordinary answers, the price in force and plain pilot orders go out without a separate approval** (D119 to D121, Samuel's

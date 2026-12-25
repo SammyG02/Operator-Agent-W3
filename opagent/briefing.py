@@ -147,6 +147,8 @@ def replace_price(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[
     """The owner's change applied by code when it is plain: an old price that is live now, and one new price. None: read it."""
     old = next((change[k] for k in ("old", "old_price", "from", "before", "previous") if isinstance(change.get(k), (int, float))), None)
     new = next((change[k] for k in ("new", "new_price", "to", "after") if isinstance(change.get(k), (int, float))), None)
+    if partial(text):
+        return None
     if old is None or new is None:
         m = re.search(r"from\s+(?:USD|US\$|\$)?\s?(\d[\d,]*(?:\.\d+)?)[^.\d]{0,30}?\bto\s+(?:USD|US\$|\$)?\s?(\d[\d,]*(?:\.\d+)?)(?!\s*(?:%|percent|days?|hours?))", text, re.I)
         if not m or not money_in(text):
@@ -159,6 +161,46 @@ def replace_price(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[
     p, k = hits[0]
     out["products"][b["products"].index(p)][k] = {"amount": float(new), "quote": f"changed by the owner from {old:g} to {new:g}"}
     return move_sentences(b, out)
+
+
+_PRICE_WORDS = re.compile(r"\bprices?\b|\bpriced\b|\bcosts?\b|\b(?:is|are|goes? (?:up |down )?to|becomes?|moves? to|rises? to|drops? to|now|at|to|for|charge\w*|sells? for)\s+(?:now\s+)?(?:USD|US\$|\$)\s?\d", re.I)
+_PEOPLE = r"(?:employees|people|persons?|staff|engineers|seats|users|heads)"
+_SIZES = (("least", re.compile(rf"\b(?:at least|a minimum of|minimum(?: of)?|from)\s+(\d[\d,]*)\+?\s*{_PEOPLE}|\b(\d[\d,]*)\s*(?:\+|or more)\s*{_PEOPLE}|\b(\d[\d,]*)\s+(?:{_PEOPLE} )?or more\b", re.I)),
+          ("over", re.compile(rf"\b(?:over|more than|above|larger than|bigger than)\s+(\d[\d,]*)\s*{_PEOPLE}", re.I)),
+          ("under", re.compile(rf"\b(?:under|fewer than|less than|below|smaller than)\s+(\d[\d,]*)\s*{_PEOPLE}", re.I)),
+          ("most", re.compile(rf"\b(?:up to|at most|no more than|a maximum of|maximum(?: of)?)\s+(\d[\d,]*)\s*{_PEOPLE}|\b(\d[\d,]*)\s+(?:{_PEOPLE} )?or (?:fewer|less)\b", re.I)))
+_FOR_SOME = re.compile(r"\b(?:for|to|with) (?!(?:all|every|any|each|our|the|both)\b)(?:\w+ ){0,3}?(?:compan(?:y|ies)|customers?|teams?|clients?|accounts?|buyers?|organi[sz]ations?|prospects?|firms?|startups?|enterprises?|agenc(?:y|ies))\b"
+                       r"|\b(?:only|if|when|unless|provided|except|excluding|existing customers?|new customers?|first[- ]time|non-?profits?|per (?:seat|user|month|year))\b", re.I)
+_FROM_THEN = re.compile(r"\b(?:from|starting|as of|beginning|after|until|till|through|by|effective|on)\s+(?:the )?(?:(?:next|end|start|coming)\b|day[ -]?\d|week[ -]?\d|month\b|\d{1,2}\b(?!\s*(?:employees|people))|mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|tomorrow)|\btomorrow\b|\bnext (?:week|month|quarter|year|monday)\b", re.I)
+
+
+def sizes(text: str) -> list[tuple[str, int]]:
+    return [(kind, int(next(g for g in m.groups() if g).replace(",", ""))) for kind, r in _SIZES for m in r.finditer(text)]
+
+
+def fits_size(rule: list[tuple[str, int]], size: int) -> bool:
+    return all({"least": size >= n, "over": size > n, "under": size < n, "most": size <= n}[kind] for kind, n in rule)
+
+
+def only_size(text: str) -> bool:
+    """The size of the company is the only thing that decides who gets this price."""
+    rest = text
+    for _, r in _SIZES:
+        rest = r.sub(" ", rest)
+    rest = re.sub(r"\b(?:for|to|with|only)\b|\b(?:compan(?:y|ies)|customers?|teams?|clients?|organi[sz]ations?)\b", " ", rest, flags=re.I)
+    return not (_FOR_SOME.search(rest) or _FROM_THEN.search(rest))
+
+
+def about_price(text: str) -> bool:
+    """An amount of money that may be a price of ours, in words code did not turn into one."""
+    return any(money_in(s) and (_PRICE_WORDS.search(s) or re.search(r"\bpilots?\b|\bproducts?\b|\bcharge\b", s, re.I)) and not re.search(r"\bdiscounts?\b|\brefunds?\b|\bbudget\b|\binvoices?\b|\bspend", s, re.I)
+               for s in re.split(r"(?<=[.!?;])\s+|\n", text))
+
+
+def partial(text: str) -> str | None:
+    """The sentence of the owner that gives a price for some customers only, or from some other day on (D130). Such a price is never made the price
+    for everybody."""
+    return next((s for s in re.split(r"(?<=[.!?;])\s+|\n", text) if money_in(s) and (_FOR_SOME.search(s) or _FROM_THEN.search(s) or sizes(s))), None)
 
 
 def new_figures(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[str, Any] | None:
@@ -174,8 +216,15 @@ def new_figures(b: dict[str, Any], change: dict[str, Any], text: str) -> dict[st
         for k, v in change.items():
             if re.fullmatch(r"new_(?:\w+_)?price_cents", k) and isinstance(v, (int, float)) and v > 0:
                 found["pilot_price" if "pilot" in k else "price"] = v / 100
-        amounts = money_in(text)
-        if not found and len(set(amounts)) == 1 and re.search(r"\bprices?\b|\bcosts?\b", text, re.I) and not re.search(r"\bdiscount|%|\boff\b", text, re.I):
+        amounts = [a for a in money_in(text)]
+        key = "pilot_price" if "pilot" in text.lower() else "price"
+        if len(set(amounts)) == 2 and key in p and float(p[key]["amount"]) in amounts and re.search(r"\bnow\b|\binstead of\b|\bwas\b|\bno longer\b", text, re.I):
+            amounts = [a for a in amounts if a != float(p[key]["amount"])]      # "the $4,000 pilot is now $4,500"
+        if found and (some := partial(text)) and sizes(some):       # a figure in the event's own field, but for companies of one size only
+            found = {}
+        elif partial(text):
+            amounts = []
+        if not found and len(set(amounts)) == 1 and _PRICE_WORDS.search(text) and not re.search(r"\bdiscount|%|\boff\b", text, re.I):
             found["pilot_price" if "pilot" in text.lower() else "price"] = amounts[0]
         for k, amount in found.items():
             if k in p:

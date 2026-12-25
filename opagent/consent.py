@@ -102,15 +102,32 @@ class Consent:
     addresses: list[str] = field(default_factory=list)  # other addresses the message names
 
 
+_FORWARDED = re.compile(r"\s*(?:-{2,} ?forwarded (?:message|mail|e-?mail|by)\b|begin forwarded message\b|-+ ?original message\b)", re.I)
+
+
+_SAMPLE = re.compile(r"\bnot (?:a|an|our|any) (?:request|order|instruction|message)s?\b|\b(?:sample|excerpt|copied|copy|paste[ds]?|taken) (?:\w+ ){0,3}?(?:from|of) (?:our|the|a|my) (?:\w+ ){0,2}(?:logs?|tickets?|inbox|transcripts?|chat)\b", re.I)
+
+
+def split(text: str) -> tuple[str, str, str]:
+    """The writer's own words, the earlier mail they quote, and what they forward (D128). Only the first is something they say to us."""
+    own: list[str] = []
+    quoted: list[str] = []
+    lines = (text or "").replace("\u2019", "'").splitlines()
+    for n, line in enumerate(lines):
+        if _FORWARDED.match(line):
+            return "\n".join(own).strip(), "\n".join(quoted).strip(), "\n".join(lines[n + 1:]).strip()
+        if re.match(r"\s*On .{5,120} wrote:\s*$", line):
+            return "\n".join(own).strip(), "\n".join([*quoted, *lines[n + 1:]]).strip(), ""
+        if _SAMPLE.search(line):
+            head, _, tail = line.rpartition(":")
+            return "\n".join([*own, head or line]).strip(), "\n".join(quoted).strip(), "\n".join([tail, *lines[n + 1:]]).strip()
+        (quoted if line.lstrip().startswith(">") else own).append(line)
+    return "\n".join(own).strip(), "\n".join(quoted).strip(), ""
+
+
 def own_words(text: str) -> str:
-    """The writer's own words: quoted earlier mail is dropped, so our own text in a reply is never read as theirs."""
-    lines = []
-    for line in (text or "").replace("\u2019", "'").splitlines():
-        if re.match(r"\s*On .{5,120} wrote:\s*$", line) or re.match(r"\s*-+ ?Original Message", line, re.I):
-            break
-        if not line.lstrip().startswith(">"):
-            lines.append(line)
-    return "\n".join(lines).strip()
+    """The writer's own words: quoted and forwarded mail is dropped, so our own text or somebody else's is never read as theirs."""
+    return split(text)[0]
 
 
 def _as_ours(text: str, company: str | None) -> str:

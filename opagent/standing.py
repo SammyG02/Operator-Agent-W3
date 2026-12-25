@@ -27,9 +27,52 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?;])\s+|\n", _plain(text)) if s.strip()]
 
 
+# What may stand beside "no approval is needed" in a note that is a no: the bare verdict, what the approver does look at, and a word of courtesy.
+# Anything else may be the real reason for the no, and then the no stands (D127).
+_BESIDE = re.compile(r"(?:not approved|declined|rejected|refused|denied|no|thanks?(?: you)?|(?:please )?(?:go ahead|proceed)|"
+                     r"i (?:only )?(?:look at|review|handle|decide(?: on)?|check|approve) (?:only )?(?:the )?(?:exceptions?|discounts?|special terms|and|or|,| |here)+(?: here)?)", re.I)
+_WHOM = re.compile(r"\b(?:ineligible|not eligible|declin\w*|reject\w*|refus\w*|den(?:y|ied)|though|although|exclud\w*|this (?:customer|company|buyer|team|client|account)|"
+                   r"under|over|below|above|up to|less than|more than|at least|only|if|when|with|except|usually|normally|generally|most)\b|\d", re.I)
+_BUT_RULES = re.compile(r"\bunless (?:a|the|any|your) rules?\b[^.;]*", re.I)
+
+
 def not_needed(note: str) -> bool:
-    """The approver answers that such an order needs no approval, and adds nothing that holds it back."""
-    return any(_NOT_NEEDED.search(s) and not re.search(r"\b(?:discounts?|refunds?)\b", s, re.I) for s in _sentences(note)) and not _BUT.search(_plain(note))
+    """The approver answers that such an order needs no approval, and says nothing else that could be the reason for a no."""
+    freed = False
+    for s in _sentences(note):
+        if _NOT_NEEDED.search(s) and not re.search(r"\b(?:discounts?|refunds?)\b", s, re.I):
+            rest = _BUT_RULES.sub(" ", s)
+            if _BUT.search(rest) or _WHOM.search(rest) or re.search(r"\bunless\b", rest, re.I):
+                return False
+            freed = True
+        elif not _BESIDE.fullmatch(s.strip(" .!,;:-")):
+            return False
+    return freed
+
+
+def speaks_of_no_need(note: str) -> bool:
+    return bool(_NOT_NEEDED.search(_plain(note)))
+
+
+_PO = r"(?:purchase[- ]orders?|\bP\.?O\b\.?)"
+_PO_FIRST = re.compile(rf"{_PO}[^\n]*\b(?:before|until|first|wait)\b|\b(?:before|until|wait|never)\b[^\n]*{_PO}", re.I)
+_PO_NEEDED = re.compile(rf"\b(?:needs?|requires?|must have|want|wants|have to (?:have|raise|issue)|has to (?:have|raise|issue)|cannot pay without|can't pay without|only with|goes? through)\b[^.!?\n]{{0,40}}{_PO}"
+                        rf"|{_PO}[^.!?\n]{{0,30}}\b(?:is |are )?(?:needed|required|necessary|mandatory|first|step)\b", re.I)
+_PO_NOT = re.compile(rf"\b(?:no|not|never|without|don't|doesn't|do not|does not)\b[^.!?\n]{{0,25}}{_PO}", re.I)
+_PO_NUMBER = re.compile(r"\b(?:purchase[- ]order|P\.?O\.?)(?: (?:number|no\.?|is|nr\.?|ref\w*))*\s*[:#-]?\s*(?=[\w/-]*\d)[A-Z\d][\w/-]{2,}", re.I)
+
+
+def lacks_po_number(rules: list[str], theirs: list[str], price: float | None = None) -> str | None:
+    """Your side wants the purchase-order number before an order, this customer needs a purchase order, and no number is on record (D134)."""
+    rule = next((s for t in rules for s in re.split(r"(?<=[.!?])\s+|\n", _plain(t)) if _PO_FIRST.search(s)), None)
+    if rule is None or any(_PO_NUMBER.search(_plain(t)) for t in theirs):
+        return None
+
+    def needed(s: str) -> bool:
+        over = re.search(r"\b(?:over|above|more than|from)\s+(?:USD|US\$|\$|EUR|\u20ac)?\s?(\d[\d,]*)", s, re.I)
+        return bool(_PO_NEEDED.search(s)) and not _PO_NOT.search(s) and not s.endswith("?") and not (over and price is not None and price <= float(over.group(1).replace(",", "")))
+    need = next((s for t in theirs for s in _sentences(t) if needed(s)), None)
+    return f"no purchase-order number yet: they wrote \"{need[:150]}\", and your side says \"{rule[:200]}\"" if need else None
 
 
 def asks_approval(said: list[str]) -> str | None:
@@ -61,7 +104,14 @@ def asks_to_see(said: list[str], price: bool = False) -> str | None:
 
 
 _HOLDS = re.compile(r"\b(?:if|unless|but|provided|assuming|once|after|until|till|before|not|no|never|cannot|wait|hold|pause|postpone|delay\w*|subject to|depend\w*|condition\w*|approval|board|legal|contract|"
-                    r"terms|budget|cfo|boss|colleague|cheaper|lower|discount|instead|maybe|perhaps|might|probably|except|only|cancel\w*|sorry)\b|n't\b", re.I)
+                    r"terms|budget|cfo|boss|colleague|cheaper|lower|discount|instead|maybe|perhaps|might|probably|except|only|cancel\w*|sorry|"
+                    # Who may buy, and whether they are buying at all (D131). A job title alone is a signature, so it counts only with "our" or a duty.
+                    r"sign[- ]?offs?|sign(?:s|ed)? (?:it |this |that |them )?off|authori[sz]\w*|approv\w*|procurement|purchasing department|committee|permission|green light|purchase order|po number|"
+                    r"(?:my|our|the|a) (?:\w+ )?(?:manager|director|ceo|cto|coo|vp|head of \w+|finance\w*|management|leadership|partners?)|"
+                    r"(?:manager|director|ceo|cto|coo|vp|finance|management|leadership) (?:must|has to|have to|needs? to|should|will|signs?|decides?)|decision[- ]makers?|(?:have|has) to decide|to decide|"
+                    r"not mine|(?:just|only|still|currently|we're|we are|i'm|i am) (?:\w+ )?(?:gathering|collecting|exploring|researching|comparing|evaluating|considering|browsing|asking|checking|shopping|looking (?:at|into|around))|"
+                    r"curious|for information|information only|thinking about|not sure|unsure|undecided|other (?:vendors?|suppliers?|options?|offers?|quotes?)|shortlist\w*|"
+                    r"later|next (?:quarter|year)|too early|samples?|examples?|hypothetical\w*|draft)\b|n't\b", re.I)
 
 
 def holds_back(text: str) -> str | None:

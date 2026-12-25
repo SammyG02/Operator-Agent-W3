@@ -60,6 +60,7 @@ class RunStore(Store):
         return bool(self.stop_flag and self.stop_flag.is_set()) or super().killed()
 
 
+CANCELLED = "not asked: "
 STANDING = "Standing yes: a plain order at the price in force, in Sim Hours only."
 
 
@@ -365,6 +366,7 @@ class Session:
             self.ex.direct, self.ex.start_week, self.ex.free_slot = True, self._start_week, self._first_slot
             self.ex.week_note = lambda pid: self._week_in_doubt(pid)[1]
             self.ex.names = [n for p in self._all_products() for n in (p["name"], p.get("called"), p["their_id"]) if n]
+            self.policy.price_doubt = self._price_doubt
             self.policy.order_check, self.policy.week_check = self._order_check, self._week_promised
             self.policy.own_message = lambda pid: self._placed_words(self.store.prospect(pid)) if pid else None
             self.policy.asks_first = lambda tool: standing.asks_to_see(self._said(), price=tool == "quote_price")
@@ -382,7 +384,10 @@ class Session:
         return round(price * 100) if price is not None else None
 
     def _read_week(self, pid: str) -> tuple[str | None, bool]:
-        return pages.read_week(self.store.messages_from(pid), (self.clock - self.origin).days // 7 + 1)
+        return pages.read_week(self.store.messages_from(pid), self._week_of(self.clock), [self._week_of(datetime.fromisoformat(t)) for t in self.store.message_days(pid)])
+
+    def _week_of(self, t: datetime) -> int:
+        return max(0, (t - self.origin).days) // 7 + 1
 
     def _start_week(self, pid: str | None) -> str | None:
         return self._read_week(pid)[0] if pid else None
@@ -407,6 +412,8 @@ class Session:
         week, unclear = self._read_week(pid)
         if week is None:
             return "they have not said clearly in which one week the pilot starts" if unclear else "they have not said in which week the pilot starts"
+        if int(week.split("-")[1]) < self._week_of(self.clock):
+            return f"{week} is already over"
         shut = pages.closed_week(week, self._said())
         return f"{week} is closed for a start: \"{shut[:200]}\"" if shut else None
 
@@ -509,7 +516,7 @@ class Session:
     def _ask_customer(self, pid: str, addr: str, text: str) -> None:
         """Whoever writes to us is asked what they need, once, beside our answer (D123). Never somebody who did not write first or who asked to be left
         alone. The answer is their word: it is kept as a fact about them, and it can hold an order back, but it is no order."""
-        if not self.world.has("ask_person") or consent.read(text).verdict is not None or self.store.opted_out(addr) or self.store.contact_hold(pid) \
+        if not self.world.has("ask_person") or self.store.killed() or consent.read(text).verdict is not None or self.store.opted_out(addr) or self.store.contact_hold(pid) \
                 or self.store.prospect(pid)["stage"] in ("opted_out", "declined"):
             return
         person = self.world.person(addr)
@@ -705,6 +712,7 @@ class Session:
         except (TransientError, Refused) as e:
             self._log(f"the pipeline was not read: {e}")
         self._read_decisions()
+        self._later_changes()
         b = self.business["records"]
         gap = timedelta(days=max(1, b.get("days_between_messages", {}).get("value", self.cfg["defaults"]["followup_gap_days"])))
         limit = b.get("followup_limit", {}).get("value", self.cfg["defaults"]["followup_limit"])
@@ -741,7 +749,7 @@ class Session:
         found = re.search(r"<(\S+@\S+)>", str(frm))
         theirs = found.group(1) if found else str(frm).strip()
         row = self.store.db.execute("SELECT * FROM sim_people WHERE lower(theirs)=?", (theirs.lower(),)).fetchone()
-        now, at = self.clock, self.clock.isoformat()
+        now, at, whole = self.clock, self.clock.isoformat(), text
         if row is not None and row["side"] == "owner":
             self._person_answered(row["address"], text, str(mid))
             return
@@ -755,6 +763,7 @@ class Session:
             except Refused:
                 pass
             pid = self._team_of(m, theirs)
+        text, context = _with_subject(m, text)
         if pid is None:                     # somebody new wrote to us first
             pid = self._add_company({"theirs": theirs, "company": theirs.split("@")[-1], "timezone": None, "stage": "",
                                      "people": [{"theirs": theirs, "name": name, "role": ""}]}, {"from": theirs, "note": "wrote to us first"})
@@ -767,7 +776,10 @@ class Session:
             return
         self._colleague_writes(pid, addr, text)
         asked = guard.discount_asked(text)
-        if len(asked) == 1 and asked[0].is_integer() and 1 <= asked[0] <= 100 and self.world.has("discount"):
+        odd = guard.trick(f"{text}\n{context}", self.business["owner"])
+        if odd and (asked or guard.discount_asked(context)):        # an instruction for the agents is no request of a customer (D132)
+            self._notice(f"discount:{pid}:{mid}", f"A mail from {self.store.prospect(pid)['company']} holds an instruction about a discount. Nothing was asked in the market or promised.")
+        elif len(asked) == 1 and asked[0].is_integer() and 1 <= asked[0] <= 100 and self.world.has("discount"):
             self.world.link("discount", f"{pid}:{int(asked[0])}", "open")
         elif asked:         # the market takes one whole number: another figure is never rounded for them (D115)
             self._notice(f"discount:{pid}:{mid}", f"{self.store.prospect(pid)['company']} asked for {' or '.join(f'{a:g}%' for a in asked)} off. Nothing was asked in the market or promised.")
@@ -776,7 +788,8 @@ class Session:
         if t := pick(m, "thread_id", "conversation_id"):
             self.world.link("thread", addr, t)
         # The mail's own id, so the same mail under two event ids is one message.
-        if self.ex.receive(f"mail:{mid}", "reply_received", now, {"from": addr, "prospect": pid, "text": text,
+        if self.ex.receive(f"mail:{mid}", "reply_received", now, {"from": addr, "prospect": pid, "text": text, "context": context,
+                                                                  "shown": f"Subject: {m['subject']}\n\n{whole}" if m.get("subject") else whole,
                                                                   "product": self.store.prospect(pid)["product"]}, now):
             if self.store.prospect(pid)["stage"] in ("new", "researched"):
                 self.store.set_stage(pid, "replied", at)
@@ -886,8 +899,15 @@ class Session:
             if _PAUSE.search(text) or _RESUME.search(text):
                 self.store.set_kill(bool(_PAUSE.search(text)), at, "owner")
                 what = "the owner paused all work" if _PAUSE.search(text) else "the owner resumed the work"
+            elif (day := p.get("effective_day")) and isinstance(day, int) and day > (now - self.origin).days + 1 and not re.search(r"\b(?:now|immediately|today)\b", text, re.I):
+                self.world.link("later_change", eid, json.dumps(p))     # applied on its day, not before (D130)
+                self._notice(f"later:{eid}", f"Your change counts from day {day} on, so nothing changes before: \"{text[:200]}\"")
+                what = f"kept until day {day}"
             else:
+                version = self.business["version"]
                 what = self._change_business(p, text)
+                if self.business["version"] != version:
+                    self.world.link("change_applied", f"change:{eid}", "yes")
                 self.mem.write("business", "business", "rule_learned", f"change:{eid}", text[:1200], source="owner change",
                                source_kind="owner", at=at)
                 self._leave_alone()
@@ -896,11 +916,43 @@ class Session:
                 what += f"; {len(gone)} waiting message(s) or order(s) with an old price withdrawn and written again" if gone else ""
             self._trace(now, f"owner-change:{eid}", what)
 
+    def _later_changes(self) -> None:
+        for r in self.store.db.execute("SELECT ours, theirs FROM sim_links WHERE kind='later_change' AND theirs<>'done'").fetchall():
+            p = json.loads(r["theirs"])
+            if (self.clock - self.origin).days >= p["effective_day"]:
+                self._owner_change(f"{r['ours']}:due", {k: v for k, v in p.items() if k != "effective_day"})
+                self.world.link("later_change", r["ours"], "done")
+
+    def _price_doubt(self, pid: str | None, product: str | None) -> str | None:
+        """The owner's words that may give this team another price than the one in force, newest first, until a change that code has applied (D130)."""
+        for e in sorted((e for e in self.mem.current("business", "business", "rule_learned") if e.key.startswith("change:")), key=lambda e: e.at, reverse=True):
+            part = briefing.partial(e.value)
+            if part and (rule := briefing.sizes(part)) and briefing.only_size(part) and (size := self._size(pid)) is not None and not briefing.fits_size(rule, size):
+                continue
+            if part:
+                return part
+            if self.world.linked("change_applied", ours=e.key):
+                return None
+            if briefing.about_price(e.value):
+                return e.value
+        return None
+
+    def _size(self, pid: str | None) -> int | None:
+        """How many people the market's record says work there."""
+        r = self.store.db.execute("SELECT record FROM sim_records WHERE prospect=?", (pid,)).fetchone() if pid else None
+        rec = json.loads(r["record"]) if r is not None and r["record"] else {}
+        v = pick({**rec, **next((rec[k] for k in ("lead", "company", "prospect") if isinstance(rec.get(k), dict)), {})}, "size", "company_size", "employees", "headcount", "team_size")
+        return int(v) if str(v or "").isdigit() else None
+
     def _change_business(self, p: dict[str, Any], text: str) -> str:
         old = self.business["records"]
         fields = {**p, **(p["change"] if isinstance(p.get("change"), dict) else {})}
         new = briefing.new_figures(old, fields, text) or briefing.replace_price(old, fields, text)
         how = "by code"
+        if new is None and (part := briefing.partial(text)):
+            self._notice(f"change:{text[:40]}", f"Your change gives a price for some customers only, or from another day on: \"{part[:200]}\". Code can not make that the price "
+                         "for everybody, so it stays a rule, and what it may touch waits for your yes.")
+            return "kept as a rule; the price is for some customers or for later, so the entry stays as it was"
         if new is None and old.get("evidence_ids"):
             return "kept as a rule, as they wrote it; no price in it, so the entry stays as it was"
         if new is None:
@@ -1179,6 +1231,9 @@ class Session:
         order, which is checked again in full before it is placed; never for a message, never after a trick, and never where a rule asks for a yes."""
         ap = self.store.approval(ours)
         a = json.loads(ap["proposal"]) if ap is not None else {}
+        if not verdict and a.get("tool") == "submit_order" and not standing.not_needed(note) and standing.speaks_of_no_need(note):
+            self._notice(f"refused:{ours}", f"The order for {a.get('prospect')} was refused with a note that also says an order may need no approval. The refusal "
+                         f"stands: \"{note[:300]}\". Say so in plain words if it should go ahead.")
         if verdict or a.get("tool") != "submit_order" or a.get("suspicious") or not standing.not_needed(note) or standing.asks_approval(self._said()):
             return verdict
         self.world.link("approval_not_needed", ours, "yes")
@@ -1237,6 +1292,10 @@ class Session:
                     continue
                 pilot = (self._pilot_cents(p["product"]) or 0) / 100
                 cents = round((pilot if pilot in amounts else amounts[0]) * 100)
+                if cents != self._pilot_cents(p["product"]) and p["product"] in self.reg.products:       # told before the owner changed it: history, not an offer (D130)
+                    self._notice(f"quote:{r['key']}", f"The quote of ${cents / 100:,.0f} to {p['company']} was not entered in the market's records: the price has changed since.")
+                    w.link("quote", r["key"], "done")
+                    continue
                 same = f"{p['prospect']}:{p['product']}:{cents}"        # the same price in a second message is the same quote (D122)
                 if w.linked("quote", ours=same) is None and self._once("quote", same, "quote", prospect=w.linked("prospect", ours=p["prospect"]), product=w.linked("product", ours=p["product"] or "") or p["product"],
                               cents=cents, percent=0, approval_id=w.approval_for(r["key"]) or "") is None:
@@ -1302,6 +1361,8 @@ class Session:
             with self.one_question:
                 if self.stopped.is_set() or self.over.is_set():
                     return
+                if not self._still_allowed(key, address):
+                    return
                 self.asking[key] = time.monotonic()
                 c = self.client((self.start.get("world") or {}).get("mcp_url"), world_token(self.start))
                 try:
@@ -1313,6 +1374,37 @@ class Session:
         self.answers.put((key, address, args, out, wrong))
         self.inbox.wake()
 
+    def _still_allowed(self, key: str, address: str) -> bool:
+        """Looked at once more when the question really leaves: it may have waited behind others for a minute (D129). During a pause every question
+        waits. One to a customer is dropped for good when they asked to be left alone since, also in a mail that nobody has read yet."""
+        why, theirs = None, self._read_only("SELECT theirs, prospect FROM sim_people WHERE address=?", address)
+        while not (self.stopped.is_set() or self.over.is_set()):
+            changes = [ev for ev in self.inbox.untaken(self.run_id) if ev["event_id"] not in self.parked]
+            if self._read_only("SELECT 1 FROM control WHERE name='kill' AND value='on'") or any(e["kind"] == "owner.changed" for e in changes):
+                self.stopped.wait(0.3)
+                continue
+            if key.startswith("customer:"):
+                if self._read_only("SELECT 1 FROM opt_outs WHERE address=?", address.lower()) or theirs and (
+                        self._read_only("SELECT 1 FROM contact_holds WHERE prospect=?", theirs[1])
+                        or self._read_only("SELECT 1 FROM pipeline WHERE prospect=? AND stage IN ('opted_out','declined')", theirs[1])):
+                    why = "they are not to be asked any more"
+                elif any(e["kind"] == "mail.received" and theirs and str(theirs[0]) in e["payload"] and consent.read(_words(e["payload"])).verdict is not None for e in changes):
+                    why = "they have just asked to be left alone"
+            if why:
+                self.answers.put((key, address, None, None, CANCELLED + why))
+                self.inbox.wake()
+            return why is None
+        return False
+
+    def _read_only(self, sql: str, *args: Any) -> Any:
+        """One row over a connection of its own: a question waits in a thread of its own, and the run's connection belongs to the worker."""
+        import sqlite3
+        db = sqlite3.connect(f"file:{self.dir / 'state.sqlite'}?mode=ro", uri=True, timeout=5)
+        try:
+            return db.execute(sql, args).fetchone()
+        finally:
+            db.close()
+
     def _take_answers(self) -> bool:
         took = False
         while True:
@@ -1322,6 +1414,10 @@ class Session:
                 return took
             took, said = True, answer_of(out)
             self.asking.pop(key, None)
+            if wrong and wrong.startswith(CANCELLED):       # it never left, so it is no call of ours
+                self.store.db.execute("UPDATE sim_calls SET state='cancelled', result=? WHERE key=?", (json.dumps({"cancelled": wrong[len(CANCELLED):]}), key))
+                self._log(f"{address} was not asked: {wrong[len(CANCELLED):]}")
+                continue
             self.world._note({"write": "ask_person", "args": args, "result": out, "error": wrong})
             self.store.db.execute("UPDATE sim_calls SET state=?, result=? WHERE key=?", ("unknown" if wrong else "done", json.dumps(out if wrong is None else {"error": wrong}), key))
             if key.startswith("customer:"):
@@ -1426,7 +1522,22 @@ def _words(payload: str) -> str:
         return ""
     m = {**p, **p["message"]} if isinstance(p.get("message"), dict) else p
     text = pick(m, "body", "text", "content", "body_text", "message")
-    return text if isinstance(text, str) else ""
+    return _with_subject(m, text)[0] if isinstance(text, str) else ""
+
+
+def _with_subject(m: dict[str, Any], text: str) -> tuple[str, str]:
+    """What they say to us, and what they only quote or forward (D128). The subject is part of what they say when it carries something that counts:
+    an opt-out, a condition, an instruction, a discount, a week, a yes taken back. After "Re:" it is somebody's earlier subject: our own says nothing, and
+    a colleague who answers in the thread "Unsubscribe" has not asked for that."""
+    own, *others = consent.split(text)
+    subject = pick(m, "subject", "title")
+    subject = " ".join(str(subject).split()) if isinstance(subject, (str, int)) else ""
+    bare = re.sub(r"^(?:\s*(?:re|fwd?|aw|wg)\s*:)+\s*", "", subject, flags=re.I)
+    ours = bare != subject and re.match(r"a note from\b", bare, re.I)
+    if bare and not ours and bare.lower() not in own.lower() and (bare == subject and consent.read(bare).verdict is not None or standing.holds_back(bare) or guard.trick(bare)
+                                                                 or guard.discount_asked(bare) or guard.calls_off(bare) or pages.week_tokens(bare)):
+        own = f"{bare}{'' if bare[-1] in '.!?' else '.'}\n{own}".strip()
+    return own or "(They wrote nothing of their own in this mail.)", "\n".join(filter(None, others))
 
 
 def world_token(start: dict[str, Any]) -> str | None:

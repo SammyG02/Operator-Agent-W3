@@ -243,7 +243,8 @@ def test_a_colleague_may_write_after_an_opt_out(play):     # C05
     m.say = "Hello,\n\nThe pilot is $4,000. Shall we go ahead?\n\nSamira"
     r = play(model=m).open()
     r.mail("p2")
-    r.mail("p2", hour=12, eid="p2-colleague", body="Hi, I run engineering here. Sana is not involved. What does the pilot cost?", from_person="p2_eng")
+    r.mail("p2", hour=12, eid="p2-colleague", body="Hi, I run engineering here. Sana is not involved. What does the pilot cost?", from_person="p2_eng",
+           subject="Re: Unsubscribe")
     r.say_yes(hour=13)
     assert [(i["lead_id"], i["person_id"]) for i in r.world.inbound] == [("p2", "p2_eng")]
     assert [s["to"] for s in r.world.sent if s["to"].startswith("p2")] == ["p2_eng"]
@@ -548,7 +549,7 @@ def test_a_wish_for_a_call(text, yes):
 
 @pytest.mark.parametrize("change,text,expect", [
     ({"new_pilot_price_cents": 450000, "product_id": "product-a"}, "Effective now: price is $4,500.", {"pilot_price": 4500.0}),
-    ({}, "From Monday the Product A pilot price is $4,250.", {"pilot_price": 4250.0}), ({}, "The full plan price of Checked Release is now $19,000.", {"price": 19000.0}),
+    ({}, "From today the Product A pilot price is $4,250.", {"pilot_price": 4250.0}), ({}, "From Monday the Product A pilot price is $4,250.", None), ({}, "The full plan price of Checked Release is now $19,000.", {"price": 19000.0}),
     ({}, "Offer 10% off to nobody.", None), ({}, "Prices were $4,000 and are now $4,500.", None)])
 def test_the_owners_change_is_read_by_code(change, text, expect):
     b = pages.records({"b": fm.OWNER_BRIEF}, ["product-a"])

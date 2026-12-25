@@ -205,9 +205,24 @@ def failures(ev: dict, history: list[dict]) -> str:
                 L.append(f"- {h['version']} `{k}` ({c['passes']} of {h['k']} runs): "
                          f"{HISTORY.get((h['version'], k), 'see DECISIONS.md')}")
     L += ["", "Bugs found by reading the code rather than by an eval are in DECISIONS.md: D40, D44 to D48, and the "
-          "code-review fixes in D53, each with its own test in `tests/`.", ""]
+          "code-review fixes in D53, each with its own test in `tests/`.", "", *REVIEW, ""]
     return "\n".join(L)
 
+
+REVIEW = """## Faults in the market configuration, found by a review of commit 7e1c349
+
+They concern the part that plays the Sim Hours market, not the month above. Another model reviewed the commit and wrote a test for each case; all of them
+failed on that commit in our own run as well. After the fixes they pass. They stand in `tests/test_review.py`, run with the permissions of the deployed market.
+
+| What was seen | Fixed in |
+|---|---|
+| A refused order was placed, because the note also said that standard orders need no approval | D127 |
+| "Unsubscribe" or "only if our board approves" in the subject line was not read | D128 |
+| A question waiting in the queue went out after the person had opted out, and during a pause | D129 |
+| A price for large companies only became the price for all; "the pilot is $4,500" changed nothing; a failed quote was entered again at the old price | D130 |
+| "Procurement must sign off" did not hold an order; an order for a week that was over was placed | D131 |
+| An instruction inside a pasted sample created a discount request | D132 |
+| After a crash, an order that the market had refused counted as placed | D133 |""".split("\n")
 
 TIER_WORDS = {"act": "alone", "act_and_tell": "alone, marked for the owner",
               "wait_for_approval": "waits for the owner", "never": "never"}

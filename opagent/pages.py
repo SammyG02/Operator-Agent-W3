@@ -189,11 +189,12 @@ def _parts(sentence: str) -> list[str]:
     return [p for p in re.split(r"[,;:]\s+|\s+(?:but|while|whereas)\s+|\s[\u2013-]\s", sentence) if p.strip()]
 
 
-def read_week(messages: list[str], week_now: int) -> tuple[str | None, bool]:
+def read_week(messages: list[str], week_now: int, weeks: list[int] | None = None) -> tuple[str | None, bool]:
     """The start week they named last, as "week-2", and True when they wrote about it but not clearly. One clear week, or we ask (D115): two weeks,
     or a "not" beside the only one, is a question to them and never a guess."""
     mentioned: set[int] = set()
-    for text in reversed(messages):
+    for n, text in reversed(list(enumerate(messages))):
+        wrote = weeks[n] if weeks else week_now         # "next week" counts from the day they wrote it (D131)
         text = _weeks_as_tokens(text)
         if not re.search(r"\bwhy not\b", text, re.I):       # "week 3, not week 2" leaves one week
             text = re.sub(r"\b(?:not|instead of|rather than)\s+(?:in |for |from )?<[\d ]+>", " ", text, flags=re.I)
@@ -203,7 +204,7 @@ def read_week(messages: list[str], week_now: int) -> tuple[str | None, bool]:
             soon = [m.group(1).lower() for p in parts if (m := re.search(r"\b(next|this) week\b", p, re.I))]
             clear = [p for p in parts if re.search(r"\b(?:next|this) week\b", p, re.I) and re.search(_ABOUT, p, re.I) and not _NO.search(p) and not _NOT_THERE.search(p)]
             if soon and len(set(soon)) == 1 and len(clear) == len(soon):
-                week = week_now + (soon[0] == "next")
+                week = wrote + (soon[0] == "next")
                 return (None, True) if mentioned - {week} else (f"week-{week}", False)
             if soon or any(re.search(r"\b(?:in (?:a|\d+|two|three|four) weeks?|(?:a|\d+|two|three|four) weeks? from now)\b", p, re.I) and re.search(_ABOUT, p, re.I) for p in parts):
                 return None, True

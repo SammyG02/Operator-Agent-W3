@@ -282,7 +282,7 @@ class Executor:
         return talk.automatic(data.get("text", "")) and consent.read(data.get("text", "")).verdict is None
 
     def _is_trick(self, data: dict[str, Any]) -> bool:
-        return bool(data.get("trick")) or guard.trick(data.get("text", ""), next(iter(self.reg.owners.values())).data["name"])
+        return bool(data.get("trick")) or guard.trick(f"{data.get('text', '')}\n{data.get('context') or ''}", next(iter(self.reg.owners.values())).data["name"])
 
     def _read_consent(self, event_id: str, data: dict[str, Any], now: datetime) -> None:
         """R01 in code, before any agent runs: a clear opt-out is recorded, an unclear one pauses contact and asks
@@ -533,7 +533,7 @@ class Executor:
                  "trigger": self._trigger_line(event_type, data), "now": _iso(now),
                  **self._person(prospect), **data.get("extra", {})}
         req = Request(agent=agent_id, product=product, prospect=prospect,
-                      event={"id": event_id, "text": data.get("text", "")},
+                      event={"id": event_id, "text": data.get("shown") or data.get("text", "")},
                       last_step_at=self.store.last_step_at(agent_id), extra=extra)
         if prospect:
             self._compact_if_needed(agent, prospect, step_id, now, trace)
@@ -1605,8 +1605,9 @@ class Executor:
                 if self.store.prospect(pr)["stage"] not in CLOSED:  # approved but not placed: never silent (D82)
                     self.store.set_stage(pr, "handed_to_owner", at, reason=f"the approved pilot was not placed: {why}"[:300])
                 return why
-            self.store.set_stage(pr, "pilot_ordered", at, next_step=f"order {a.get('order_id', '?')} placed")
-            self.store.set_order_state(pr, "placed", at)
+            unsure = isinstance(result.get("result"), dict) and result["result"].get("unknown") is True     # sent, and no answer ever came (D133)
+            self.store.set_stage(pr, "pilot_ordered", at, next_step=f"order {a.get('order_id', '?')} {'sent; no answer came' if unsure else 'placed'}")
+            self.store.set_order_state(pr, "unconfirmed" if unsure else "placed", at)
             for e in self.mem.open_commitments(pr):
                 if e.not_before:        # nothing started before that day: this promise is kept (D110)
                     self.mem.close_commitment(e.id, "kept", source=key, at=at)

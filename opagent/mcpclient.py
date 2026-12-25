@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 PROTOCOL = "2025-06-18"
 IDLE_S = 45     # Sim Hours closed a connection that had been unused for 75 s and kept one for 62 s (practice run 1): ours is replaced before that
+OPEN_S = 2.0    # the first two tries to open a connection; the third has all the time that is left, for a slow line (D150)
 _TEMPORARY = re.compile(r"unavailable|temporar|timed? ?out|try again|rate.?limit|brownout|overloaded|too many|slow down", re.I)
 _STATUS = re.compile(r"(?<![\w-])(429|50[0234])(?![\w-])")  # only a code on its own, never part of an id
 
@@ -82,6 +83,21 @@ class McpClient:
         self._used = 0.0
 
     # ---- one HTTP exchange ---------------------------------------------------------------------------------------
+    def _connect(self, kind: Any, timeout: float) -> http.client.HTTPConnection:
+        """A new connection. About one in seven to this market never opened, while the others took under half a second (25 Dec): we give up on one early
+        and open another. Nothing has been sent yet, so that is always safe (D150)."""
+        end = time.monotonic() + timeout
+        for last in (False, False, True):
+            con = kind(self.url.hostname, self.url.port, timeout=max(0.1, end - time.monotonic() if last else min(OPEN_S, end - time.monotonic())))
+            try:
+                con.connect()
+                return con
+            except OSError:
+                con.close()
+                if last or time.monotonic() >= end:
+                    raise
+        raise AssertionError("not reached")
+
     def _post(self, body: dict[str, Any], timeout: float) -> dict[str, Any] | None:
         kind = http.client.HTTPSConnection if self.url.scheme == "https" else http.client.HTTPConnection
         headers = {"Authorization": f"Bearer {self._token}", "Content-Type": "application/json",
@@ -96,8 +112,7 @@ class McpClient:
             self._drop()
         try:
             if self._con is None:
-                self._con = kind(self.url.hostname, self.url.port, timeout=timeout)
-                self._con.connect()
+                self._con = self._connect(kind, timeout)
             self._con.sock.settimeout(timeout)
             sent = True
             self._con.request("POST", path, json.dumps(body), headers)

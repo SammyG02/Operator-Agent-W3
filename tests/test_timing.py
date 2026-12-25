@@ -1,5 +1,8 @@
 """Crashes, outages and waiting in the practice market: what a tester broke on 25 Dec, each through the whole system (D139 to D141)."""
 
+import http.client
+import http.server
+import json
 import sqlite3
 import threading
 import time
@@ -11,6 +14,7 @@ from fake_market import CHANGE, MAIL
 from test_market import Market, Play, Team, heard, until
 from test_review import ORDER, asks, start  # noqa: F401  (start is a fixture)
 
+from opagent import mcpclient
 from opagent.mcpclient import McpError
 from opagent.registry import DEFAULT_REGISTRY_DIR
 
@@ -367,3 +371,62 @@ def test_an_unread_opt_out_is_read_when_the_outage_ends(start):
     assert until(lambda: r.session.parked)
     w.down = set()
     assert until(lambda: q(r, "SELECT 1 FROM opt_outs WHERE address='new@corp.example'"), 20)
+
+
+# ---- a connection that never opens (D150) ------------------------------------------------------------------------------
+@pytest.mark.parametrize("hang, opened", [(0, 1), (1, 2), (2, 3), (3, 0)])
+def test_a_connection_that_hangs_is_given_up_early(monkeypatch, hang, opened):
+    tried = []
+
+    class Line:
+        def __init__(self, host, port, timeout):
+            self.timeout = timeout
+            tried.append(timeout)
+
+        def connect(self):
+            if len(tried) <= hang:
+                raise TimeoutError
+
+        def close(self):
+            pass
+    c = mcpclient.McpClient("http://127.0.0.1:9/mcp", "t")
+    if opened:
+        assert c._connect(Line, 10.0).timeout == tried[-1] and len(tried) == opened
+    else:
+        with pytest.raises(TimeoutError):
+            c._connect(Line, 10.0)
+    assert all(t <= mcpclient.OPEN_S for t in tried[:2]) and all(t > 5 for t in tried[2:])      # the last try has the rest of the time
+
+
+def test_nothing_is_sent_twice_when_a_connection_hangs(monkeypatch):
+    got, real = [], http.client.HTTPConnection.connect
+
+    class Door(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            got.append(body.get("method"))
+            out = json.dumps({"jsonrpc": "2.0", "id": body.get("id"), "result": {"structuredContent": {"ok": True}}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *a):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Door)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    left = [2]
+
+    def connect(self):
+        if left[0]:
+            left[0] -= 1
+            raise TimeoutError
+        real(self)
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", connect)
+    try:
+        c = mcpclient.McpClient(f"http://127.0.0.1:{server.server_port}/mcp", "t")
+        assert c.call("mail_send", {}, timeout=5) == {"ok": True}
+        assert got.count("tools/call") == 1 and got.count("initialize") == 1
+    finally:
+        server.shutdown()

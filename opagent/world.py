@@ -346,7 +346,13 @@ class Mail:
         ways = [(c, to) for c, to in ((own, None), (w.linked("channel", ours="mail"), person["theirs"])) if c]
         if own is None and not ways and w.linked("channel", ours=person["theirs"]):
             raise Refused(f"{person['name'] or to} can only be reached on WhatsApp, and nobody is written to there first")
+        # Signed once for each person, and never in a chat. Which message carries the name is written down before it goes, so a retry says the same (D146).
+        chat = w.linked("channel_kind", ours=person["theirs"]) in ("linkedin", "whatsapp")
         for n, (channel, named) in enumerate(ways or [(None, person["theirs"])]):
+            in_chat = chat and channel is not None and channel == own
+            signs = not in_chat and self._signs(person["address"], key)
+            values["text"] = said if signs else style.unsigned(said, self.owner_first())
+            values["payload"] = {"subject": subject, "text": values["text"]}
             try:
                 out = w.write("mail_send", key if n == 0 else f"{key}:{channel}", channel=channel, to=named, **values)
                 break
@@ -354,10 +360,19 @@ class Mail:
                 if n + 1 >= len(ways) or re.search(r"opt|unsubscrib|limit|quota|stop", str(e), re.I):
                     raise           # that is a no to the message, not to the channel
         if why := not_sent(out):
+            w.store.db.execute("DELETE FROM sim_links WHERE kind='signed' AND ours=? AND theirs=?", (person["address"], key))    # the next one is signed
             raise Refused(why)
         if t := pick(out, "thread_id", "conversation_id"):
             w.link("thread", person["address"], t)
         return {"result": out}
+
+    def _signs(self, address: str, key: str) -> bool:
+        """Does this message carry the owner's name? The first one to a person does. One that was held or refused was never sent, so the next takes over."""
+        had = self.w.linked("signed", ours=address)
+        if had not in (None, key) and self.w.store.db.execute("SELECT 1 FROM sim_calls WHERE key=? OR substr(key, 1, ?)=?", (had, len(had) + 1, had + ":")).fetchone():
+            return False
+        self.w.link("signed", address, key)
+        return True
 
 
 class Calendar:

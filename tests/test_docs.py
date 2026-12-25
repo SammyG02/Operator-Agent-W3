@@ -3,6 +3,8 @@
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from opagent import registry
@@ -37,3 +39,12 @@ def test_every_scenario_still_fails_before_its_fix_and_not_after():
     for sc, count in wrong.items():
         assert all(count(r) > 0 for r in s[sc]["before"]), f"{sc}: the weak version shows no failure on some seed"
         assert not any(count(r) for r in s[sc]["after"]), f"{sc}: the fixed version still fails"
+
+
+def test_every_module_loads_by_itself():
+    """Two modules that need each other load or fail by who comes first; then the agent may not start at all (D147)."""
+    names = sorted(p.stem for p in (ROOT / "opagent").glob("*.py") if p.stem not in ("__init__", "__main__"))
+    code = ("import importlib, sys\nbad = []\nfor n in sys.argv[1:]:\n    for m in [m for m in sys.modules if m.startswith('opagent')]: del sys.modules[m]\n"
+            "    try: importlib.import_module('opagent.' + n)\n    except ImportError as e: bad.append(f'{n}: {e}')\nprint(bad)\nsys.exit(bool(bad))")
+    out = subprocess.run([sys.executable, "-c", code, *names], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert len(names) > 20 and out.returncode == 0, out.stdout + out.stderr[-500:]

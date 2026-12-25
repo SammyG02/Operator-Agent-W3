@@ -2,6 +2,7 @@
 
   spoken    "2026-12-23 10:00 UTC" is how code and the calendar write a time. A person gets "Wednesday 23 December at 10:00 UTC".
   subject   an answer carries the subject the customer wrote, when it says nothing that we would seem to agree to
+  unsigned  the owner's name stands under our first message to a person; in the same thread, and in a chat, nobody signs again (D146)
   READER    what a second model call is asked: how the message reads, never whether it is allowed (D145)
   notes     small things worth one rewrite: the owner spoken of as somebody else in a mail the owner signs, a question they have answered
 """
@@ -38,6 +39,15 @@ def subject(theirs: object) -> str | None:
             or guard.discount_asked(bare) or guard.calls_off(bare) or pages.week_tokens(bare) or guard.binds(bare) or guard.promise(bare):
         return None
     return bare
+
+
+_BYE = r"(?:(?:best|kind|warm)?(?: regards| wishes)?|thanks|thank you|many thanks|cheers|sincerely|yours|all the best|talk soon)"
+
+
+def unsigned(text: str, first: str) -> str:
+    """The message without the owner's name under it (D146). Anything else that stands there stays: "Ines's AI assistant" is no bare name."""
+    bare = re.sub(rf"\n\s*(?:{_BYE}[,.!]?[ \t]*\n\s*)?[-\u2013\u2014]?[ \t]*(?-i:{re.escape(first)}(?: [A-Z][\w-]+)?)[.,]?\s*$", "", text or "", flags=re.I).rstrip()
+    return bare or text
 
 
 _DECIDES = re.compile(r"\b(?:i|we)(?:'m| am| can| do| will|'ll)? (?:the one who |also |happily )?(?:decides?|approves?|signs?(?: (?:it|this|for|off))?|make (?:the|this|that|these) (?:decisions?|call)|"

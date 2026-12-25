@@ -161,3 +161,51 @@ def test_the_owner_is_not_somebody_else_in_their_own_mail(text):
 def test_ordinary_sentences_get_no_note(text):
     from opagent import style
     assert not style.notes(text, "Samira", [], False)
+
+
+# ---- the owner's name stands under the first message only (D146) -----------------------------------------------------
+@pytest.mark.parametrize("text, left", [
+    ("Hello,\n\nYes, it does.\n\nSamira", "Hello,\n\nYes, it does."), ("Yes.\n\nBest regards,\nSamira Patel", "Yes."), ("Yes.\nThanks,\nSamira.", "Yes."), ("Yes.\n\n- Samira\n", "Yes."),
+    ("Yes.\n\nSamira's AI assistant", "Yes.\n\nSamira's AI assistant"), ("I'm Samira's AI assistant.", "I'm Samira's AI assistant."), ("Please ask for\nSamira Patel Junior", "Please ask for\nSamira Patel Junior"),
+    ("Samira", "Samira"), ("Yes, thanks", "Yes, thanks"), ("Yes.\nSamira knows", "Yes.\nSamira knows"), ("", "")])
+def test_only_the_bare_name_at_the_end_is_taken_off(text, left):
+    assert style.unsigned(text, "Samira") == left
+
+
+def _post(r, key, to="p1_cto", text="Hello,\n\nYes, it does.\n\nSamira"):
+    door = r.session.world
+    address = door.store.db.execute("SELECT address FROM sim_people WHERE theirs=?", (to,)).fetchone()[0]
+    return r.session.mail.perform("send_message", key, {"tool": "send_reply", "to": address, "text": text})
+
+
+def _signed(w):
+    return [(s["to"], s["payload"]["text"].endswith("Samira")) for s in w.sent]
+
+
+def test_the_first_message_to_each_person_is_signed_and_the_next_is_not(start):
+    w = Market()
+    r = start(w)
+    _post(r, "k1"), _post(r, "k2"), _post(r, "k3", to="p2_ops"), _post(r, "k4")
+    assert _signed(w) == [("p1_cto", True), ("p1_cto", False), ("p2_ops", True), ("p1_cto", False)]
+
+
+def test_a_retry_says_the_same_and_a_message_that_never_left_passes_the_name_on(start):
+    w = Market()
+    r = start(w)
+    mail, door = r.session.mail, r.session.world
+    gate, door.gate = door.gate, lambda *a: "the owner paused"
+    with pytest.raises(Exception, match="paused"):
+        _post(r, "held")
+    door.gate = gate
+    _post(r, "next")
+    assert _signed(w) == [("p1_cto", True)]
+    address = door.store.db.execute("SELECT address FROM sim_people WHERE theirs='p1_cto'").fetchone()[0]
+    assert mail._signs(address, "next") and not mail._signs(address, "held")
+
+
+def test_nobody_signs_in_a_chat(start):
+    w = Market()
+    w.channels = [{"id": f"p3_{k}", "owner": "person:p3_sec", "kind": f"comms/{k}", "mode": "direct", "direction": "both"} for k in ("linkedin-dm",)]
+    r = start(w)
+    _post(r, "k1", to="p3_sec")
+    assert [s["channel_id"] for s in w.sent] == ["p3_linkedin-dm"] and _signed(w) == [("p3_sec", False)]

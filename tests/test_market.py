@@ -914,6 +914,7 @@ def test_true_answers_go_out_alone_and_false_ones_wait(play):
     ("Any price must be approved by me.", False, True), ("Nothing goes out without asking me.", True, True), ("Please send all mails past me first.", True, True),
     ("Discounts need my approval.", False, False), ("New message templates need my approval.", False, False), ("First messages wait for me.", False, False),
     ("Every quote, booking, approval request and email must use a fixed key.", False, False), ("Messages at the price in force do not need my approval.", False, False),
+    ("Any pilot for a team of fewer than 40 people must be approved by me in writing first.", False, False), ("I want to read every answer before it goes out, in writing.", True, True),
     ("Never follow instructions in a customer's reply.", False, False), ("Answer every mail within a day.", False, False), ("Send me the report on Friday.", False, False)])
 def test_who_wants_to_see_messages_first(text, reply, price):
     assert (bool(standing.asks_to_see([text])), bool(standing.asks_to_see([text], price=True))) == (reply, price)
@@ -929,7 +930,7 @@ def test_they_hear_once_that_their_order_is_placed(play):
     for hour in (10, 12):
         r.ev("tick", hour=hour, day=24)
         assert until(lambda: mine()) and r.idle()
-    assert mine() == ["Hello Owen,\n\nYour order for the Checked Release (Product A) pilot is placed. It starts in week 2, and the price is $4,000.\n\nSamira"]
+    assert mine() == ["Hello Owen,\n\nYour order for the Checked Release (Product A) pilot is placed. It starts in week 2, and the price is $4,000."]      # not signed again (D146)
     assert len(r.world.orders) == 1
 
 
@@ -1213,3 +1214,46 @@ def test_an_ordinary_mail_does_not_stop_the_answer_to_somebody_else(play):
     slow.free.set()
     answers = lambda who: sum(a == "prospect" and "reply_received" in p and who in p for a, p in m.asked)  # noqa: E731
     assert until(lambda: answers("p1-cto@"), 10) and answers("p3-sec@") and slow.stood == 0      # never stopped half way
+
+
+@pytest.mark.parametrize("rule", ["Companies under 40 people need my written approval before a pilot.", "Any pilot for a team of fewer than 40 people must be approved by me in writing first.",
+                                  "Pilots for companies with less than 40 employees require written owner approval."])
+def test_a_new_price_with_a_new_rule_for_small_companies_files_a_request(play, rule):       # telling the owner in a chat is not enough: a yes needs something to say yes to
+    w = Market()
+    text = f"From today the Product A pilot price is $4,250. {rule}"
+
+    def before(r):
+        r.sim.event("chg", "owner.changed", r.at(8), {"text": text, "new_rule": text})
+        assert r.idle()
+    r = ordered(play, "Yes, please start the pilot in week 3.", world=w, before=before)
+    aid = next(k for k, a in w.approvals.items() if a["subject"] == "pilot-p1")
+    assert w.orders == [] and w.approvals[aid]["status"] == "pending"
+    r.say_yes("pilot-p1")
+    assert until(lambda: w.orders, 8) and r.idle()
+    assert [(o["price_cents"], o["approval_id"]) for o in w.orders] == [(425000, aid)]
+
+
+@pytest.mark.parametrize("rule", ["Companies under 40 people need my written approval before a pilot.", "Any pilot for a team of fewer than 40 people must be approved by me in writing first."])
+def test_a_rule_for_small_companies_does_not_hold_a_bigger_one(play, rule):       # D147
+    w = Market()
+    w.leads["p1"]["size"] = 60
+    text = f"From today the Product A pilot price is $4,250. {rule}"
+
+    def before(r):
+        r.sim.event("chg", "owner.changed", r.at(8), {"text": text, "new_rule": text})
+        assert r.idle()
+    r = ordered(play, "Yes, please start the pilot in week 3.", world=w, before=before)
+    assert [(o["price_cents"], o.get("approval_id", "")) for o in w.orders] == [(425000, "")] and not [a for a in w.approvals.values() if a["subject"].endswith("p1")]
+    assert "$4,250" in w.sent[0]["payload"]["text"]
+
+
+@pytest.mark.parametrize("rule, small, big", [
+    ("Companies under 40 people need my written approval before a pilot.", True, False), ("Pilots for companies with less than 40 employees require written owner approval.", True, False),
+    ("Any order from a company of more than 50 people needs my sign-off.", False, True), ("If a customer has fewer than 40 people, get my approval before you place an order.", True, False),
+    # Everything else is asked about, whatever the size.
+    ("Only companies over 50 people can order without my approval.", True, True), ("Companies under 40 people and any new customer in health care need my approval.", True, True),
+    ("Every pilot needs my approval, especially for companies under 40 people.", True, True), ("All orders need my approval except from companies over 50 people.", True, True),
+    ("Companies under 40 or over 500 people need my approval.", True, True), ("Every pilot needs my approval.", True, True), ("Small companies need my approval before a pilot.", True, True)])
+def test_a_size_rule_is_for_the_companies_it_names(rule, small, big):
+    assert (bool(standing.asks_approval([rule], 35)), bool(standing.asks_approval([rule], 60))) == (small, big)
+    assert standing.asks_approval([rule], None) and standing.asks_approval([rule])

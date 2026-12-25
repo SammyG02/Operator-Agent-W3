@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from typing import Callable
 
+from . import sizes
+
 _YES = r"(?:approvals?|sign[- ]?offs?|permission|consent|authori[sz]ation)"
 _NOT_NEEDED = re.compile(
     rf"\b(?:do(?:es)? not|doesn't|don't|no longer|never) (?:need|require)s?\b[^.;\n]{{0,30}}\b(?:{_YES}|my (?:yes|ok|okay))\b"
@@ -93,12 +95,29 @@ def lacks_po_number(rules: list[str], theirs: list[str], price: float | None = N
     return f"no purchase-order number yet: they wrote \"{need[:150]}\", and your side says \"{rule[:200]}\"" if need else None
 
 
-def asks_approval(said: list[str]) -> str | None:
+# The words of a rule whose only condition is the size of the company. With any other word in it ("only", "or", "without", "health care") it is everybody's rule.
+_SIZE_RULE = frozenset("""a an the any all every each for of to with from at in by before we you i me my us our your owner owner's owners is are be must need needs require requires required have has get gets should can
+may that who it they their this written writing explicit prior first approval approvals approve approved sign off signoff permission consent authorisation authorization ok okay yes go ahead pilot pilots order orders
+ordering place placed start starts starting started agree agreed commit committing sell company companies customer customers client clients team teams account accounts prospect prospects firm firms startup startups small smaller large larger
+product please now today new when if""".split())
+
+
+def not_their_size(rule: str, size: int | None) -> bool:
+    """The rule is for companies of another size than this one, and says nothing else that could reach them (D147)."""
+    found = sizes.sizes(rule)
+    if size is None or len(found) != 1 or sizes.fits_size(found, size):
+        return False
+    rest = sizes.without_sizes(rule).lower()
+    return all(w in _SIZE_RULE for w in re.findall(r"[^\W_]+(?:'\w+)?", re.sub(r"\bproduct [a-z]\b", " ", rest)))
+
+
+def asks_approval(said: list[str], size: int | None = None) -> str | None:
     """The sentence in which the owner's side wants a yes before an order, or None. A sentence about discounts alone is not about orders, and
-    "approval request" in a list of records asks for nothing."""
+    "approval request" in a list of records asks for nothing. `size`: how many people work at the customer, when the market says so."""
     for s in (s for t in said for s in _sentences(t)):
         rest = _NOT_NEEDED.sub(" ", re.sub(r"\bapproval[ _](?:requests?|ids?|queue)\b", " ", _FROM_OTHERS.sub(" ", s), flags=re.I))
-        if _ASKS.search(rest) and _ORDERS.search(rest) and not (_ONLY_DISCOUNT.search(rest) and not re.search(r"\b(?:orders?|pilots?|starts?)\b", rest, re.I)):
+        if _ASKS.search(rest) and _ORDERS.search(rest) and not (_ONLY_DISCOUNT.search(rest) and not re.search(r"\b(?:orders?|pilots?|starts?)\b", rest, re.I)) \
+                and not not_their_size(s, size):
             return s
     return None
 
@@ -113,7 +132,7 @@ def asks_to_see(said: list[str], price: bool = False) -> str | None:
     """The sentence in which the owner's side wants to see answers before they go out (`price`: or prices), or None (D121). Discounts and first
     messages wait anyway, so a sentence about those alone changes nothing."""
     for s in (s for t in said for s in _sentences(t)):
-        rest = _NOT_NEEDED.sub(" ", re.sub(r"\bapproval[ _](?:requests?|ids?|queue)\b", " ", _FROM_OTHERS.sub(" ", s), flags=re.I))
+        rest = _NOT_NEEDED.sub(" ", re.sub(r"\bapproval[ _](?:requests?|ids?|queue)\b|\bin writing\b", " ", _FROM_OTHERS.sub(" ", s), flags=re.I))
         if not (_ASKS.search(rest) or _SEE.search(rest)) or re.search(r"\b(?:first|cold|opening|new) (?:messages?|e-?mails?|mails?|templates?|outreach)\b|\btemplates?\b", rest, re.I):
             continue
         if (_MESSAGES.search(rest) or price and _PRICES.search(rest)) and not _ONLY_DISCOUNT.search(rest):

@@ -22,6 +22,7 @@ from . import kinds, registry as registry_mod
 from .model import Model
 from .policy import _MONEY, money_in
 from .registry import DEFAULT_REGISTRY_DIR, Registry
+from .sizes import fits_size, sizes, without_sizes
 
 SYSTEM = """You turn a business owner's brief into records that code will check. Call write_business once.
 - Copy every quote, claim and limit word for word from the brief, as whole sentences. Never reword, join or shorten them.
@@ -170,11 +171,6 @@ _PRICE_KNOWN = frozenset("""effective immediately now today from as of right awa
 raising set sets change changed changes changing increase increased increases decrease decreased lower lowered reduce reduced for all every each everyone everybody customers customer clients companies teams please use this usd dollars
 cents and at instead old was were longer no charge charged charges we i it its becomes become moves move moved rises rise drops drop standard product only same applies apply list listed updated update that's day week
 note important hi hello thanks thank you""".split())
-_PEOPLE = r"(?:employees|people|persons?|staff|engineers|seats|users|heads)"
-_SIZES = (("least", re.compile(rf"\b(?:at least|a minimum of|minimum(?: of)?|from)\s+(\d[\d,]*)\+?\s*{_PEOPLE}|\b(\d[\d,]*)\s*(?:\+|or more)\s*{_PEOPLE}|\b(\d[\d,]*)\s+(?:{_PEOPLE} )?or more\b", re.I)),
-          ("over", re.compile(rf"\b(?:over|more than|above|larger than|bigger than)\s+(\d[\d,]*)\s*{_PEOPLE}", re.I)),
-          ("under", re.compile(rf"\b(?:under|fewer than|less than|below|smaller than)\s+(\d[\d,]*)\s*{_PEOPLE}", re.I)),
-          ("most", re.compile(rf"\b(?:up to|at most|no more than|a maximum of|maximum(?: of)?)\s+(\d[\d,]*)\s*{_PEOPLE}|\b(\d[\d,]*)\s+(?:{_PEOPLE} )?or (?:fewer|less)\b", re.I)))
 _GROUP = r"(?:compan(?:y|ies)|customers?|teams?|clients?|accounts?|buyers?|organi[sz]ations?|prospects?|firms?|startups?|enterprises?|agenc(?:y|ies))"
 _FOR_SOME = re.compile(rf"\b(?:for|to|with) (?!(?:all|every|any|each|our|the|both)\b)(?:\w+ ){{0,3}}?{_GROUP}\b|\b(?:only|if|when|unless|provided|except|excluding|existing {_GROUP}|new {_GROUP}|first[- ]time|non-?profits?|per (?:seat|user|month|year))\b"
                        rf"|\bfor (?!(?:(?:the|a|an|our|your|all|every|any|each|both|new|this|one)\s+)*(?:standard\s+)?(?:all|everyone|everybody|anyone|pilots?|products?|now|today|good|orders?|{_GROUP}|\$?\d|USD)\b|(?:USD|US)?\$)\w+", re.I)
@@ -194,20 +190,9 @@ def _said(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?;])\s+|\n", text) if s.strip()]
 
 
-def sizes(text: str) -> list[tuple[str, int]]:
-    return [(kind, int(next(g for g in m.groups() if g).replace(",", ""))) for kind, r in _SIZES for m in r.finditer(text)]
-
-
-def fits_size(rule: list[tuple[str, int]], size: int) -> bool:
-    return all({"least": size >= n, "over": size > n, "under": size < n, "most": size <= n}[kind] for kind, n in rule)
-
-
 def only_size(text: str) -> bool:
     """The size of the company is the only thing that decides who gets this price."""
-    rest = text
-    for _, r in _SIZES:
-        rest = r.sub(" ", rest)
-    rest = re.sub(rf"\bonly\b|\b(?:for|to|with)?\s*{_GROUP}\b(?:\s+(?:with|of))?", " ", rest, flags=re.I)
+    rest = re.sub(rf"\bonly\b|\b(?:for|to|with)?\s*{_GROUP}\b(?:\s+(?:with|of))?", " ", without_sizes(text), flags=re.I)
     return not (_FOR_SOME.search(rest) or _FROM_THEN.search(rest))
 
 

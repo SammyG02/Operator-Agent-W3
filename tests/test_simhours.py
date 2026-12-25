@@ -131,11 +131,12 @@ def test_repeats_get_the_first_answer_and_do_nothing_new(run):
     r.sim.event("x1", "tick", r.at(9))
     mail = {"message_id": "m-1", "from": ADA, "body": "Tell me more."}
     a = r.sim.event("x2", "mail.received", r.at(10), mail)
+    assert r.idle()             # what this mail leads to may still be on its way
     asked, writes = len(r.model.asked), len(r.world.writes)
     assert r.sim.event("x2", "mail.received", r.at(10), mail) == a
     r.sim.event("x3", "mail.received", r.at(10), mail)          # the same mail under another event id
-    assert len(r.model.asked) == asked and len(r.world.writes) == writes
-    assert r.idle() and len(r.session.store.messages_from("p-1")) == 1
+    assert r.idle() and len(r.model.asked) == asked and len(r.world.writes) == writes
+    assert len(r.session.store.messages_from("p-1")) == 1
     s = r.sim.send("stop", {"stop_id": "s1", "reason": "done", "virtual_now": r.at(11)})
     assert s["stopped"] is True and r.sim.send("stop", {"stop_id": "s1", "reason": "done", "virtual_now": r.at(12)}) == s
 

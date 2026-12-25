@@ -1170,7 +1170,7 @@ class Session:
         known = ("a pilot order", "tool 'submit_order' runs at", "they wrote about the start:", "NO PRICE IN WRITING")
         if more := [r for r in json.loads(ap["reasons"]) if not r.startswith(known)] or list(filter(None, [self._price_unknown(p)])):
             return more[0]
-        if rule := standing.asks_approval(self._said()):
+        if rule := standing.asks_approval(self._said(), self._size(p["prospect"])):
             return f"your side wants a yes first: \"{rule[:200]}\""
         if p["order_state"] or p["stage"] in ("handed_to_owner", "declined", "opted_out", "pilot_ordered"):
             return f"they are at {p['stage']}"
@@ -1362,7 +1362,7 @@ class Session:
         if not verdict and a.get("tool") == "submit_order" and not standing.not_needed(note) and standing.speaks_of_no_need(note):
             self._notice(f"refused:{ours}", f"The order for {a.get('prospect')} was refused with a note that also says an order may need no approval. The refusal "
                          f"stands: \"{note[:300]}\". Say so in plain words if it should go ahead.")
-        if verdict or a.get("tool") != "submit_order" or a.get("suspicious") or not standing.not_needed(note) or standing.asks_approval(self._said()):
+        if verdict or a.get("tool") != "submit_order" or a.get("suspicious") or not standing.not_needed(note) or standing.asks_approval(self._said(), self._size(a.get("prospect"))):
             return verdict
         self.world.link("approval_not_needed", ours, "yes")
         self._notice(f"not_needed:{ours}", f"The approver answered that the order for {a.get('prospect')} needs no approval, so it goes ahead: \"{note[:300]}\"")

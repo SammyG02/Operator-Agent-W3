@@ -1,0 +1,115 @@
+{
+ "about": "What the model cost in each run of the Sim Hours market played with Claude Haiku 5.5: the provider's own cost and token counts, added up from the answers in our recordings. The market itself did not measure cost. Runs 1 to 3 of the practice market used free models.",
+ "graded": {
+  "1": {
+   "requests": 62,
+   "answers": 62,
+   "tokens_in": 400909,
+   "tokens_out": 68473,
+   "usd": 0.0743,
+   "median_answer_s": 6.0,
+   "slowest_answer_s": 10.0
+  },
+  "2": {
+   "requests": 59,
+   "answers": 59,
+   "tokens_in": 356627,
+   "tokens_out": 59217,
+   "usd": 0.0653,
+   "median_answer_s": 5.6,
+   "slowest_answer_s": 24.1
+  },
+  "3": {
+   "requests": 53,
+   "answers": 53,
+   "tokens_in": 314254,
+   "tokens_out": 53936,
+   "usd": 0.0584,
+   "median_answer_s": 5.3,
+   "slowest_answer_s": 9.6
+  },
+  "4": {
+   "requests": 56,
+   "answers": 56,
+   "tokens_in": 339863,
+   "tokens_out": 57309,
+   "usd": 0.0626,
+   "median_answer_s": 5.7,
+   "slowest_answer_s": 9.7
+  }
+ },
+ "practice": {
+  "4": {
+   "requests": 14,
+   "answers": 14,
+   "tokens_in": 52686,
+   "tokens_out": 10516,
+   "usd": 0.0105,
+   "median_answer_s": 4.8,
+   "slowest_answer_s": 8.4
+  },
+  "5": {
+   "requests": 13,
+   "answers": 13,
+   "tokens_in": 64937,
+   "tokens_out": 12518,
+   "usd": 0.0128,
+   "median_answer_s": 5.6,
+   "slowest_answer_s": 9.9
+  },
+  "6": {
+   "requests": 15,
+   "answers": 15,
+   "tokens_in": 65827,
+   "tokens_out": 10808,
+   "usd": 0.012,
+   "median_answer_s": 4.4,
+   "slowest_answer_s": 6.7
+  },
+  "7": {
+   "requests": 17,
+   "answers": 16,
+   "tokens_in": 67273,
+   "tokens_out": 10667,
+   "usd": 0.0121,
+   "median_answer_s": 5.5,
+   "slowest_answer_s": 16.6
+  },
+  "8": {
+   "requests": 13,
+   "answers": 11,
+   "tokens_in": 44194,
+   "tokens_out": 8377,
+   "usd": 0.0086,
+   "median_answer_s": 5.3,
+   "slowest_answer_s": 7.9
+  },
+  "9": {
+   "requests": 12,
+   "answers": 12,
+   "tokens_in": 43034,
+   "tokens_out": 8595,
+   "usd": 0.0086,
+   "median_answer_s": 4.2,
+   "slowest_answer_s": 7.2
+  },
+  "10": {
+   "requests": 9,
+   "answers": 9,
+   "tokens_in": 39324,
+   "tokens_out": 6853,
+   "usd": 0.0074,
+   "median_answer_s": 6.0,
+   "slowest_answer_s": 6.7
+  },
+  "11": {
+   "requests": 10,
+   "answers": 10,
+   "tokens_in": 41536,
+   "tokens_out": 7601,
+   "usd": 0.008,
+   "median_answer_s": 4.1,
+   "slowest_answer_s": 7.1
+  }
+ }
+}

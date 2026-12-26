@@ -3,6 +3,7 @@ private/
 .venv/
 __pycache__/
 *.pyc
+*.egg-info/
 .pytest_cache/
 var/
 # Eval and sales-week run state: the summaries are kept, the databases and registry copies are rebuilt by running.

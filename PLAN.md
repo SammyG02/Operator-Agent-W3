@@ -1,6 +1,6 @@
 # Plan: TRP2 Week 3, the operator agent
 
-Last updated 24 Dec 2026. Source: the brief. Decisions are in `DECISIONS.md`.
+Last updated 26 Dec 2026. Source: the brief. Decisions are in `DECISIONS.md`.
 
 ## 1. Goal and submissions
 
@@ -9,8 +9,8 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | Submission | What | Due (UTC) | Due (Addis, UTC+3) | State |
 |---|---|---|---|---|
 | Interim | Sim Hours world and failure scenarios | Wed 23 Dec, 20:00 | Wed 23 Dec, 23:00 | **Done** (attempt 4, D39p) |
-| Final run | Our agent in an unseen Sim Hours market, through the operator contract | Opens Fri 25 Dec, 06:00; due Sat 26 Dec, 20:00 | Opens Fri 25 Dec, 09:00; due Sat 26 Dec, 23:00 | Not started |
-| Final | This repository: code, documents, market, memory, traces, evals | Sat 26 Dec, 20:00 | Sat 26 Dec, 23:00 | Complete with the stand-in model; to be updated after the final run |
+| Final run | Our agent in an unseen Sim Hours market, through the operator contract | Opens Fri 25 Dec, 06:00; due Sat 26 Dec, 20:00 | Opens Fri 25 Dec, 09:00; due Sat 26 Dec, 23:00 | **Done**: four graded runs, 79, 99, 100 and 100 (`evidence/graded-runs/`) |
+| Final | This repository: code, documents, market, memory, traces, evals | Sat 26 Dec, 20:00 | Sat 26 Dec, 23:00 | Complete; the documents follow the graded runs |
 
 ## 2. What is left, in order
 
@@ -32,9 +32,10 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | 10 | The same rehearsal again: all 12 checks passed (31 requests, none failed); four faults found by reading the messages, fixed (D103) | **Done** Thu 24 | |
 | 10b | Every file checked against the brief: five faults fixed, the restart proof repaired, evals v26 (D104) | **Done** Thu 24 | |
 | 10c | Three more real-model rehearsals, two of them on the LangGraph branch; every message read, the faults found were fixed (D105, D106, D108, D109) | **Done** Thu 24 | |
-| 10d | LangGraph as a version we can switch to: four questions at once works on the branch `experiment/langgraph`; the four agents' own steps do not run on it yet. Main stays the default | On the branch | **His call** to switch |
-| 11 | Practice market: runs 1 to 3 scored 47, 74 and 76; what they, a review and three testers showed is fixed (D113 to D141). Next: practice run 4, then the graded run | Fri 25 to Sat 26 | **OK for each run** |
-| 12 | Update RESULTS, FAILURES and CLAIMS with those runs | Fri 25 to Sat 26 | |
+| 10d | LangGraph as a version we can switch to: four questions at once works on the branch `experiment/langgraph`; the four agents' own steps do not run on it yet. Main stays the default | Not switched: main is what was graded and submitted. The branch is not published | |
+| 11 | Practice market: eleven runs, from 47 to 100 (`evidence/practice-runs/`); what they, a review and three testers showed is fixed (D113 to D155, D161) | **Done** Sat 26 | OK given for each run |
+| 11b | Graded market: four runs, 79, 99, 100 and 100; what the first two lost is fixed (D156 to D161) | **Done** Sat 26 | OK given for each run |
+| 12 | Every document checked against the brief, the code and those runs | **Done** Sat 26 | |
 | 13 | Confirm the training session plan's wording (the prices were confirmed Thu 24, D9) | Before Sat 26 | **His call** |
 | 14 | Push, then submit the repository link and commit | Sat 26, by 20:00 UTC (23:00 Addis) | **OK to push** |
 

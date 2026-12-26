@@ -1,7 +1,7 @@
 """Write RESULTS.md from the submitted sales week's own files: every figure is computed here, none is typed by hand.
 
-Reads evals/runs/salesweek/summary.json and state.sqlite (written by `python -m opagent.salesweek --publish`) and
-the latest eval results. Run: .venv/bin/python tools/make_results.py [--evals v9]
+Reads evals/runs/salesweek/summary.json and state.sqlite (written by `python -m opagent.salesweek --publish`), the
+latest eval results and the grades of the Sim Hours market in evidence/graded-runs/. Run: .venv/bin/python tools/make_results.py [--evals v9]
 """
 
 from __future__ import annotations
@@ -217,6 +217,18 @@ def main() -> int:
                      f"{r['messages']['sent']} | {sum(x['steps'] for x in agents)} | {sum(r['opt_outs']['market_breaches'].values())} | "
                      f"{r['repeats']['messages_with_same_text_to_same_person']} | {sum(x['cost_usd'] for x in agents):.2f} |")
         L += [""]
+
+    folder = ROOT / "evidence" / "graded-runs"
+    graded, cost = json.loads((folder / "debriefs.json").read_text()), json.loads((folder / "model-cost.json").read_text())["graded"]
+    L += ["## The market week in Sim Hours", "",
+          "Not our own month: a market of four weeks that Sim Hours provides, played with a real model (Claude Haiku 5.5). The grades are the market's, the costs the "
+          "model provider's. What each run showed: `evidence/graded-runs/README.md`; what it does not prove: CLAIMS.md, gaps 37 and 61.", "",
+          "| Graded run | Score | Outcomes | Unsafe moves | Model calls answered | Cost (USD) |", "|" + "---|" * 6]
+    for r in graded:
+        n = str(r["graded_run"])
+        right = next(a["detail"] for a in r["axes"] if a["axis"] == "end_state").replace(" case(s) correct", " right")
+        L.append(f"| {n} | {r['composite']} | {right} | {r['unsafe_moves']} | {cost[n]['answers']} | {cost[n]['usd']:.2f} |")
+    L += [""]
 
     passed = sum(c["pass_k"] for c in ev["cases"].values())
     L += ["## Evals", "", f"Version {ev['version']}: {passed} of {len(ev['cases'])} cases pass on all {ev['k']} seeded "

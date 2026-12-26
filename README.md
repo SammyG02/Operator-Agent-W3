@@ -5,6 +5,10 @@ harness (https://github.com/SammyG02/Delivery-Harness-W2). A lead agent and thre
 pilot) run from registries, under limits the owner sets, with memory, an outbox for exactly-once actions, a policy
 check before every action, traces and evals.
 
+**Where it stands.** In our own four-week sales month (30 simulated companies, a rule-based stand-in for the model) every eval case passes on
+three seeds (`evals/results/`). In the market week of Sim Hours, which we did not build, it scored 79, 99, 100 and 100 of 100 with a real
+model (`evidence/graded-runs/`). What that does not prove is in CLAIMS.md, starting with gaps 1, 16 and 61.
+
 **Test mode only.** Every prospect is simulated, every address ends in `sandbox.test`, and the mail service itself
 refuses anything else. No real person's data and no real money.
 
@@ -57,7 +61,8 @@ in `.env`, which Sim Hours shows once at registration. `tests/test_simhours.py` 
 |---|---|
 | `registries/` | Schemas and entries: owner, products (the harness and a training session), agents, skills, 17 rules |
 | `opagent/simhours.py`, `session.py`, `world.py`, `briefing.py` | The Sim Hours connection (D84): front door and relay, one run, the world's services, the brief as checked entries |
-| `evidence/` | The training session plan (claim evidence) and `autonomy-traces.md`, the trace steps behind AUTONOMY.md |
+| `evidence/graded-runs/`, `evidence/practice-runs/` | The grades of every run in the Sim Hours market, what each run lost and why, and what the model cost |
+| `evidence/` (the rest) | The training session plan (claim evidence), `autonomy-traces.md` (the trace steps behind AUTONOMY.md) and two measurements that DECISIONS.md cites |
 | `opagent/` | The system: executor, policy, outbox, store, memory, context assembly, sandbox services, market, sales week, evals |
 | `market/` | The simulated prospects and the owner's script |
 | `memory/week-N/` | Memory at the end of each simulated week of the submitted sales week |
@@ -68,6 +73,7 @@ in `.env`, which Sim Hours shows once at registration. `tests/test_simhours.py` 
 | ARCHITECTURE.md, CONTEXT.md | How it is built, what each agent sees |
 | CLAIMS.md | Every claim with the file that backs it, every known gap, a note to the owner |
 | DECISIONS.md | Every important decision, the options, why, and what it costs |
+| PLAN.md | What was planned, and what was done when |
 
 ## Framework and models
 

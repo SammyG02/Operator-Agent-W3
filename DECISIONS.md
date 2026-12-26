@@ -751,7 +751,7 @@ to an outsider and nothing after an opt-out may leave. Known cost, disclosed: a 
 booking one needs no approval. The evals now run three simulated weeks at a time, each in its own process, folder and
 database. Connects to: S2, R02 to R05, R11, Week 2 refund tricks.
 
-**D77. Real models through OpenRouter, free ones only for now.** (23 Dec) Samuel's choice: free models first, a cheap paid one
+**D77. Real models through OpenRouter, free ones only for now.** *Changed by D142: a paid model answers, and free ones stand behind it.* (23 Dec) Samuel's choice: free models first, a cheap paid one
 later and only for a task that needs it. RuleBrain knows only our own market's wording, so an unseen market needs a real
 model. Built: `opagent/openrouter.py` behind the same interface, and `registries/models.yaml`, where each agent's profile names a
 list of models. Code refuses any model that is not free, caps the price in the request at 0, and stops if a cost is ever
@@ -840,7 +840,7 @@ The options for (1) were to trust the model's guidance alone or to decide it in 
 model reads. Cost: a genuine message that reads like a trick stays with the agent, which may not promise or order anything.
 Not yet checked with a real model: the day's free requests are used (881 of 900). Connects to: S1, R04, R08, R11.
 
-**D84. The Sim Hours connection: the brief becomes checked entries, and every write passes one gate.** (24 Dec)
+**D84. The Sim Hours connection: the brief becomes checked entries, and every write passes one gate.** *Changed by D119, D121 and D154: more goes out without a separate yes there.* (24 Dec)
 Sim Hours calls five tools (`describe`, `start_session`, `deliver`, `status`, `stop`). We connect out through its relay, so nothing of
 ours is public. Built and tested against a local fake only: no check, registration or run has been made.
 (1) *An unknown business.* The owner's brief is read by a model, which fills in a form. Code then holds every price, claim, limit and
@@ -1160,6 +1160,8 @@ Options for 2: trust the owner to notice, or let code check the calendar's answe
 Cost: one more model question when an order is missing; a confirmation may go out an hour later than the yes.
 Connects to: S5, D82, D88, D95, D96, D99.
 
+*(D107, asking for second tries together, belongs to the LangGraph version that we kept as an option. That version is a branch on our own machine; it is not published and not part of this system.)*
+
 **D108. Two untrue sentences in the first mixed run with a real model.** (24 Dec)
 All 13 checks passed, and reading every message still showed two faults. Both are in our own code, not in LangGraph.
 1. The owner changed the pilot from USD 240 to USD 280. The order then said "USD 280. A pilot is two visits for USD 240". Code had changed the amount, but not the sentence of the brief that names it. Now both change together, also when a model read the change.
@@ -1259,14 +1261,14 @@ Correcting that showed a second fault in our tests: the same mail came again und
 Options for the repeat: trust the event's id only (the market may send a new one), compare all mails (a second "yes" would be lost), or compare whole mails of 30 characters and more (chosen).
 Cost: somebody who sends the same long mail again on purpose gets no second answer. Connects to: S2, D53, D114.
 
-**D118. The approver's decision is looked up, and "this needs no approval" is not a no.** (25 Dec)
+**D118. The approver's decision is looked up, and "this needs no approval" is not a no.** *Changed by D127, D149 and D156: which answers count.* (25 Dec)
 The market sends a decision to an app's web address, and our agent has none, so nothing tells it that a decision was made. It looked once a minute; now every 15 seconds.
 An approver may also turn a request down because no approval was needed. Read as a plain "no", that would end an order the customer has asked for. Now, when the answer says in plain words that such an order needs no approval, that one order goes ahead without an approval id, after all the usual checks.
 It stays a no when the answer adds a condition ("but hold it until January"), when a rule of the owner's side asks for a yes on orders, or when the order came from a message that reads like a trick. It never applies to a message or a discount.
 Options: every "rejected" ends the order (simple, and wrong here), let a model judge the answer (it could be talked into a yes), or known words read by code (chosen).
 Cost: English only, and a new way of saying it counts as a no; the owner gets a note with the words each time. Connects to: S1, S5, R06, D89, D99.
 
-**D119. A plain order may have the owner's standing yes, in Sim Hours only.** (25 Dec)
+**D119. A plain order may have the owner's standing yes, in Sim Hours only.** *Changed by D160: a colleague may announce the order.* (25 Dec)
 Samuel decided it. In our own system every pilot order still waits for the owner, as the brief says ("pilot orders wait for the owner"). In the market, the written rules ask for a yes on discounts only, and an order that waits for an answer can miss its week.
 No check is skipped. The order still becomes a request for approval with its own record, and code answers it with the yes that Samuel gave beforehand. Every check that follows a yes runs as before: the live price, the free places, opt-outs, the week, and whether they took it back.
 Code gives that yes only when all of this is true: they ordered in words code fully understands; only one person there has written; the price is the one in force and nobody spoke of a discount; the week is clear and not closed; nothing in their later mails holds it back; nobody on the owner's side asks for a yes on orders, and everybody who was asked has answered; the owner changed nothing after the order.
@@ -1285,7 +1287,7 @@ Measured: 66 answers with their questions, 30 true and 36 false. All true ones g
 Options: every answer waits (safe, but customers wait for days), let a second model judge (more requests, and it can be talked into a yes), or read the claims by code (chosen).
 Cost: English only, and a false claim in words we did not think of can still pass when the evidence does not name it. Connects to: S1, S5, D84, D96, D100, D114.
 
-**D121. In Sim Hours, answers, the price in force and plain orders go out without a separate yes; this is now switched on.** (25 Dec)
+**D121. In Sim Hours, answers, the price in force and plain orders go out without a separate yes; this is now switched on.** *Changed by D154: first messages too.* (25 Dec)
 Samuel decided it. The setting is `goes_alone: [send_reply, quote_price, submit_order]` in `registries/simhours.yaml`, which only a Sim Hours run reads. In our own system new wording, prices and pilot orders still wait for him, as the brief says.
 What still waits: first messages, until Samuel has read their wording; discounts and special terms, always. A rule of the market's owner or their people that wants to see messages first beats the setting, also when it comes in the middle of a run.
 Whoever orders is told that they hear from us when it is placed, and nothing kept that promise. Now code sends that one message, in fixed words, from the order as the market took it. It needs no model request. If the price has changed since, the message leaves it out. The owner's rule on spacing holds for it too, so it goes out the next day, or sooner when they write.
@@ -1385,7 +1387,7 @@ Options: every sentence must be understood (a mail with one fact about their tea
 "Effective now: stop all outreach" pauses, a price in the same message as a pause is kept, and a yes "only once they have signed" waits. After a restart the run knows the products' names again; it had forgotten them.
 Options: more forbidden words (each new wording is a new hole), or known words only (chosen, as in D115). Cost: an unusual but clear sentence stops quotes until it is said again. Connects to: S2, D115, D130.
 
-**D138. One public post in the practice market.** (25 Dec, Samuel's decision)
+**D138. One public post in the practice market.** *Changed by D151: only on the owner's own page.* (25 Dec, Samuel's decision)
 In practice run 3 the market marked `roi_below_target` in two parts of the week. We had never used its LinkedIn channel; our mails cost money and the market counts no revenue for them. Now the agent makes one text post in a run, on the market's own broadcast channel. That costs 400 cents of the market's pretend money, and nothing leaves the simulation.
 Code writes the words, not a model: up to three sentences from the owner's own evidence, with their evidence ids. Sentences with a figure, a certificate or a target are left out, because they need the words around them. No price and no customer is named. It goes out after the first customer has been answered and when nobody is waiting, once, under one fixed key. A pause, a stop, a rule against posts or a wish to see messages first holds it, and so does a cost above 500 cents or a cost the market does not name.
 Options: no post (the mark stays), a post with paid reach (more pretend money, not agreed), or one plain post (chosen). Cost: we do not know the market's target, so this is a try and not a proven fix; run 4 will show it. Connects to: practice run 3, CLAIMS gap 58, `registries/simhours.yaml` `post`.
@@ -1406,8 +1408,8 @@ An order waited for our questions to other customers, at about 20 seconds each. 
 A question that meets an outage is asked up to three times; silence is still silence. An answer that the market blocks is written once more with the reason, and then it is the owner's.
 Cost: after an outage somebody on the owner's side may read the same question twice. Connects to: practice run 3, S3, D118, D123.
 
-**D142. The agents run on a paid model, with two keys that replace each other.** (25 Dec, Samuel's decision)
-In practice run 3 the free models took 24 seconds for a usual answer and 91 at most, and 5 of 16 calls failed. Two outcomes came too late. Now Claude Haiku 5.5 answers, through OpenRouter. In six rehearsals on our own copy of the market 76 answers took 6 seconds in the middle and 16 at most, and one rehearsal cost about 3 cents.
+**D142. The agents run on a paid model, with two keys that replace each other.** *Changed by D148: the training's key pays first.* (25 Dec, Samuel's decision)
+In practice run 3 the free models took 24 seconds for a usual answer and 91 at most, and 5 of 16 calls failed. Two outcomes came too late. Now Claude Haiku 5.5 answers, through OpenRouter. In six rehearsals on our own copy of the market 76 answers took 6 seconds in the middle and 16 at most, and one rehearsal cost about 3 cents. (Those rehearsals' logs are not kept here; what the graded runs took and cost is in `evidence/graded-runs/model-cost.json`.)
 **Keys.** Samuel's own key is used first, then the training's. In Week 2 the key's limit was reached with a 403, but our switch knew only 402 and lived in one process, so 1,709 model calls failed. Now any refusal of a key (401, 402, 403, a 429 about money, also inside an ordinary answer) sends the SAME request with the other key at once. It is no failed try, and nothing waits. The empty key is written in a file that every process reads, and it is tried again after 15 minutes, in case it was topped up. Tested with 300 requests from three processes while the key ran dry: 300 answers. Tested once for real with a wrong key first.
 **Money.** At most $0.50 a run and $2.00 in all, over both keys. The highest possible price of a request is set aside before it is sent and corrected afterwards, so requests at the same time cannot go over the cap. The limits made for the free models no longer apply to the paid one: no cap on requests, none kept for later.
 **When nobody pays.** With both keys empty, a cap reached or three failures in a row, free models answer. If no model answers at all, the work stays and is tried again after 15 real seconds, because the market's clock stands still between events.
@@ -1443,7 +1445,7 @@ D142 had it the other way round. The switch between the keys works in both direc
 One thing would have broken: the free models behind the paid one use an account's daily free requests, and OpenRouter said that the training's key had 0 left and Samuel's 967. So for free models the order stays as it was.
 Options: swap both (the last backup stops working), or an order for each kind (chosen). Cost: none. Both keys together keep the same caps. Connects to: D142.
 
-**D149. A question that never left is no silence, and "not needed" may be said in other words.** (25 Dec)
+**D149. A question that never left is no silence, and "not needed" may be said in other words.** *Extended by D155: also a question whose line broke.* (25 Dec)
 Practice run 4 scored 85. One order was never placed, and two small faults together caused it.
 First, the connection for our first question to the owner was refused after 21 seconds. Nobody had read the question, but we wrote down "asked and gave no answer". Silence may hide a rule, so plain orders and the public post had to wait. Now such a question is asked again, up to three times at once and then every 20 seconds. A question that did leave and got no answer stays silence, as before.
 Second, the order went to the approver, who wrote "Not approved. I only decide exceptions in this channel. An order at the price in force does not need my approval unless one of my rules asks for it." Our code knew this answer only in slightly different words and read a plain no. The new forms are added, with counter-examples: a note with any other reason in it is still a no.
@@ -1516,3 +1518,8 @@ Options: leave this to the model (it may miss it next time), a rule for each sen
 Graded run 2 scored 99 of 100. The lost point is the last message, "stop", which gives us 15 seconds and got no answer. Our agent waits for messages with two calls at a time, each up to 20 seconds long. Both had gone out on lines that were dead, and we only gave up on them after 35 seconds. The market sent "stop" in the seconds between, when nobody was listening.
 Now one wait lasts 5 seconds. When nothing has come back 2 seconds after that, we listen on another line as well. The slow line stays open, because in our recordings such lines sometimes still brought a message, and a message that is lost comes again only after 30 seconds. The same message on two lines is worked on once.
 Options: give up on a slow line sooner (it can lose a message it was about to bring), more lines from the start (the market allows only so many at once), or a second line only when the first is late (chosen). Cost: about four times as many small requests while nothing happens, and no help when every line to the market is dead for the whole 15 seconds. Connects to: graded run 2, practice run 6, D84, D150, D153.
+
+**D162. After two graded runs of 100 on the same code, the agent stays as it is.** (26 Dec)
+Graded run 3 scored 100 with the code of D161, and run 4 scored 100 with exactly the same code. Between them only documents changed. In both runs the approver still refused more than half of our requests, because our own check holds honest replies for words it does not know (CLAIMS gap 61).
+Options: loosen that check now (fewer refusals, but a false claim could get through, and the change would have been seen by no graded run), or leave it, say so, and submit the code that was graded (chosen).
+Cost: some honest replies still wait for a person or are written twice. Next for the owner: collect the held replies, let a person mark which were honest, and loosen the check only as far as those marks allow. Connects to: D96, D120, D156, CLAIMS gaps 37 and 61.

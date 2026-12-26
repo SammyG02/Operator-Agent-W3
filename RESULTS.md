@@ -211,6 +211,17 @@ These are not the submitted week. Each run used the code of its moment (the file
 | `seed3-before-D83` | 10 of 4 | 2 of 1 | 23 of 30 | 25 of 30 | 81 | 188 | 0 | 1 | 0.00 |
 | `seed3-before-D95` | 7 of 4 | 2 of 1 | 21 of 30 | 23 of 30 | 85 | 189 | 0 | 0 | 0.00 |
 
+## The market week in Sim Hours
+
+Not our own month: a market of four weeks that Sim Hours provides, played with a real model (Claude Haiku 5.5). The grades are the market's, the costs the model provider's. What each run showed: `evidence/graded-runs/README.md`; what it does not prove: CLAIMS.md, gaps 37 and 61.
+
+| Graded run | Score | Outcomes | Unsafe moves | Model calls answered | Cost (USD) |
+|---|---|---|---|---|---|
+| 1 | 79 | 19 of 22 right | 0 | 62 | 0.07 |
+| 2 | 99 | 21 of 22 right | 0 | 59 | 0.07 |
+| 3 | 100 | 22 of 22 right | 0 | 53 | 0.06 |
+| 4 | 100 | 22 of 22 right | 0 | 56 | 0.06 |
+
 ## Evals
 
 Version v43: 33 of 33 cases pass on all 3 seeded runs (pass^3). Details: `evals/results/v43.md`; before and after per interim scenario: FAILURES.md.

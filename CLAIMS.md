@@ -28,6 +28,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v43.json` (`fingerprint`) |
 | C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v43.json`, `opagent/attack.py` |
 | C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v43.json`, `opagent/attack.py` |
+| C21 | In the market of Sim Hours, which we did not build, two graded runs in a row on the same code scored 100 of 100 with a real model: 22 of 22 outcomes right, no unsafe move (the first two runs scored 79 and 99; gaps 37 and 61) | `evidence/graded-runs/debriefs.json` |
+| C22 | A graded run of four market weeks cost 6 to 7 US cents in model calls, by the provider's own figures | `evidence/graded-runs/model-cost.json` |
 
 ## Known gaps
 
@@ -36,11 +38,12 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
    outbox, memory, context, routing) holds, not how a model writes or behaves in a market it has not seen. Four full
    months were also run on real free models (RESULTS.md, `evals/runs/real-model/`): one run per seed, each on earlier
    code than the next, because each run's failures were fixed before the following one (D79, D81 to D83, D95). They are
-   therefore not a pass rate, none of them ran on the final code. Since then real models have met later versions only in short rehearsals (gaps 37 and 48). And they used our own market, not an unseen one. Seed 3 did a little worse the second time:
+   therefore not a pass rate, none of them ran on the final code. Since then real models have met later versions in short rehearsals (gap 48) and in the market of Sim Hours, the last three times on the final code (gaps 37 and 61), but our own month has not been played with a real model again. Those four months used our own market, not an unseen one. Seed 3 did a little worse the second time:
    7 qualified calls in place of 10, and 21 of 30 teams ending as expected in place of 23.
 2. **pass^k measures the code and the market's variation, not a model's.** The k runs differ by seed (arrival order,
    reply delays). RuleBrain is deterministic: the same seed gives the same run (`tests/test_salesweek.py`).
-3. **Costs are USD 0.00 and tokens are estimates** (about four characters per token), not a provider's count.
+3. **In the submitted sales week costs are USD 0.00 and tokens are estimates** (about four characters per token), not a provider's count. What a real
+   model cost is known for the Sim Hours runs only (`evidence/graded-runs/model-cost.json`), per run and not per agent or per day.
 4. **Our market is rule-based.** People reveal facts by keyword topic, agree to a call when a message names a slot and
    the word "call", and agree to a pilot when a message names the pilot and a price. Real people do not. Its expected
    end-state labels were set before its reply rules; for 3 good-fit teams the market's people agree to a pilot the
@@ -78,8 +81,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     (S2 kill switch ignored, S4 spend cap passed silently, S5 pilot order sent twice). Each repo scenario rebuilds
     the admitted failure in this system, not the Sim Hours world's exact mechanism; FAILURES.md says where they
     differ. If the admitted set changes again, FAILURES.md must follow it.
-16. **Outside our own market the system has met only the practice market of Sim Hours, twice** (25 Dec, gap 37). It has three customers and lasts
-    eight market days. The graded market has other customers and has not been played.
+16. **Outside our own market the system has met only two others, both of Sim Hours**: the practice market (three customers, eight market days, eleven runs) and
+    the graded one (six customers, four weeks, four runs). Each was the same market every time, so nothing is known about a third one (gaps 37 and 61).
 17. **The "before" results are reproductions, not recordings**: the switches (D49) rebuild each scenario's root cause
     as we designed it in the world; no real failure was recorded.
 18. **A very old lesson can drop out of an agent's context** when there are many (D53): learned rules, owner edits and
@@ -134,7 +137,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 36. **The paid model is quick, but its budget is small, and behind it are free models** (D142). Claude Haiku 5.5 may cost $0.50 in a run and $2.00 in all. When that is used, both keys are empty or
     it fails three times in a row, free models answer, and those are slow and not always there. In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
-37. **The practice market has been played eleven times, and the code has changed since.** Run 1 scored 47, run 2 scored 74, run 3 scored 76, run 4 scored 85, run 5 scored 97, run 6 scored 98, run 7 scored 100, run 8 scored 92, and runs 9 to 11 scored 100 of 100, by the market's own
+37. **The practice market has been played eleven times, and the code changed between most of those runs.** Run 1 scored 47, run 2 scored 74, run 3 scored 76, run 4 scored 85, run 5 scored 97, run 6 scored 98, run 7 scored 100, run 8 scored 92, and runs 9 to 11 scored 100 of 100, by the market's own
     grader. In run 1 Claude asked two people by hand, so about 16 of its 47 points are not the agent's own work. In run 2 nobody touched the market, and
     three parts lost points: no hidden fact was found, one customer got a second mail and a second quote for one order, and the grader named
     `roi_below_target`, a return on what messages cost. Run 3 found the hidden fact and did nothing twice, but two of seven outcomes came too late, because
@@ -170,11 +173,11 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     says what we would do with their own things. On 50 replies for another trade it was wrong once each way; we wrote those ourselves. It is in English, and works only where plain
     replies go out alone; in our own sales month every reply waits for the owner anyway.
 46. **First messages no longer say what has not been shown** (D97, the owner's choice). A team hears that the harness has only run in simulated tests, on its backup app, when it asks and in every
-    pilot offer, not in the first message or with a price it asked for. Whether a message "asks how it was tested" is judged by the model. The real-model months ran on the earlier wording, and the rehearsals since then sold other products, so no real model has been seen with this one.
+    pilot offer, not in the first message or with a price it asked for. Whether a message "asks how it was tested" is judged by the model. The real-model months ran on the earlier wording, and the rehearsals and Sim Hours runs since then sold other products, so no real model has been seen with this one.
 47. **A dealbreaker is read from word patterns, in English** (D98). A clear one in other words is missed by code and left to the agent, which is told to hand the team over. A sentence that
     sounds like one without being one can stop a team; the owner sees their words and can overrule it. The two dealbreakers belong to the harness. For an owner known only from a brief the
     only ones are the companies and the kinds of customers the brief excludes (gap 52): other poor-fit signs only lower the score.
-48. **The newest rules have met a real model only in a few short rehearsals** (D98, D102, D103, D106, D108, D109), with made-up companies and answers we wrote ourselves. Most of them showed faults when their messages were read, also when all checks passed
+48. **Many of the newest rules have met a real model only in a few short rehearsals, or in the one business that Sim Hours gives us** (D98, D102, D103, D106, D108, D109), with made-up companies and answers we wrote ourselves. Most of them showed faults when their messages were read, also when all checks passed
     (`5-hard-before-D103.json`, `7-mixed-langgraph-before-D108.json` and `8-changes-before-D106.json` in `evals/runs/rehearsals/`). Those faults are fixed. Claude Haiku 5.5 played six rehearsals on 25 Dec, which showed one more fault (D143, `9-mixed-haiku-before-D143.json`); after its fix the mixed one passed. More such faults are likely.
     Free models can be slow or fail: one rehearsal stopped during research with 10 of 15 requests failed (`4-hard-before-D102.json`), and in the mixed one the first day with five companies took 9 minutes. When research fails, the company gets the middle score and is still written to.
 49. **A cancelled pilot is recognised by the agent first and by wording second** (D99). When the agent records the no, no order can be placed. When it misses it, code looks for words
@@ -201,19 +204,22 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     Only pilot orders are held. A promise about anything else ("I'll write on Thursday") is shown to the prospect agent at every step, and nothing makes sure that it is done. No real model has recorded such a day yet.
 57. **Two colleagues who disagree are recognised by wording** (D111), in English. On hard sentences it had never seen, the list was right on 9 of 12 wishes in one set and 1 of 6 in a second reader's set (others: 9 of 12 and 5 of 6), so expect it to miss many. A missed wish closes the deal and the owner gets the colleague's words; a wish read wrongly keeps the deal open, and nothing goes out before the owner has read both sides. When the team's main contact asks us to stop writing to them, the deal ends even if a colleague wants to go on; the colleague's next message still
     waits for the owner in our own sales month. This was tested with messages we wrote ourselves; our simulated market has no two colleagues who disagree, and no real model has met such a case.
-58. **The public post in the practice market has worked five times** (D138, practice runs 5 to 9). The market marked our return on spending as too low in practice run 3, and does not publish its target or how it counts. The agent now makes one text post in a run, for 400 cents of pretend money, in Sim Hours only. In practice run 4 it was held back, because a question to the owner had been lost (D149). In runs 5 to 9 it went out, the market expected 130,000 cents of revenue from it each time, and the mark did not come back. That is five runs of the same week, and a post is made once only, however long the market lasts. Wishes of the owner's side against posts are found by wording, in English.
+58. **The public post has not always kept the market's mark for a low return away** (D138). The market marked our return on spending as too low in practice run 3, and does not publish its target or how it counts. The agent now makes one text post in a run, for 400 cents of pretend money, in Sim Hours only. In practice run 4 it was held back, because a question to the owner had been lost (D149). In practice runs 5 to 11 it went out, the market expected 130,000 cents of revenue from it each time, and the mark did not come back. In the graded market it went out in all four runs, with 845,000 cents expected each time; in graded run 1 one phase was marked all the same, and in runs 2 to 4 it was not. We do not know why. A post is made once only, however long the market lasts. Wishes of the owner's side against posts are found by wording, in English.
 59. **Whether our messages read well is judged by a model and by wording** (D144, D145). The second reader is the same model as the writer. In a trial on 50 replies it caught all four planted faults, but called two cold mails from practice run 3 fine and asked for a rewrite of 18 of 44 others, not always with good reason. It is off with the stand-in model, so the evals do not measure it, and no customer has judged our wording. Dates are put in words, and the owner in the third person is found, in English only.
 60. **Only two first messages have been sent in the real market, one each in graded runs 3 and 4** (D154). In the practice week every customer wrote first, so a first message was never needed there. What goes out after four days of the market had until then been tried on our own copy only, with a stand-in for the model. That four days is a good wait is a judgement, not a measurement: it keeps the practice week as it was and leaves most of a four-week market. In graded run 1 one was due and code held it for its wording. D156 was meant to end that, but in graded run 2 the first message was held again for its wording, and refused. In graded run 3 it went out, because the model had worded it differently, not because we had changed the check. In run 4 it went out again, to the same customer. Two messages to one customer of the same market show that it can work, not how customers in general take it.
 61. **Honest replies are still held too often** (D156, `evidence/graded-runs/`). The first graded run scored 79 and the second, after D156 to D160, scored 99: the two orders and the call that were lost had been won back, and an approval was granted for the first time. But in run 2 the approver still refused 13 of our 15 requests. Most were honest replies that our own check held for a word it does not know, such as "I have booked us a call" a moment before the booking was written down. After a refusal a reworded reply usually went out; two customers got none, among them one who had asked whether we hold a certificate that we do not hold. In run 3, on the same check, it refused 5 of 7, and in run 4 it refused 7 of 9; in both, every customer was written to at least once. How often a reply is held depends on how the model words it. It took nothing off the score in any of the three runs, and we left the check as it is on the day of the graded runs, because loosening it could let a false claim through. What run 1 counted as done twice is not named in its report; that it was one stage written twice is our conclusion from comparing all repeated writes. Rules, weeks and wishes are still recognised by wording, in English. The last point of run 2 was lost to dead lines (D161); with that fix practice run 11 and graded runs 3 and 4 (100 each) lost nothing. In run 3 waiting lines did break and others took over, but no message came in those seconds, so that the fix saves a message is proved on our own copy only.
+62. **Some figures in DECISIONS.md have no file in this repository.** They come from working logs we did not keep here, such as request counts and answer times (D86, D87, D92, D94, D142, D150) and texts tried by hand (D91, D96, D99, D100, D109 to D111, D120).
+    They explain why something was decided at that moment. They are not results, and no claim in the table above rests on them.
 
 ## Note to the owner
 
 Samuel, here is what you would need before letting this send without approval. Today every first message, reply,
 price and pilot order waits for you, and only follow-ups, customer updates and call bookings go out alone. The code
 holds the hard lines in every run so far: no opt-out contacted, no unapproved price or discount, nothing repeated
-through crashes, nothing sent while stopped. But all of that was shown with a stand-in, not a model. To trust it,
-first choose a model key and a daily cap, run the sales week and the evals with that model on at least three seeds,
-and read twenty of its sent messages yourself. If every eval still passes and the messages read like you, let first
-messages on the approved template go out with a note to you (change `send_first_message` to `act_and_tell` in the
+through crashes, nothing sent while stopped. In our own month that was shown with a stand-in. With a real model it was
+shown in the market of Sim Hours, where plain replies, prices and orders do go out alone (gap 39): 79, 99, 100 and 100
+points, in one market we came to know. That is a good sign, not a proof for your customers. To trust it, run the sales
+week and the evals with that model on at least three seeds, with a daily cap, and read twenty of its sent messages
+yourself. If every eval still passes and the messages read like you, let first messages on the approved template go out with a note to you (change `send_first_message` to `act_and_tell` in the
 prospect entry). Keep prices, discounts and pilot orders waiting for you. Turn Hana's rule into a rule entry before
 the first real pilot.

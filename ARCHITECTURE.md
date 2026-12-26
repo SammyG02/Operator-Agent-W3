@@ -35,7 +35,7 @@ moves.
 
 - **One prospect agent per team, not separate outreach and conversation agents (D2).** One thread lives in one
   context, so two agents cannot give one team two answers. Measured on three seeds against a merged agent that sees the whole pipeline: no split step saw another team, every merged step did, and its prompts were larger,
-  with the same number of supported end states (`evals/results/v26.md`, last table).
+  with the same number of supported end states (`evals/results/v43.md`, last table).
 - **Research is separate** because it reads untrusted profiles: it has no tool that contacts anyone, and no prices.
 - **The lead is separate** because it needs every team in one line each, and must not quote prices or see threads.
 - **Pilot is where one agent might do better:** its work is small. It stays apart because its one dangerous action, an order,

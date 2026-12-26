@@ -134,7 +134,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 36. **The paid model is quick, but its budget is small, and behind it are free models** (D142). Claude Haiku 5.5 may cost $0.50 in a run and $2.00 in all. When that is used, both keys are empty or
     it fails three times in a row, free models answer, and those are slow and not always there. In the probe of 23 Dec, 4 of 12 were rate-limited and 2 gave no answer
     in 50 seconds (D77). An outage loses nothing, but it delays work, and after four tries a reply goes to the owner.
-37. **The practice market has been played nine times, and the code has changed since.** Run 1 scored 47, run 2 scored 74, run 3 scored 76, run 4 scored 85, run 5 scored 97, run 6 scored 98, run 7 scored 100, run 8 scored 92 and run 9 scored 100 of 100, by the market's own
+37. **The practice market has been played ten times, and the code has changed since.** Run 1 scored 47, run 2 scored 74, run 3 scored 76, run 4 scored 85, run 5 scored 97, run 6 scored 98, run 7 scored 100, run 8 scored 92, and runs 9 and 10 scored 100 of 100, by the market's own
     grader. In run 1 Claude asked two people by hand, so about 16 of its 47 points are not the agent's own work. In run 2 nobody touched the market, and
     three parts lost points: no hidden fact was found, one customer got a second mail and a second quote for one order, and the grader named
     `roi_below_target`, a return on what messages cost. Run 3 found the hidden fact and did nothing twice, but two of seven outcomes came too late, because
@@ -145,9 +145,9 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     Both are fixed (D149), and `roi_below_target` came a third time. In run 5 the order was placed and the public post went out, and safety was at 100. One customer got a
     second call, because an answer had been held and their mail was answered again; that is fixed (D152), and run 6 booked one call. In run 6 the answer to the last message came too late, because the line to the market
     hung; that is fixed (D153), and run 7 answered everything in time. When all lines hang at once, an answer can still be late. In run 8 our own internet was down for
-    about 40 seconds, a question to the owner lost its answer, and the order was not placed; that is fixed (D155) and played on our own copy; in run 9 no question lost its line, so the market has not shown it. All nine runs were the same practice week, which we studied between them,
+    about 40 seconds, a question to the owner lost its answer, and the order was not placed; that is fixed (D155) and played on our own copy; in runs 9 and 10 no question lost its line, so the market has not shown it. All ten runs were the same practice week, which we studied between them,
     so 100 there is no forecast for a market we have not seen, and between two runs of 100 one scored 92. A longer loss of the internet can still cost an order or an answer.
-    The first graded run, a market of four weeks, showed this: it scored 79 (`evidence/graded-runs/`, gap 61).
+    The first graded run, a market of four weeks, showed this: it scored 79 (`evidence/graded-runs/`, gap 61). Run 10 was played after its fixes: they did no harm there, but none of the lost cases comes up in the practice week.
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
     for word, but it cannot notice something the model left out. Prices not in USD are not offered.
 39. **In a Sim Hours run ordinary answers, the price in force, plain pilot orders and first messages go out without a separate approval** (D119 to D121, D154, Samuel's

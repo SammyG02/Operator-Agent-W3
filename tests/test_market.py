@@ -560,6 +560,11 @@ def test_the_owners_change_is_read_by_code(change, text, expect):
 
 def test_a_long_key_is_cut_the_same_way_every_time_and_cents_are_whole(play):
     r = play().open()
+    assert heard(r)
+    r.session.over.set()        # the worker wakes up by itself and uses the same connection as this test: let it end first
+    r.door.inbox.wake()
+    r.session.thread.join(10)
+    assert not r.session.thread.is_alive()
     w = r.session.world
     w.write("pipeline_update", "k" * 300, prospect="p1", stage="contacted", reason="x" * 5000)
     a = r.did("crm_upsert_lead")[-1]

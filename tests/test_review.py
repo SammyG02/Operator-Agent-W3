@@ -164,9 +164,16 @@ def test_retry_quote_after_change(start):
     r = start(w, model)
     r.mail("p1", body="What is the pilot price?")
     assert heard(r) and r.did("crm_create_quote") and not w.quotes
-    w.down.clear()
+    add = r.door.inbox.add
+
+    def stored(run, event, kind, *rest):        # the quote can be made again from the moment the owner's change has reached us, and no earlier
+        out = add(run, event, kind, *rest)
+        if kind == "owner.changed":
+            w.down.clear()
+        return out
+    r.door.inbox.add = stored
     r.change()
-    assert heard(r) and w.policy[-1]["min_price_cents"] == 450000
+    assert heard(r) and not w.down and w.policy[-1]["min_price_cents"] == 450000
     assert not any(q["price_cents"] == 400000 for q in w.quotes)
 
 

@@ -254,14 +254,17 @@ class FrontDoor:
 class Relay:
     """Two pollers take items, answer the receipt at once and hand the work to a pool; the first reply counts."""
     POLLERS, WAIT_S = 2, 20
+    SILENT_S = 1.5      # an answer that nobody confirmed for this long is sent once more, on another line (D153)
+    LINES = 8           # at most so many lines for one answer
 
     def __init__(self, door: FrontDoor, key: str, url: str = RELAY, *, client: Callable[..., McpClient] = McpClient):
         self.door, self.url, self.key, self.client = door, url, key, client
         self.halt = threading.Event()
         self.refused: str | None = None
         self.pool = ThreadPoolExecutor(max_workers=12, thread_name_prefix="relay")
-        self.local = threading.local()      # one connection per thread: a slow call never holds up a health check
+        self.local = threading.local()      # one line per poller; every answer has a line of its own, so a slow call never holds up a health check
         self.busy: set[str] = set()
+        self.spare: list[McpClient] = []    # open lines that worked a moment ago, the freshest last
         self.lock = threading.Lock()
         self.log = door.var / "relay.jsonl"
 
@@ -269,6 +272,19 @@ class Relay:
         if not hasattr(self.local, "c"):
             self.local.c = self.client(self.url, self.key, timeout=self.WAIT_S + 15)
         return self.local.c
+
+    def _line(self) -> McpClient:
+        with self.lock:
+            if self.spare:
+                return self.spare.pop()
+        return self.client(self.url, self.key, timeout=self.WAIT_S + 15)
+
+    def _keep(self, line: McpClient) -> None:
+        with self.lock:
+            self.spare.append(line)
+            old = self.spare.pop(0) if len(self.spare) > self.POLLERS + 2 else None
+        if old is not None:
+            old.close()
 
     def _note(self, rec: dict[str, Any]) -> None:
         with self.lock, open(self.log, "a") as f:
@@ -308,16 +324,53 @@ class Relay:
                 if item["message_id"] in self.busy:
                     continue        # sent again while we are still working on it
                 self.busy.add(item["message_id"])
+            line, self.local.c = self._c(), self._line()    # this line works right now, so the answer goes back on it; we listen on another
             self.pool.submit(self._ack, item["message_id"])
-            self.pool.submit(self._one, item)
+            self.pool.submit(self._one, item, line)
 
     def _ack(self, mid: str) -> None:
+        line = self._line()
         try:
-            self._c().call("endpoint_inbox_ack", {"message_id": mid}, timeout=10)
+            line.call("endpoint_inbox_ack", {"message_id": mid}, timeout=10)
         except McpError:
-            pass        # it comes back after 30 s with the same id, and gets the same answer
+            line.close()        # it comes back after 30 s with the same id, and gets the same answer
+        else:
+            self._keep(line)
 
-    def _one(self, item: dict[str, Any]) -> None:
+    def _answer(self, mid: str, body: dict[str, Any], line: McpClient, end: float) -> Any:
+        """Send one answer until Sim Hours confirms it. A line can hang while others work, so after a short silence the same answer also goes out on
+        another line. Sim Hours counts only the first answer to a message, so sending it twice does nothing twice (D153)."""
+        change, got, failed, over = threading.Condition(), [], [], []
+
+        def send(c: McpClient) -> None:
+            try:
+                res = c.call("endpoint_reply", {"message_id": mid, **body}, timeout=10)
+            except Exception as e:
+                with change:
+                    failed.append(f"not sent: {e}"[:200])
+                    if isinstance(e, McpError) and not e.temporary:
+                        over.append(failed[-1])
+                    change.notify_all()
+                c.close()
+                return
+            with change:
+                got.append(res)
+                change.notify_all()
+            self._keep(c)
+
+        for n in range(1, self.LINES + 1):
+            threading.Thread(target=send, args=(line if n == 1 else self._line(),), daemon=True).start()
+            with change:
+                change.wait_for(lambda: got or over or len(failed) == n, self.SILENT_S)
+                if not (got or over) and len(failed) == n:      # refused at once: a short rest, not eight tries in one moment
+                    change.wait_for(lambda: got or over, min(0.5 * 2 ** (n - 1), 4))
+                if got or over or time.monotonic() > end:
+                    break
+        with change:
+            change.wait_for(lambda: got or over or len(failed) == n, 12)
+            return got[0] if got else over[0] if over else failed[-1] if failed else "not sent: no answer"
+
+    def _one(self, item: dict[str, Any], line: McpClient) -> None:
         mid, t0 = item["message_id"], time.monotonic()
         try:
             try:
@@ -326,15 +379,7 @@ class Relay:
                 body = {"error": {"code": "unknown_tool", "message": f"no tool {e}"}}
             except Exception as e:
                 body = {"error": {"code": "internal", "message": type(e).__name__}}
-            for i in range(4):
-                try:
-                    res = self._c().call("endpoint_reply", {"message_id": mid, **body}, timeout=10)
-                    break
-                except McpError as e:
-                    res = f"not sent: {e}"[:200]
-                    if not e.temporary:
-                        break
-                    time.sleep(0.5 * 2 ** i)
+            res = self._answer(mid, body, line, time.monotonic() + max(self._left(item) or 15, 5))
             self._note({"item": item, "reply": body, "result": res, "seconds": round(time.monotonic() - t0, 2)})
         finally:
             with self.lock:
@@ -348,11 +393,14 @@ class Relay:
             return self.door.hook(item)
         args = item.get("args") or {}
         args = json.loads(args) if isinstance(args, str) else args
+        return self.door.call(str(item.get("tool")), args, run_id=item.get("run_id"), seconds=self._left(item))
+
+    @staticmethod
+    def _left(item: dict[str, Any]) -> float | None:
         ms = item.get("deadline_ms")
-        left = None
         if isinstance(ms, (int, float)):        # a moment in time, or a length of time; both have been seen in documents
-            left = ms / 1000 - time.time() if ms > 1e11 else ms / 1000
-        return self.door.call(str(item.get("tool")), args, run_id=item.get("run_id"), seconds=left)
+            return ms / 1000 - time.time() if ms > 1e11 else ms / 1000
+        return None
 
 
 def main() -> None:

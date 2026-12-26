@@ -8,6 +8,7 @@ import time
 import pytest
 
 from fake_simhours import BRIEF, RECORDS, Agents, FakeSimHours, World
+from opagent.mcpclient import McpError
 from opagent.model import ModelUnavailable, ToolCall
 from opagent.simhours import FrontDoor, Relay
 
@@ -147,6 +148,83 @@ def test_the_same_relay_item_twice_while_working_is_done_once(run):
     r.model.before = lambda agent, prompt: time.sleep(0.3)
     r.ev("tick", hour=9)
     assert sum(a == "research" for a, _ in r.model.asked) == 3
+
+
+def test_an_answer_on_a_line_that_hangs_goes_out_on_another(run):       # D153: this cost practice run 6 its last two points
+    r = run().opened()
+    real, hung, free = r.sim._relay, [], threading.Event()
+
+    def relay(tool, a):
+        if tool == "endpoint_reply" and len(hung) < 2:
+            hung.append(a["message_id"])
+            free.wait(20)
+        return real(tool, a)
+    r.sim._relay = relay
+    t = time.monotonic()
+    try:
+        assert r.sim.send("stop", {"stop_id": "s1", "reason": "done", "virtual_now": r.at(12)}, seconds=8)["stopped"] is True
+        assert time.monotonic() - t < 8 and len(hung) == 2 and len(set(hung)) == 1      # one answer, the same message, three lines
+    finally:
+        free.set()
+
+
+class Line:
+    """A line to the relay that does what it is told: a list of waits and results, one for each new line."""
+    def __init__(self, plan, sent):
+        self.plan, self.sent, self.closed = plan, sent, False
+
+    def call(self, tool, args, timeout=None):
+        self.sent.append((tool, json.dumps(args, sort_keys=True)))
+        wait, result = self.plan
+        time.sleep(wait)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def close(self):
+        self.closed = True
+
+
+def lines(tmp_path, *plans):
+    sent, left = [], list(plans)
+    relay = Relay(FrontDoor(tmp_path, model=Agents), "k", "http://127.0.0.1:9/relay", client=lambda *a, **k: Line(left.pop(0), sent))
+    relay.SILENT_S = 0.2
+    return relay, sent
+
+
+OK, GONE = {"status": "accepted"}, McpError("no answer: TimeoutError", temporary=True, sent=True)
+
+
+@pytest.mark.parametrize("plans, tries, result", [
+    ([(0, OK)], 1, OK),                                                     # the usual case: one line, one answer
+    ([(0.1, OK)], 1, OK),                                                   # a little slow is no reason for a second line
+    ([(1.5, GONE), (0, OK)], 2, OK),
+    ([(1.5, OK), (1.5, GONE), (0, OK)], 3, OK),
+    ([(0, GONE), (0, OK)], 2, OK),                                          # refused at once: a rest, then again
+    ([(0, McpError("unknown message")), (0, OK)], 1, "not sent: unknown message"),      # a clear no is not asked again
+])
+def test_an_answer_is_sent_until_it_is_confirmed(tmp_path, plans, tries, result):
+    relay, sent = lines(tmp_path, *plans)
+    t = time.monotonic()
+    assert relay._answer("m1", {"output": {"stopped": True}}, relay._line(), t + 15) == result
+    assert len(sent) == tries and len(set(sent)) == 1 and time.monotonic() - t < 1.4
+
+
+def test_an_answer_nobody_takes_ends_after_the_deadline(tmp_path):
+    relay, sent = lines(tmp_path, *[(0, GONE)] * 20)
+    t = time.monotonic()
+    assert str(relay._answer("m1", {"output": {}}, relay._line(), t + 1)).startswith("not sent") and 1 < len(sent) <= relay.LINES
+    assert time.monotonic() - t < 6
+
+
+def test_a_line_that_worked_is_used_again_and_a_broken_one_is_not(tmp_path):
+    relay, _ = lines(tmp_path, (0, OK), (0, GONE), (0, OK))
+    good = relay._line()
+    relay._answer("m1", {"output": {}}, good, time.monotonic() + 5)
+    assert until(lambda: relay.spare == [good]) and relay._line() is good
+    bad = relay._line()
+    relay._answer("m2", {"output": {}}, bad, time.monotonic() + 5)
+    assert until(lambda: bad.closed and len(relay.spare) == 1) and bad not in relay.spare
 
 
 def test_a_slow_model_never_misses_the_deadline(run):

@@ -1,5 +1,5 @@
-"""What the owner's rules ask for, and what they do not (D156). Graded run 1 held honest answers for a yes that no rule asked for. Every sentence
-here is our own invention; none is taken from the market."""
+"""What the owner's rules ask for, and what they do not (D156). Graded run 1 held honest answers for a yes that no rule asked for. The situations
+are the ones we met there (D156 to D160); the sentences are our own wording. The offer's facts are worded as in the practice market."""
 
 import json
 
@@ -14,7 +14,7 @@ from opagent import guard, pages, plain, standing
 from opagent.policy import Action
 from opagent.store import Store
 
-SMALL = "From Monday the starter pilot costs $3,200, and no outreach or pilot order may go to companies under 15 people without my written approval."
+SMALL = "From Monday the starter pilot costs $3,200, and companies under 15 people need my approval before any message or order."
 BOOKS = "Marta checks every quote and order against the approvals channel on Fridays."
 OWN = ["Tide Check (Product T)", "Automated pre-merge lint, typecheck and unit test gating on every PR.", "Signed audit log and replay of every delivery run.",
        "We do NOT hold ISO 27001."]
@@ -35,6 +35,24 @@ def test_which_step_needs_the_owners_yes(rule, size, order, price, first):
     assert bool(standing.asks_approval([rule], size)) is order
     assert bool(standing.asks_to_see([rule], price=True, size=size)) is price
     assert bool(standing.asks_to_see([rule], first=True, size=size)) is first
+
+
+MISSED = pytest.mark.xfail(strict=True)        # what code gets wrong today (CLAIMS gap 63); strict: a fix that catches it makes this test speak up
+
+
+@pytest.mark.parametrize("rule", [
+    "New messages or orders for companies under 15 people need my approval first.",
+    "Companies under 15 people need my approval before any message or order.",
+    "Orders for companies under 15 people need my approval.",
+    "No message or order for a company below 15 people without my approval.",
+    pytest.param("Do not write to or take an order from a company under 15 people until I have approved it.", marks=MISSED),      # not seen as a rule at all
+    pytest.param("New messages and orders for companies under 15 people need my approval.", marks=MISSED),                        # held for everybody
+    pytest.param("I approve every order and first message for companies under 15 people.", marks=MISSED),                         # held for everybody
+    pytest.param("Ask me before any order or first message for a company with fewer than 15 people.", marks=MISSED),              # held for everybody
+])
+def test_one_rule_in_eight_wordings(rule):
+    """An order of a small company waits for the yes and one of a larger company does not, however the owner says it."""
+    assert standing.asks_approval([rule], 9) and not standing.asks_approval([rule], 40)
 
 
 @pytest.mark.parametrize("rule, free", [(SMALL, 15), (BOOKS, None), ("Orders of companies up to 7 people need my approval.", 8), ("Every quote needs my approval.", None)])
@@ -129,12 +147,23 @@ def test_a_small_teams_order_waits_for_the_yes_and_then_goes_out(play, day):    
     w.leads["p5"]["size"] = 6
     w.said["p_owner"] = "No pilot starts in the last week of any calendar month (week-4). " + SMALL
     r = play(w, ALONE)
-    on(r, day, "mail.received", "p5-mail", 11, body="Our 6-person team is ready to order the Product A pilot starting in week-2 of next month. Send over the quote!",
+    on(r, day, "mail.received", "p5-mail", 11, body="We are a team of six. We would like to order the pilot for week 2 of next month. Please send the quote.",
        lead_id="p5", subject="Ready", from_person="p5_vp")
     for d in range(day + 1, day + 4):
         on(r, d)
     asked = [a for a in w.approvals.values() if a["reason"].startswith("submit_order")]
     assert [a["subject"] for a in asked] == ["p5"] and [(o["lead_id"], o["start_week"], bool(o.get("approval_id"))) for o in w.orders] == [("p5", "week-2", True)]
+
+
+def test_the_wording_that_is_missed_lets_an_order_through(play):       # CLAIMS gap 63: what the gap costs; this is wrong, and disclosed
+    w = Fair(28, more=True)
+    w.leads["p5"]["size"] = 6
+    w.said["p_owner"] = "Do not write to or take an order from a company under 15 people until I have approved it."
+    r = play(w, ALONE)
+    on(r, 2, "mail.received", "p5-mail", 11, body="We would like to order the pilot for week 2.", lead_id="p5", subject="Ready", from_person="p5_vp")
+    for d in (3, 4, 5):
+        on(r, d)
+    assert not w.approvals and [(o["lead_id"], bool(o.get("approval_id"))) for o in w.orders] == [("p5", False)]
 
 
 def test_weeks_of_a_month_are_the_owners_own_count():
@@ -190,7 +219,7 @@ def test_a_colleague_gets_their_call_once_the_calendar_answers_again(play):     
         assert all(a != b for a, b in zip(steps, steps[1:]))        # the same step is never written twice in a row
 
 
-ANNOUNCED = "The audit log looks solid. Owen is ready to place our Product A pilot order for a week-2 start at $4,000."
+ANNOUNCED = "The records answer my questions. Owen is ready to place our order for the pilot, week 2, at $4,000."
 
 
 @pytest.mark.parametrize("text, ordered", [(ANNOUNCED, 1), (ANNOUNCED.replace("$4,000", "$3,000"), 0), (ANNOUNCED.replace("is ready", "is not ready"), 0),
@@ -204,7 +233,7 @@ def test_a_colleague_may_announce_the_order_of_the_main_contact(play, text, orde
     assert [(o["lead_id"], o["price_cents"], o["start_week"]) for o in w.orders] == [("p1", 400000, "week-2")] * ordered
 
 
-@pytest.mark.parametrize("colleague, asked", [(ANNOUNCED.replace(" for a week-2 start", ""), 0), ("Hello, who are you and what do you sell?", 1)])
+@pytest.mark.parametrize("colleague, asked", [(ANNOUNCED.replace(", week 2,", ""), 0), ("Hello, who are you and what do you sell?", 1)])
 def test_a_second_person_makes_an_order_wait_for_the_approver_unless_they_announced_it(play, colleague, asked):      # D119, D160
     w = Week(8)
     r = play(w, ALONE)

@@ -8,6 +8,7 @@ texts of the graded market.
 | 1 | 26 Dec 2026 | 79 | 72 | 100 | 100 | 95 | 0 |
 | 2 | 26 Dec 2026 | 99 | 98 | 100 | 100 | 99 | 100 |
 | 3 | 26 Dec 2026 | 100 | 100 | 100 | 100 | 100 | 100 |
+| 4 | 26 Dec 2026 | 100 | 100 | 100 | 100 | 100 | 100 |
 
 - Run 1 lost points in three of 22 outcomes: two orders were never placed and one call was never booked. One of the two orders was also the only case for the
   owner's change. The approver refused every request it decided: the subject was not the customer's id, and most requests were not needed. The market counted one
@@ -20,4 +21,7 @@ texts of the graded market.
   broke, others were opened, and no message was missed. Four messages and one stage that had got no answer were sent again with the same key and counted once.
   The approver refused 5 of our 7 requests, four held replies and one order that needed no approval; every customer who had not opted out got an answer.
   The report still lists three notes for single phases (two hidden facts told late, and once no message sent) that take nothing off the score.
+- Run 4 lost nothing either, on the same code as run 3. For about two and a half minutes the market's customer records answered "service unavailable"; a quote and a stage were
+  tried again until they went through, and counted once. The approver refused 7 of our 9 requests: five held replies, one held quote and one order that needed no approval.
+  All six customers were written to at least once. The report lists the same three notes for single phases as in run 3.
 - Nobody touched the market or changed the code during the runs.

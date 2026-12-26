@@ -521,7 +521,7 @@ sales week, although R07 says a claim with no evidence file is never sent. Optio
 product would have nothing to say); keep the flag and reword R07; or back them with a file. Chosen: a session plan in
 this repository (`evidence/setup-training/session-plan.md`), cited by both claims, and the schema now requires at
 least one evidence file per claim, so the loophole is gone. The plan describes the offer; it is not a measured result,
-and Samuel confirms its wording before the final submission. Cost: one file to keep in step with the product entry.
+and Samuel confirmed on 26 Dec what it covers and how long it is. Cost: one file to keep in step with the product entry.
 Connects to: R07, control ("a claim with no evidence file"), D8.
 
 **D56. A product's words come from its entry.** (22 Dec, audit A5) Teams offered the training session got follow-ups

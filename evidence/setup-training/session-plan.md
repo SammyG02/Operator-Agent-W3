@@ -4,8 +4,8 @@ The plan of the second product in `registries/products/setup-training.yaml` (DEC
 description of what the session is, not a measured result. Its two claims (`session-content`, `session-length`)
 cite this file.
 
-Status: drafted on 22 Dec 2026 from the product entry; the owner (Samuel Gosaye) confirms the wording before the
-final submission.
+Status: drafted on 22 Dec 2026 from the product entry; the owner (Samuel Gosaye) confirmed the length, the form, what
+it covers and what it leaves out on 26 Dec 2026. No session has been held.
 
 ## Length and form
 

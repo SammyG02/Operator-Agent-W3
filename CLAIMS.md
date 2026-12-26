@@ -98,8 +98,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 22. **The lead's wake check encodes its kinds of work in code** (D61): a weekly report due, no plan, a researched team
     waiting, a held call with no pilot. Work of a new kind would not wake the lead until the check is extended; a
     reply or a task always reaches the agent.
-23. **The training product's session plan is a draft** (`evidence/setup-training/session-plan.md`, D55): written in
-    this repository from the Week 2 files it names, not yet confirmed by the owner.
+23. **The training product rests on a plan, not on a session that was held** (`evidence/setup-training/session-plan.md`,
+    D55). The owner confirmed on 26 Dec what it covers and how long it is, but no result of a session exists to show.
 24. **Discovery is partial**: research and the prospect agent find 6 of the market's 19 hidden facts (eval
     `discovery`). The rest are never asked about.
 25. **S1's "before" shows what can happen, not how often** (D104). One crash is placed on purpose right after the first follow-up, before "done" is

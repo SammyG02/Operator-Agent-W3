@@ -36,7 +36,7 @@ A persistent multi-agent system that sells the products its owner registers, sta
 | 11 | Practice market: eleven runs, from 47 to 100 (`evidence/practice-runs/`); what they, a review and three testers showed is fixed (D113 to D155, D161) | **Done** Sat 26 | OK given for each run |
 | 11b | Graded market: four runs, 79, 99, 100 and 100; what the first two lost is fixed (D156 to D161) | **Done** Sat 26 | OK given for each run |
 | 12 | Every document checked against the brief, the code and those runs | **Done** Sat 26 | |
-| 13 | Confirm the training session plan's wording (the prices were confirmed Thu 24, D9) | Before Sat 26 | **His call** |
+| 13 | Confirm the training session plan (the prices were confirmed Thu 24, D9) | **Done** Sat 26 | |
 | 14 | Push, then submit the repository link and commit | Sat 26, by 20:00 UTC (23:00 Addis) | **OK to push** |
 
 ## 3. Rules that do not change

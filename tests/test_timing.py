@@ -208,6 +208,61 @@ def test_a_question_that_never_left_is_no_silence(start, times):       # D149: o
     assert until(lambda: w.orders, 20) and not [a for a in w.approvals.values() if a["subject"] == "pilot-p1"]
 
 
+def cut_lines(session, times, error="RemoteDisconnected"):
+    """The question arrives, and the line breaks before the answer comes back, as in practice run 8."""
+    real, left = session.client, [times]
+
+    class Cut:
+        def __init__(self, c):
+            self.c = c
+
+        def call(self, tool, args, **k):
+            out = self.c.call(tool, args, **k)
+            if tool == "ask_person" and left[0] > 0:
+                left[0] -= 1
+                raise McpError(f"no answer: {error}", temporary=True, sent=True)
+            return out
+
+        def close(self):
+            self.c.close()
+    session.client = lambda *a, **k: Cut(real(*a, **k))
+
+
+@pytest.mark.parametrize("times, error, asked, silent", [(1, "RemoteDisconnected", 2, False), (3, "ConnectionResetError", 4, False),
+                                                         (99, "RemoteDisconnected", 4, True), (1, "TimeoutError", 1, True)])
+def test_a_line_that_broke_is_no_silence(start, times, error, asked, silent):       # D155: one broken line cost practice run 8 its order
+    w = Market()
+    r = start(w)
+    s = r.session
+    s.cfg["timing"].update(retry_s=1, decisions_s=0.3)
+    cut_lines(s, times, error)
+    who = s.world.person(s.store.db.execute("SELECT address FROM sim_people WHERE theirs='p_owner'").fetchone()[0])
+    n = len(r.did("ask_person"))
+    s._ask("send_message:owner-people:weeks", who, "In which weeks may no pilot start?")
+    done = lambda: q(r, "SELECT 1 FROM sim_calls WHERE key='send_message:owner-people:weeks' AND state=?", "unknown" if silent else "done")
+    assert until(done, 40)
+    time.sleep(2)
+    assert len(r.did("ask_person")) == n + asked and s._nobody_silent() is not silent
+    cut_lines(s, 0)
+    mail(r, "p1", "o", 9, ORDER)
+    if silent:                                  # real silence may hide a rule, as before: the approver is asked
+        assert until(lambda: [a for a in w.approvals.values() if a["subject"] == "pilot-p1"], 20) and not w.orders
+    else:
+        assert until(lambda: w.orders, 20) and not [a for a in w.approvals.values() if a["subject"] == "pilot-p1"]
+
+
+def test_a_customer_is_not_asked_again_after_a_broken_line(start):      # D155
+    w = Market()
+    r = start(w)
+    w.suggests["p1_cto"] = ["What do you need?"]
+    cut_lines(r.session, 1)
+    n = len(r.did("ask_person"))
+    mail(r, "p1", "o", 9, "Could you tell us more?")
+    assert until(lambda: len(r.did("ask_person")) > n)
+    time.sleep(5)
+    assert len(r.did("ask_person")) == n + 1
+
+
 def test_news_of_an_order_that_met_a_new_price_is_no_second_answer(start):      # D149, found by playing practice run 4 again
     w = Market()
     w.pages["written-rules"][1] += "\nR13. Every pilot order needs my approval."

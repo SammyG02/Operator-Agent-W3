@@ -73,7 +73,9 @@ class RunStore(Store):
 
 
 CANCELLED = "not asked: "
-NEVER_LEFT = "never left: "      # the same, for a question that no connection took
+NEVER_LEFT = "never left: "      # the same, for a question that no connection took, or whose line broke before the answer
+_CUT = re.compile(r"no answer: (RemoteDisconnected|Connection(Reset|Aborted)Error|BrokenPipeError|IncompleteRead|SSL\w*Error)$")
+CUTS = 3        # so often a broken line is no silence; after that somebody on the owner's side has read the question often enough (D155)
 PAUSED, RESUMED = "the owner paused all work", "the owner resumed the work"
 STANDING = "Standing yes: a plain order at the price in force, in Sim Hours only."
 
@@ -127,6 +129,7 @@ class Session:
         self.asking: dict[str, float] = {}          # questions still open -> when they were asked; a question in the queue has not been asked yet
         self.one_question = Turns()                 # one at a time: nobody is asked two things at once, and other calls are not held up
         self.no_model: dict[str, float] = {}        # a step that no model answered -> when we saw that
+        self.cuts: dict[str, int] = {}              # how often the line broke while this question was being answered
         self.asks_down = False                      # the last question gave up after an outage: the next ones try once
         self.queued_again: float | None = None      # when a question that never left went back in the queue (D149)
         self.kinds_refused: set[str] | None = None
@@ -1579,8 +1582,13 @@ class Session:
                         self.asks_down = False
                         break
                     except McpError as e:       # the service said that it is down, or the question never left: asked again. Silence is kept as silence (D119, D141, D149)
-                        outage = e.temporary and (not e.sent or not str(e).startswith("no answer"))
-                        if outage and not e.sent:
+                        # A line that broke is no silence either: the owner's side is asked again, a customer is not (D155).
+                        cut = e.sent and bool(_CUT.match(str(e))) and not key.startswith("customer:")
+                        if cut:
+                            self.cuts[key] = self.cuts.get(key, 0) + 1
+                            cut = self.cuts[key] <= CUTS
+                        outage = e.temporary and (cut or not e.sent or not str(e).startswith("no answer"))
+                        if outage and (cut or not e.sent):
                             never.add(key)
                         else:
                             never.discard(key)

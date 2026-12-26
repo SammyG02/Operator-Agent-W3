@@ -170,3 +170,24 @@ def test_the_agent_is_told_to_offer_a_talk(play):
 def test_what_a_stranger_would_notice(text, fault):
     notes = style.first_notes(text)
     assert (fault in " ".join(notes)) if fault else notes == []
+
+
+@pytest.mark.parametrize("nth", [1, 3])
+def test_a_line_that_breaks_during_a_question_changes_nothing_in_the_practice_week(play, monkeypatch, nth):
+    """Practice run 8 (D155): the third question to the owner lost its line, and the order was never placed."""
+    from opagent.mcpclient import McpClient, McpError
+    whole = Week()
+    practice_week(play(whole, NOW))
+    real, seen = McpClient.call, []
+
+    def cut(self, tool, *a, **k):
+        out = real(self, tool, *a, **k)
+        if tool == "ask_person":
+            seen.append(tool)
+            if len(seen) == nth:
+                raise McpError("no answer: RemoteDisconnected", temporary=True, sent=True)
+        return out
+    monkeypatch.setattr(McpClient, "call", cut)
+    broken = Week()
+    practice_week(play(broken, NOW))
+    assert len(seen) > nth and did(broken) == did(whole) and len(broken.orders) == 1

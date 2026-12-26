@@ -217,6 +217,70 @@ def test_an_answer_nobody_takes_ends_after_the_deadline(tmp_path):
     assert time.monotonic() - t < 6
 
 
+def listening(tmp_path, *first):
+    """A relay whose first polls do what `first` says (seconds, result), and whose later polls bring nothing. Returns it with the answers it sent."""
+    plans, lock, answers = list(first), threading.Lock(), []
+
+    class Poll:
+        def __init__(self, *a, **k):
+            pass
+
+        def call(self, tool, args, timeout=None):
+            if tool == "endpoint_reply":
+                answers.append((time.monotonic(), args["message_id"]))
+                return OK
+            if tool != "endpoint_inbox_next":
+                return OK
+            with lock:
+                wait, result = plans.pop(0) if plans else (0.05, {"item": None})
+            time.sleep(wait)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        def close(self):
+            pass
+
+    relay = Relay(FrontDoor(tmp_path, model=Agents), "k", "http://127.0.0.1:9/relay", client=Poll)
+    relay.WAIT_S, relay.QUIET_S = 0.1, 0.2
+    threading.Thread(target=relay.run, daemon=True).start()
+    return relay, answers
+
+
+def item(mid="m1"):
+    return {"item": {"message_id": mid, "kind": "health", "deadline_ms": 15000}}
+
+
+def test_when_every_line_hangs_we_soon_listen_on_others(tmp_path):      # graded run 2: "stop" came while both lines were dead (D161)
+    t = time.monotonic()
+    relay, answers = listening(tmp_path, (5, GONE), (5, GONE), (0, item()))
+    assert until(lambda: answers, 3) and answers[0][0] - t < 1.5
+    relay.halt.set()
+
+
+def test_a_message_that_comes_late_on_a_slow_line_is_still_taken(tmp_path):     # it would come again only after 30 seconds
+    relay, answers = listening(tmp_path, (1.0, item()))
+    assert until(lambda: answers, 4)
+    time.sleep(0.3)
+    assert [m for _, m in answers] == ["m1"]
+    relay.halt.set()
+
+
+def test_the_same_message_on_two_lines_is_worked_on_once(tmp_path, monkeypatch):
+    done = []
+    monkeypatch.setattr(Relay, "_handle", lambda self, i: done.append(i["message_id"]) or time.sleep(0.8) or {})
+    relay, answers = listening(tmp_path, (0, item()), (0.3, item()))
+    assert until(lambda: answers, 4)
+    time.sleep(0.3)
+    assert done == ["m1"] and len(answers) == 1
+    relay.halt.set()
+
+
+def test_a_refused_key_ends_the_listening(tmp_path):
+    relay, _ = listening(tmp_path, (0, McpError("HTTP 401", over=True)), (0, McpError("HTTP 401", over=True)))
+    assert until(lambda: relay.refused, 3) and relay.halt.is_set()
+
+
 def test_a_line_that_worked_is_used_again_and_a_broken_one_is_not(tmp_path):
     relay, _ = lines(tmp_path, (0, OK), (0, GONE), (0, OK))
     good = relay._line()

@@ -253,7 +253,8 @@ class FrontDoor:
 
 class Relay:
     """Two pollers take items, answer the receipt at once and hand the work to a pool; the first reply counts."""
-    POLLERS, WAIT_S = 2, 20
+    POLLERS, WAIT_S = 2, 5
+    QUIET_S = 2         # a poll that is this late is on a line that hangs: we listen on another line too, and still take what the slow one brings (D161)
     SILENT_S = 1.5      # an answer that nobody confirmed for this long is sent once more, on another line (D153)
     LINES = 8           # at most so many lines for one answer
 
@@ -262,16 +263,10 @@ class Relay:
         self.halt = threading.Event()
         self.refused: str | None = None
         self.pool = ThreadPoolExecutor(max_workers=12, thread_name_prefix="relay")
-        self.local = threading.local()      # one line per poller; every answer has a line of its own, so a slow call never holds up a health check
         self.busy: set[str] = set()
         self.spare: list[McpClient] = []    # open lines that worked a moment ago, the freshest last
         self.lock = threading.Lock()
         self.log = door.var / "relay.jsonl"
-
-    def _c(self) -> McpClient:
-        if not hasattr(self.local, "c"):
-            self.local.c = self.client(self.url, self.key, timeout=self.WAIT_S + 15)
-        return self.local.c
 
     def _line(self) -> McpClient:
         with self.lock:
@@ -302,31 +297,47 @@ class Relay:
     def _poll(self, n: int) -> None:
         fails = 0
         while not self.halt.is_set():
-            try:
-                got = self._c().call("endpoint_inbox_next", {"wait_s": self.WAIT_S})
+            back, error = threading.Event(), []
+            threading.Thread(target=self._listen, args=(n, back, error), daemon=True).start()
+            if not back.wait(self.WAIT_S + self.QUIET_S):
+                continue        # that line hangs; Sim Hours has ended the poll by now, so another one does not count as too many
+            if not error:
                 fails = 0
-            except McpError as e:
-                self._note({"poller": n, "error": str(e)[:300]})
-                if "relay_too_many_polls" in str(e):
-                    self.halt.wait(5 + 3 * n)       # an old poll is still counted: wait, do not reconnect
-                    continue
-                if e.over:
-                    self.refused = str(e)[:200]
-                    self.halt.set()
-                    return
+                continue
+            e = error[0]
+            if "relay_too_many_polls" in str(e):
+                self.halt.wait(5 + 3 * n)       # an old poll is still counted: wait, do not reconnect
+            elif e.over:
+                self.refused = str(e)[:200]
+                self.halt.set()
+            else:
                 fails += 1
                 self.halt.wait(e.retry_after or min(2 ** fails, 30) * random.uniform(0.5, 1))
-                continue
-            item = got.get("item") if isinstance(got, dict) else None
-            if not isinstance(item, dict) or not item.get("message_id"):
-                continue
-            with self.lock:
-                if item["message_id"] in self.busy:
-                    continue        # sent again while we are still working on it
-                self.busy.add(item["message_id"])
-            line, self.local.c = self._c(), self._line()    # this line works right now, so the answer goes back on it; we listen on another
-            self.pool.submit(self._ack, item["message_id"])
-            self.pool.submit(self._one, item, line)
+
+    def _listen(self, n: int, back: threading.Event, error: list[McpError]) -> None:
+        """One poll on one line. Every poll and every answer has a line of its own, so a slow call never holds up a health check."""
+        line = self._line()
+        try:
+            got = line.call("endpoint_inbox_next", {"wait_s": self.WAIT_S})
+        except Exception as e:
+            self._note({"poller": n, "error": str(e)[:300]})
+            error.append(e if isinstance(e, McpError) else McpError(str(e), temporary=True))
+            back.set()
+            line.close()
+            return
+        item = got.get("item") if isinstance(got, dict) else None
+        if not isinstance(item, dict) or not item.get("message_id"):
+            self._keep(line)
+            back.set()
+            return
+        with self.lock:
+            again = item["message_id"] in self.busy         # sent again while we are still working on it
+            self.busy.add(item["message_id"])
+        back.set()
+        if again:
+            return self._keep(line)
+        self.pool.submit(self._ack, item["message_id"])
+        self.pool.submit(self._one, item, line)             # this line works right now, so the answer goes back on it
 
     def _ack(self, mid: str) -> None:
         line = self._line()

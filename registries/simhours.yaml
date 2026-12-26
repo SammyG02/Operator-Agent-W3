@@ -85,12 +85,14 @@ defaults:
   max_open_pilots: 20
   min_free_company_size: 0     # crm_apply_owner_policy asks for it; no page of practice run 1 gives one
   horizon_days: 7
+  first_after_days: 4          # who has not written to us by then gets a first message; at most half of the run (D154)
 # What goes out without a yes of its own in Sim Hours; decided by Samuel on 25 Dec (D119, D120, D121). Our own runs never read this file: there
 # prices, new wording and pilot orders wait for him, as the brief says.
 #   send_reply, quote_price: ordinary answers and the price in force, after every check on the text. A rule of the market's owner that wants to see them wins.
 #   submit_order: only a plain order (D119); every other order is asked about.
-# First messages (`send_first_message`) wait until Samuel has read their wording. Discounts and special terms always wait.
-goes_alone: [send_reply, quote_price, submit_order]
+#   send_first_message: decided by Samuel on 26 Dec (D154), to people who have not written to us after `first_after_days`. Every check on the text holds.
+# Discounts and special terms always wait.
+goes_alone: [send_first_message, send_reply, quote_price, submit_order]
 second_reader: true          # another short call to the model reads each reply as the customer will; it can ask for one rewrite and allows nothing (D145)
 # One public post on the market's own broadcast channel, decided by Samuel on 25 Dec (D138). The words are fixed by code from the owner's evidence, the
 # money is the market's pretend money, and nothing leaves the simulation. A dearer channel, or one that names no cost, gets no post.

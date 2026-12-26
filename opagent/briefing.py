@@ -283,6 +283,12 @@ def move_sentences(before: dict[str, Any], after: dict[str, Any]) -> dict[str, A
 
 
 _ORDER_LINE = re.compile(r"    - They want the pilot: .*?(?=\n    - )", re.S)
+# A first message that goes out alone in this market asks for a talk, never how a stranger buys (D154).
+_FIRST_LINE = re.compile(r"With neither, ask how they buy a service like this.*?No test results and no list of limits\.", re.S)
+FIRST_TO_A_STRANGER = """With neither, ask whether
+    this is something their team is working on now. Then offer a short call in one sentence, with no date. Do not ask who approves
+    the spend or how they buy: that comes later. They have not written to us, so thank them for nothing. No test results, no price, no
+    list of limits, and nothing about what we do not have. Four or five short sentences in all."""
 ORDERS_AT_ONCE = """    - They order the pilot or plainly say yes to it: propose_pilot at once; no call has to come first. They must have named the
       week it starts (such as week-3). If they did not, ask which week and propose nothing yet. Say in send_reply that the owner
       confirms the order.
@@ -323,6 +329,11 @@ def write(run: Path, b: dict[str, Any], *, owner_name: str, goal: dict[str, Any]
     if direct:
         guidance = _ORDER_LINE.sub(ORDERS_AT_ONCE if "submit_order" not in goes_alone else ORDERS_AT_ONCE.replace(
             "Say in send_reply that the owner\n      confirms the order.", "Thank them in send_reply and say that you have\n      their order, for which week and at what price. Do not call it placed or the week confirmed, say nothing\n      about charges or about what is not done yet, and promise no other message about it."), guidance)
+        if "send_first_message" in goes_alone:
+            new_text = _FIRST_LINE.sub(FIRST_TO_A_STRANGER, guidance)
+            if new_text == guidance:
+                raise ValueError("the guidance for a first message was not found")
+            guidance = new_text
     ap.write_text(guidance + mark + rest)
     # People in a Sim Hours world are not at sandbox.test. Only this run's copy allows that: its mail can reach only the
     # world, and only people the world itself has shown us (world.Mail).

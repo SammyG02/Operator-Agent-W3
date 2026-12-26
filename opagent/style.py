@@ -72,6 +72,21 @@ def notes(text: str, first: str, theirs: list[str], told_ai: bool) -> list[str]:
     return out
 
 
+_FIRST = [
+    (re.compile(r"\b(?:do not|don't|does not|doesn't|cannot|can't|not yet) (?:hold|have|offer|support|provide)\b[^.!?]*|\bnot the full\b[^.!?]*|\bonly a basic\b[^.!?]*", re.I),
+     "nobody has asked what we do not have: leave it out of a first message"),
+    (re.compile(r"\bwho (?:approves|signs|decides|pays)\b[^.!?]*|\bpurchase order\b[^.!?]*|\b(?:usually|normally) buy\b[^.!?]*", re.I),
+     "too early to ask a stranger how they buy: ask whether this is something they are working on now, and offer a short call"),
+    (re.compile(r"\bthank(?:s| you) for (?:your|the) (?:time|message|interest|reply|note|email)\b", re.I), "they have not written to us: leave the thanks out"),
+]
+
+
+def first_notes(text: str) -> list[str]:
+    """What a stranger would notice in a first message, worth one rewrite (D154)."""
+    t = " ".join((text or "").replace("\u2019", "'").split())
+    return [f"'{m[0][:80]}': {why}" for rx, why in _FIRST if (m := rx.search(t))]
+
+
 READER = """You read a reply before it goes to a customer. Facts, prices and permission were checked already: do not judge those. Judge only how it reads to this customer.
 Say "rewrite" only for a clear fault that this customer would notice:
 - a question of theirs is left out, or only partly answered (they ask which times are free and get one time)

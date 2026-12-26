@@ -119,6 +119,7 @@ class Executor:
         self.direct = False
         self.second_reader = False                      # another call to the model says how a reply reads, before it goes (D145)
         self.says_price = False                         # the answer to an order names the price (D119)
+        self.first_from: datetime | None = None         # nobody who has not written yet is written to before this moment (D154)
         self.start_week: Any = lambda prospect: None
         self.free_slot: Any = lambda prospect: None
         self.week_note: Any = lambda prospect: None     # words of the owner's side about the start that code can not place (D115)
@@ -511,6 +512,11 @@ class Executor:
             self.store.add_event(f"{ev['id']}:goes-on", "reply_received", _iso(now), data, _iso(now))
         return {**rec, "outcome": f"the talk goes on; {len(held)} message(s) to answer together"}
 
+    def task_at(self, task: str, now: datetime) -> datetime:
+        """When a task may start. A first message waits for the first days of the market: who writes to us in that time gets one answer to what they
+        asked, never a mail of ours beside it (D154)."""
+        return max(now, self.first_from) if task == "first_message" and self.first_from else now
+
     # ---- one agent step ----------------------------------------------------------------------------------------
     def step(self, agent_id: str, event_id: str, event_type: str, data: dict[str, Any], now: datetime, *,
              tries: int = 0) -> dict[str, Any]:
@@ -527,6 +533,10 @@ class Executor:
         if event_type == "reply_received" and self.store.contact_hold(prospect) == "paused":
             # The owner is reading an unclear message from this team: no model call; answered once released (D69).
             trace["reason"] = "not run: contact is paused until the owner decides (no model call)"
+            return self._finish(step_id, now, trace, "done", None)
+        if self.first_from and event_type == "task" and data.get("task") == "first_message" and (p := self.store.prospect(prospect or "")) is not None \
+                and (p["stage"] not in ("new", "researched") or self.store.messages_from(prospect)):
+            trace["reason"] = f"not run: they wrote to us meanwhile, or the team is {p['stage']}, so no first message is due (no model call)"
             return self._finish(step_id, now, trace, "done", None)
         product = data.get("product") or (self.store.prospect(prospect)["product"] if prospect and self.store.prospect(prospect) else None)
         day = max(1, (now.date() - self.start.date()).days + 1)
@@ -954,7 +964,8 @@ class Executor:
         theirs = [r["body"] for r in rows if r["direction"] == "in"] + [str(data.get("text") or "")]
         told = any(guard.says_ai(r["body"]) for r in rows if r["direction"] == "out")
         return [f"{c.tool}: {x}" for c in calls if c.tool in SENDS and c.tool != "send_followup" and isinstance(c.args, dict)
-                for x in style.notes(str(c.args.get("text", "")), me, theirs, told)]
+                for x in style.notes(str(c.args.get("text", "")), me, theirs, told)
+                + (style.first_notes(str(c.args.get("text", ""))) if self.first_from and c.tool == "send_first_message" else [])]
 
     def _read_over(self, calls: list[ToolCall], event_type: str, data: dict[str, Any]) -> tuple[list[str], float]:
         """A second call to the model reads the reply as the customer will (D145). It can ask for one rewrite and allow nothing. When it does not
@@ -1594,7 +1605,7 @@ class Executor:
             if fit.broken(self.store, a["prospect"]):
                 return f"not done: {a['prospect']} has a dealbreaker, and only the owner can overrule it"
             # A fixed id per (agent, task, prospect): the same task assigned on two heartbeats runs once.
-            new = self.store.add_event(f"task:{a.get('agent')}:{a.get('task', '')}:{a.get('prospect')}", "task", at,
+            new = self.store.add_event(f"task:{a.get('agent')}:{a.get('task', '')}:{a.get('prospect')}", "task", _iso(self.task_at(a["task"], now)),
                                        {"task": a.get("task", ""), "agent": a.get("agent"), "prospect": a.get("prospect"),
                                         "product": a.get("product"), **({"why": a["why"]} if a.get("why") else {})}, at)
             if not new:

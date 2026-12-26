@@ -430,6 +430,9 @@ class Session:
             self.policy.order_check, self.policy.week_check = self._order_check, self._week_promised
             self.policy.own_message = lambda pid: self._placed_words(self.store.prospect(pid)) if pid else None
             self.policy.asks_first = lambda tool: standing.asks_to_see(self._said(), price=tool == "quote_price")
+            if "send_first_message" in (self.cfg.get("goes_alone") or []):
+                wait = timedelta(days=self.cfg["defaults"].get("first_after_days", 0))
+                self.ex.first_from = self.origin + (min(wait, (self.deadline - self.origin) / 2) if self.deadline else wait)       # D154
             self.ex.says_price = "submit_order" in (self.cfg.get("goes_alone") or [])
 
     # ---- facts of this market for the agents' checks (D114) --------------------------------------------------------
@@ -796,7 +799,7 @@ class Session:
 
     def _task(self, task: str, pid: str, product: str | None) -> None:
         at = self.clock.isoformat()
-        self.store.add_event(f"task:prospect:{task}:{pid}", "task", at, {"task": task, "agent": "prospect", "prospect": pid,
+        self.store.add_event(f"task:prospect:{task}:{pid}", "task", self.ex.task_at(task, self.clock).isoformat(), {"task": task, "agent": "prospect", "prospect": pid,
                                                                          "product": product}, at)
 
     def _mail_in(self, eid: str, p: dict[str, Any]) -> None:

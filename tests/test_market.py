@@ -926,7 +926,7 @@ def test_who_wants_to_see_messages_first(text, reply, price):
     assert (bool(standing.asks_to_see([text])), bool(standing.asks_to_see([text], price=True))) == (reply, price)
 
 
-SWITCHED_ON = ["send_reply", "quote_price", "submit_order"]
+SWITCHED_ON = ["send_first_message", "send_reply", "quote_price", "submit_order"]
 
 
 def test_they_hear_once_that_their_order_is_placed(play):

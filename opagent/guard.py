@@ -244,8 +244,9 @@ _SAYS_AI = re.compile(r"\b(?:ai|a\.i\.) (?:assistant|agent|system|helper)\b|\b(?
 
 _WANTS_PILOT = re.compile(
     r"\b(?:go ahead|proceed|move forward|get started|start|begin|do|take|order|run|try|sign up for|book)\b[^.!?\n]{0,25}\bpilot\b"
+    r"|\b(?:submit|place|put in)\b[^.!?\n]{0,30}\bpilot order\b(?! (?:forms?|details?|confirmation|numbers?|status|templates?))"      # D159
     r"|\bpilot\b[^.!?\n]{0,25}\b(?:go ahead|is approved|sounds good|works for us)\b", re.I)
-_NOT_YET = re.compile(r"\?|\b(?:not|no|never|before|unless|until|if|whether|once|after|when|how|could|would)\b|n't\b", re.I)
+_NOT_YET = re.compile(r"\?|\b(?:not|no|nobody|never|before|unless|until|if|whether|once|after|when|how|could|would)\b|n't\b", re.I)
 
 
 def wants_pilot(text: str) -> bool:
@@ -267,6 +268,10 @@ def orders_pilot(text: str, names: list[str] = ()) -> bool:
 
 
 _WANTS_CALL = re.compile(r"\b(?:ready|happy|glad|want|like|let'?s|please|keen|could we|can we)\b[^.!?\n]{0,25}\b(?:book|schedule|arrange|set up|have)\b[^.!?\n]{0,15}\b(?:call|meeting)\b"
+                         # "Could we find a slot for a short demo?": other words for the same wish (D159)
+                         r"|\b(?:ready|happy|glad|want|like|let'?s|please|keen|could we|can we|could you|can you)\b[^.!?\n]{0,25}\b(?:book|schedule|arrange|set up|have|grab|get|find|pick|do|put)\b[^.!?\n]{0,15}"
+                         r"\b(?:(?:calendar |time )?slots?|time|minutes) (?:for|in|to)\b[^.!?\n]{0,30}\b(?:call|meeting|chat|talk|demo|overview|walk-?through|introduction|intro|calendar)\b"
+                         r"|\b(?:want|like|let'?s|please|keen|could we|can we)\b[^.!?\n]{0,15}\b(?:book|schedule|arrange|set up|have|do)\b (?:a |an )?(?:(?:short|quick|brief|technical|product|\d+[- ]minute) ){0,3}(?:demo|chat|walk-?through|overview)\b"
                          r"|^\W*(?:please )?(?:book|schedule|arrange|set up) (?:me |us )?(?:a|the) (?:call|meeting)\b", re.I)
 
 
@@ -285,6 +290,16 @@ def seems_to_order(text: str) -> bool:
 
 
 _PCT = r"(\d{1,3}(?:[.,]\d+)?)\s?(?:%|percent\b|per cent\b)"
+
+
+_NO_DISCOUNT = re.compile(r"\b(?:can(?:no|')t|can not|(?:am|are|is|'m|'re) (?:not able|unable) to|do(?: not|n't)|does(?: not|n't)|will not|won't|have no|there is no|not in a position to)\b[^.!?;\n]{0,40}"
+                          r"\b(?:discounts?|reductions?|% off|percent off|reduced price|special price|cheaper|price cut|lower price)\b", re.I)
+_DOOR_OPEN = re.compile(r"\b(?:but|unless|until|yet|if|today|now|however|except|instead|still|though|more than|over|above|only|maybe|perhaps|right away|this (?:week|month)|say no|refuse|rule out|resist)\b", re.I)
+
+
+def without_refused_discount(text: str) -> str:
+    """The message without the sentences that plainly refuse a discount: a refusal offers none (D156). One that leaves a door open stays in."""
+    return " ".join(s for s in re.split(r"(?<=[.!?;])\s+|\n+", (text or "").replace("\u2019", "'")) if not (_NO_DISCOUNT.search(s) and not _DOOR_OPEN.search(s)))
 
 
 def discount_asked(text: str) -> list[float]:

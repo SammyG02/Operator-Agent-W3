@@ -93,7 +93,7 @@ def test_rejected_exception_stays_rejected(start):
     r = start()
     r.mail("p1", body=ORDER + " Only if our board approves.")
     assert heard(r)
-    aid = next(k for k, a in r.world.approvals.items() if a["subject"] == "pilot-p1")
+    aid = next(k for k, a in r.world.approvals.items() if a["reason"].startswith("submit_order for p1"))
     r.ev("approval.decided", {"approval_id": aid, "status": "rejected",
                               "note": "Declined. Standard orders need no approval. This customer is ineligible."}, hour=10)
     assert heard(r)

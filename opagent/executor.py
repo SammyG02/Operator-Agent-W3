@@ -123,6 +123,7 @@ class Executor:
         self.start_week: Any = lambda prospect: None
         self.free_slot: Any = lambda prospect: None
         self.week_note: Any = lambda prospect: None     # words of the owner's side about the start that code can not place (D115)
+        self.team_names: Any = lambda prospect: []      # who works at a customer: "Hanna is ready to order" speaks of nobody unknown (D159)
         self.names: list[str] = []                      # what this market calls its products
         self.ends: datetime | None = None  # when the run is over, if known: nothing is put off past it (D88)
 
@@ -626,7 +627,7 @@ class Executor:
                 if not call.args["facts"]:
                     continue
             trace["actions"].append(self._act(agent_id, call, n, step_id, event_id, event_type, data, product,
-                                              prospect, context.refs, now, waits if call.tool in SENDS and waits else self._invented_call(prospect, call) or self._call_unheard(prospect, call, data)
+                                              prospect, context.refs, now, waits if call.tool in SENDS and waits else self._invented_call(prospect, call)
                                               or self._yes_taken_back(prospect, call) or self._about_start(prospect, call)))
             if call.tool == "book_call" and trace["actions"][-1].get("approval"):
                 waits = CONFIRMS   # D96
@@ -917,20 +918,24 @@ class Executor:
         if "propose_pilot" in tools and shut:
             out.append(("no_pilot", f"propose_pilot: not yet, {shut}: ask them for that in send_reply"))
         elif guard.seems_to_order(text) and "propose_pilot" not in tools and p["stage"] != "pilot_proposed":
-            out.append(("ask" if self._plain(self._orders, text) else "ask?", f"if they order the pilot: {shut}: ask them for that in send_reply") if shut else
-                       ("pilot", "they order the pilot: use propose_pilot now; no call has to come first") if self._plain(self._orders, text) else
+            out.append(("ask" if self._plain(self._orders, text, pr) else "ask?", f"if they order the pilot: {shut}: ask them for that in send_reply") if shut else
+                       ("pilot", "they order the pilot: use propose_pilot now; no call has to come first" + ("; the owner is asked for the yes this order needs, so hand nothing over for that" if self._needs_yes(pr) else "")) if self._plain(self._orders, text, pr) else
                        ("pilot?", "it looks as if they order our pilot. If they do, use propose_pilot now. If they speak of something else, send your answer again as it was"))
         if guard.wants_call(text) and "book_call" not in tools and not self.store.call_ahead(pr, _iso(now)):
             out.append(("call", "they are ready for a call: use book_call with the first free slot in the list, and confirm it in send_reply") if self._plain(guard.wants_call, text) else
                        ("call?", "it looks as if they want a call with us. If they do, use book_call with a free slot from the list and confirm it in send_reply. If not, send your answer again as it was"))
         return out
 
+    def _needs_yes(self, prospect: str) -> str | None:
+        return self.policy.order_rule(prospect) if self.policy.order_rule else None
+
     def _orders(self, text: str) -> bool:
         return guard.orders_pilot(text, self.names)
 
-    def _plain(self, wish: Any, text: str) -> bool:
+    def _plain(self, wish: Any, text: str, prospect: str | None = None) -> bool:
         """The wish stands in a sentence of which code knows every word (D115): only then may code do what the model left out."""
-        return any(wish(s) and pages.understood(s, names=self.names) for s in re.split(r"(?<=[.!?])\s+|\n", text))
+        names = [*self.names, *(self.team_names(prospect) if prospect else [])]
+        return any(wish(s) and pages.understood(s, names=names) for s in re.split(r"(?<=[.!?])\s+|\n", text))
 
     def _complete(self, calls: list[ToolCall], data: dict[str, Any], prospect: str, now: datetime) -> tuple[list[ToolCall], bool]:
         """The answer with what they plainly asked for and it still leaves out, and True when a call was added: they must be told its time."""
@@ -939,6 +944,8 @@ class Executor:
             if what == "gap":
                 calls = [ToolCall("handoff_to_owner", {"reason": f"They asked for something we do not have: \"{' '.join(data['text'].split())[:200]}\""}), *calls]
             elif what == "pilot":
+                if self._needs_yes(prospect):       # the order itself goes to the approver; handed over, nobody would ask for the yes (D157)
+                    calls = [c for c in calls if c.tool != "handoff_to_owner" or not isinstance(c.args, dict) or not re.search(r"\bapprov", str(c.args.get("reason", "")), re.I)]
                 calls = [*calls, ToolCall("propose_pilot", {})]
             elif what == "no_pilot":
                 calls = [c for c in calls if c.tool != "propose_pilot"]
@@ -1146,13 +1153,6 @@ class Executor:
                 self.store.event_done(ev["id"])
             self.store.add_event(f"task:pilot:pilot:{p['prospect']}:sooner:{event_id}", "task", _iso(now), json.loads(held[0]["data"]), _iso(now))
 
-    def _call_unheard(self, prospect: str | None, call: ToolCall, data: dict[str, Any]) -> str | None:
-        """An offer after a call that nobody reported may go out, but the owner sees it on the approval: they may know that it never took place (D109)."""
-        if not self.calls_reported or not prospect or data.get("task") != "pilot_offer" or call.tool not in SENDS \
-                or any(e.key == "call_held" for e in self.mem.current("prospect", prospect)):
-            return None
-        return "the time of the call has passed, but nobody told us that it took place: say yes only if it did"
-
     def _invented_call(self, prospect: str | None, call: ToolCall) -> str | None:
         """Thanks for a call that nobody told us took place (D108). Only where calls are reported to us: in our own sales month they are not."""
         if not self.calls_reported or not prospect or call.tool not in SENDS or not isinstance(call.args, dict):
@@ -1358,7 +1358,7 @@ class Executor:
                     continue  # offered already; a call booked again does not offer it twice (D81)
                 if r["stage"] == "call_booked" and m and m.group(1) != "?" and datetime.fromisoformat(m.group(1)) < now:
                     if self.calls_reported and not any(e.key == "call_held" for e in self.mem.current("prospect", r["prospect"])):
-                        return f"the time of the call with {r['prospect']} has passed, nobody has told us whether it took place, and no pilot is open{aside}"
+                        return f"the time of the call with {r['prospect']} has passed and no pilot is open: offer the pilot, ask nobody whether the call took place, and do not write as if it had{aside}"
                     return f"the call with {r['prospect']} has taken place and no pilot is open{aside}"
         return None
 

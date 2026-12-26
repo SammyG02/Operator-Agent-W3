@@ -74,12 +74,13 @@ def slot_time(code: str, day0: datetime) -> datetime | None:
 # or tells the owner. Lists of forbidden words can not be complete; with a list of known words, a word we never thought of leads to a question.
 PLAIN = _PLAIN = frozenset("""a an the and or so also then now yes ok okay hi hello thanks thank you please we i us our me it is are be for to of in on at by with from this that your
 let's lets go ahead start starting starts begin beginning order ordering book booking take run do get started proceed move forward ready happy glad want wants like would we'd i'd we'll i'll need
-pilot standard week weeks next first one can could may will price listed brief's brief product agreed schedule arrange set up have call meeting jump hop us time slot""".split())
+pilot standard week weeks next first one can could may will price listed brief's brief product agreed schedule arrange set up have call meeting jump hop us time slot submit submitting place placing month team person people calendar minute minutes grab find short quick brief technical overview demo chat intro introduction walkthrough talk""".split())
 _ASKED = frozenset("""a an the and or so also then yes hi hello thanks please we i us our it is are there any be for to of in on at with your you do does did have has hold offer support
 provide run runs running work works can could need needs require requires want must product service system solution tool version report option deployment deployed deploy installed install hosted
 host sign signed certified certification certificate authorised authorized authorisation compliant compliance fully full before use sla uptime dedicated availability soc type available""".split())
 _OWNERS = _PLAIN | frozenset("""pilots starts orders new any may must only customers clients fine good open possible available allowed welcome works free onboarding launch launches delivery
-no not never cannot before until till than earlier later earliest latest sooner onwards after commit nothing closed as soon first""".split())
+no not never cannot before until till than earlier later earliest latest sooner onwards after commit nothing closed as soon first
+every each all order's pilot's orders' pilots'""".split())
 
 
 def understood(text: str, known: frozenset[str] = _PLAIN, names: list[str] = ()) -> bool:
@@ -191,11 +192,22 @@ def _parts(sentence: str) -> list[str]:
     return [p for p in re.split(r"[,;:]\s+|\s+(?:but|while|whereas)\s+|\s[\u2013-]\s", sentence) if p.strip()]
 
 
-def read_week(messages: list[str], week_now: int, weeks: list[int] | None = None) -> tuple[str | None, bool]:
+_MONTH_WEEKS = re.compile(r"\bweeks?\b[^.;\n]{0,40}\b(?:of|in) (?:a|any|every|each|the) (?:calendar )?month\b|\b(?:first|second|third|fourth|last) weeks? of (?:a|any|every|each|the) (?:calendar )?month\b", re.I)
+_OF_A_MONTH = re.compile(r"\s+(?:of|in) (?:the )?(?:(?:next|this|coming|following) month|(?:january|february|march|april|may|june|july|august|september|october|november|december)\b)", re.I)
+
+
+def weeks_of_the_month(said: list[str]) -> bool:
+    """The owner's side counts weeks inside a calendar month ("the last week of any month"), so week 2 comes back every month (D157)."""
+    return any(_MONTH_WEEKS.search(t) for t in said)
+
+
+def read_week(messages: list[str], week_now: int, weeks: list[int] | None = None, monthly: bool = False) -> tuple[str | None, bool]:
     """The start week they named last, as "week-2", and True when they wrote about it but not clearly. One clear week, or we ask (D115): two weeks,
     or a "not" beside the only one, is a question to them and never a guess."""
     mentioned: set[int] = set()
     for n, text in reversed(list(enumerate(messages))):
+        if monthly:         # "week 2 of next month" is this owner's own way to name a week (D157)
+            text = re.sub(r"\b(weeks?[ -]?(?:\d|one|two|three|four))" + _OF_A_MONTH.pattern, r"\1", text, flags=re.I)
         if _CALENDAR.search(text):      # a week of the year or of a month, not of this run (D136)
             return None, True
         wrote = weeks[n] if weeks else week_now         # "next week" counts from the day they wrote it (D131)
@@ -209,6 +221,8 @@ def read_week(messages: list[str], week_now: int, weeks: list[int] | None = None
             clear = [p for p in parts if re.search(r"\b(?:next|this) week\b", p, re.I) and re.search(_ABOUT, p, re.I) and not _NO.search(p) and not _NOT_THERE.search(p)]
             if soon and len(set(soon)) == 1 and len(clear) == len(soon):
                 week = wrote + (soon[0] == "next")
+                if monthly and week > 4:        # the turn of a month: they are asked
+                    return None, True
                 return (None, True) if mentioned - {week} else (f"week-{week}", False)
             if soon or any(re.search(r"\b(?:in (?:a|\d+|two|three|four) weeks?|(?:a|\d+|two|three|four) weeks? from now)\b", p, re.I) and re.search(_ABOUT, p, re.I) for p in parts):
                 return None, True

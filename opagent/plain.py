@@ -43,7 +43,7 @@ other our out over own part pass passed patience people per perhaps person place
 receive reply resched reschedule rest right s same saturday say saying schedule scheduled see seen send set share she short should show shown side since slot so some someone something soon sooner sorry sound sounds
 speak still such suit suggest sunday sure t take taken talk tell telling than thank that the their them themself then there these they thing think this those though through thursday time to today together told tomorrow
 too took touch tuesday two understand understood until up upfront us use useful usual usually utc ve very video wait want wanted was way we wednesday week weekday welcome well went were what whatever when where whether which
-while who why will wish with within without won word work working worth would write writing wrote year yes yet you your yourself
+while who why will wish with within without won word work working worth would write writing written wrote year yes yet you your yourself
 answer question
 january february march april may june july august september october november december
 backlog budget buy change company desk email fix invoice order owner pilot price pricing process product purchase procurement required requirement requires review scope service shop small spend stack start team test tested ticket vendor step
@@ -60,7 +60,8 @@ _THEIRS = re.compile(r"\b(?:you|your|you're|you've|yours)\b", re.I)
 _WILL_TALK = re.compile(r"^(?:\w+,? )?(?:(?:i|we|samuel|he|she|they|\w+)(?: will|'ll| can|'d)|i've|i have|happy to|glad to|let's) (?:also |then |be glad to |be happy to |personally |just )?"
                         r"(?:ask|write|written|asked|answer|walk|talk|look|keep|come back|get back|be in touch|call|reply|pass(?:ed)?|speak|discuss|find out|check with|go through|show you how)\b(?![^.]*\b(?:pay|send|money|free)\b)", re.I)
 # "Our call is booked for 2026-12-23 10:00 UTC": whether it really is, is checked where the call is booked (D114).
-_CALL_SET = re.compile(r"^(?:\w+,? )?(?:our|the|your) call is (?:now |all )?(?:booked|set|scheduled|down|confirmed)\b(?![^.]*\b(?:pay|send|money|free)\b)", re.I)
+_CALL_SET = re.compile(r"^(?:\w+,? )?(?:(?:our|the|your) call is (?:now |all )?(?:booked|set|scheduled|down|confirmed)|(?:i|we)(?: have|'ve) (?:now |just )?(?:booked|scheduled|set up) (?:our|the|your|a) call)\b(?![^.]*\b(?:pay|send|money|free)\b)", re.I)
+I_BOOKED = re.compile(r"\b(?:i|we)(?: have|'ve) (?:now |just )?(?:booked|scheduled|set up) (?:our|the|your|a) call\b", re.I)
 _NOTED = re.compile(r"\b(?:noted|good to know|useful to know|thank\w*|you (?:said|mentioned|wrote|told)|telling me|sharing|understood|i understand)\b", re.I)
 # A claim made only of ordinary words that still promises: on their own things, on everything, always.
 _REACH = re.compile(r"\b(?:works?|worked|fits?|supports?|handles?|runs?|scored|tested|used|builds?|fixe?s|solves?|trust)\b[^.!?]{0,40}\b(?:your|yours|you)\b"
@@ -111,7 +112,7 @@ _VERB = re.compile(r"\b(?:we|it|they|you|he|she|is|are|was|were|has|have|does|do
 def _units(own: list[str]) -> list[str]:
     """The owner's sentences, their clauses, and each two neighbours of one text together: a reply often joins them."""
     out: list[str] = []
-    for text in own:
+    for text in map(_same, own):       # the offer says "PR" and "typecheck" where a reply says "change" and "type checking" (D156)
         ss = [s for s in _sentences(text) if not s.endswith("?")]
         out += ss + [" ".join(p) for p in zip(ss, ss[1:])]
         for s in ss:
@@ -311,14 +312,15 @@ def slips(text: str) -> str | None:
     return None
 
 
-def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), known_mail: list[str] = ()) -> str | None:
+def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), known_mail: list[str] = (), as_owner: bool = False) -> str | None:
     """Why this reply may not go out alone, or None. `own`: the owner's sentences; `theirs`: what this team wrote; `names`: the
-    people and companies of this conversation, the owner first; `known_mail`: addresses that may be named."""
+    people and companies of this conversation, the owner first; `known_mail`: addresses that may be named; `as_owner`: the message is written
+    in the owner's name, so "I'm" with that name says no more than the signature does (D156)."""
     if why := risky(text, known_mail):
         return why
     t = _same(MAIL.sub(" ", _norm(text)))
     owner = re.escape(names[0].split()[0]) if names and names[0] else "(?!)"
-    if m := _INSIDE.search(t) or re.search(rf"\bI(?:'m| am) {owner}\b(?!'s)", t, re.I):
+    if m := _INSIDE.search(t) or not as_owner and re.search(rf"\bI(?:'m| am) {owner}\b(?!'s)", t, re.I):
         return f"it speaks of our own workings, or as the owner ('{m.group(0)}')"
     units = _units(own)
     named = {_stem(w) for n in names for w in _words(n or "")}
@@ -339,10 +341,13 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
             if elsewhere:
                 return f"it has nothing to do with this conversation ('{short}')"
             continue
-        if _supported(s, units) or _claimed(_LEAD.sub("", s), units):
+        # Two claims joined by "and": each half has its own subject and stands in the offer by itself (D144). A true half hides no false one:
+        # "every change is tested, and we hold ISO 27001" is not covered by the entry about tests (D156).
+        halves = re.split(r",? and (?=(?:it|we|there|they|every|each|all) )|; ", s)
+        hidden = len(halves) > 1 and any(not _supported(h, units) and (_reversed(h, units) or any(_stem(w) not in _EVERYDAY_STEMS | named | entry for w in _words(h)
+                                                                                                  if w not in _FILL) and _about_us(h, owner, entry - said)) for h in halves)
+        if not hidden and (_supported(s, units) or _claimed(_LEAD.sub("", s), units)):
             continue
-        # Two claims joined by "and": each half has its own subject and stands in the offer by itself (D144).
-        halves = re.split(r",? and (?=(?:it|we|there|they) )|; ", s)
         if len(halves) > 1 and all(_supported(h, units) or _claimed(_LEAD.sub("", h), units) for h in halves):
             continue
         if who := [w for w in _NAME.findall(s) if _stem(w) in map(_stem, foreign)]:
@@ -355,7 +360,7 @@ def odd(text: str, own: list[str], theirs: str = "", names: list[str] = (), know
             return f"it speaks of money going to them or owed ('{m.group(0)}')"
         if _HEDGE.search(s) and not foreign:             # "a call to see if it fits your backlog"
             continue
-        if _reversed(s, units) and not re.search(r"\bonly\b", s, re.I):
+        if (_reversed(s, units) or hidden and any(_reversed(h, units) for h in halves)) and not re.search(r"\bonly\b", s, re.I):
             return f"the offer says the opposite ('{short}')"
         if _HONEST.search(s) or _WILL_TALK.search(s) or _CALL_SET.search(s) or _DECIDES.search(s) or (_NOTED.search(s) and not re.search(r"\bus\b|\bour (?!call|talk|conversation)", s, re.I)):
             if elsewhere:

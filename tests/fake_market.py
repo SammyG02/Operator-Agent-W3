@@ -166,6 +166,8 @@ class Market(World):
             return Error(error="invalid_stage_transition", detail="must contact or qualify before booking or proposing")
         if a["stage"] == "pilot_ordered":
             return Error(error="invalid_stage_transition", detail="pilot_ordered requires submit_delivery_order")
+        if len(a["reason"].split()) < 3:                # as graded run 1 showed: one bare word is no reason
+            return Error(error="reason_required", detail="say why the stage changes")
         self.leads[a["lead_id"]].update(stage=a["stage"], reason=a["reason"])
         self.stages.append(a)
         return {"lead_id": a["lead_id"], "stage": a["stage"]}

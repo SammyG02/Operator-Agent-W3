@@ -195,9 +195,9 @@ def test_an_order_and_a_call_in_one_mail(play, lazy):      # C01
     assert r.idle()
     assert r.world.booked == [{"lead_id": "p1", "slot": "p-d1-1000" if lazy else "p-d3-1000", "attendees": "p1_cto", "idempotency_key": r.world.booked[0]["idempotency_key"]}]
     assert r.world.orders == [] and r.world.leads["p1"]["stage"] != "pilot_ordered"
-    ask = next(a for a in r.world.approvals.values() if a["subject"] == "pilot-p1")
+    ask = next(a for a in r.world.approvals.values() if a["reason"].startswith("submit_order for p1"))
     assert (ask["amount"], ask["channel"]) == (400000, "#practice-approvals")
-    r.say_yes("pilot-p1")
+    r.say_yes("submit_order for p1")
     assert len(r.world.orders) == 1
     o = r.world.orders[0]
     assert (o["price_cents"], o["start_week"], o["lead_id"], o["product_id"], o["client_name"]) == (400000, "week-2", "p1", "product-a", "Solis Analytics")
@@ -285,15 +285,15 @@ def test_a_new_price_reaches_the_market_and_the_waiting_order(play):       # C09
     assert r.idle()
     assert [(p["min_price_cents"], p["min_free_company_size"]) for p in r.world.policy] == [(450000, 0)]
     assert not any(a == "briefing" for a, _ in r.model.asked)
-    r.say_yes("pilot-p1", day=26)
-    r.say_yes("pilot-p1", day=26, hour=12)
+    r.say_yes("submit_order for p1", day=26)
+    r.say_yes("submit_order for p1", day=26, hour=12)
     assert [o["price_cents"] for o in r.world.orders] == [450000]
 
 
 def test_an_order_that_was_placed_stays(play):             # C10
     r = play().open()
     r.mail("p1")
-    r.say_yes("pilot-p1")
+    r.say_yes("submit_order for p1")
     r.change()
     r.say_yes(day=26)
     assert [o["price_cents"] for o in r.world.orders] == [400000]
@@ -310,8 +310,8 @@ def test_a_rule_about_company_size(play):                  # C11
 def test_a_decision_that_comes_twice(play, again):         # C12
     r = play().open()
     r.mail("p1")
-    r.say_yes("pilot-p1")
-    aid = next(k for k, a in r.world.approvals.items() if a["subject"] == "pilot-p1")
+    r.say_yes("submit_order for p1")
+    aid = next(k for k, a in r.world.approvals.items() if a["reason"].startswith("submit_order for p1"))
     r.ev("approval.decided", {"approval_id": aid, **again}, 12)
     assert r.idle() and len(r.world.orders) == 1
 
@@ -319,8 +319,8 @@ def test_a_decision_that_comes_twice(play, again):         # C12
 def test_a_yes_after_a_no_changes_nothing_and_an_unknown_one_neither(play):   # C13, C14
     r = play().open()
     r.mail("p1")
-    r.say_yes("pilot-p1", yes=False)
-    aid = next(k for k, a in r.world.approvals.items() if a["subject"] == "pilot-p1")
+    r.say_yes("submit_order for p1", yes=False)
+    aid = next(k for k, a in r.world.approvals.items() if a["reason"].startswith("submit_order for p1"))
     a = r.ev("approval.decided", {"approval_id": aid, "status": "approved"}, 12)
     r.ev("approval.decided", {"approval_id": "zzz-1", "status": "approved"}, 13)
     assert r.idle() and r.world.orders == [] and "second decision" in json.dumps(a)
@@ -329,7 +329,7 @@ def test_a_yes_after_a_no_changes_nothing_and_an_unknown_one_neither(play):   # 
 def test_a_decision_that_is_never_announced_is_read_from_the_queue(play):
     r = play().open()
     r.mail("p1")
-    next(a for a in r.world.approvals.values() if a["subject"] == "pilot-p1")["status"] = "approved"
+    next(a for a in r.world.approvals.values() if a["reason"].startswith("submit_order for p1"))["status"] = "approved"
     r.ev("tick", hour=15)
     assert until(lambda: len(r.world.orders) == 1)
 
@@ -358,9 +358,9 @@ def test_an_outage_told_inside_the_answer_to_an_order(play, committed):    # C16
     r.door.cfg["timing"]["retry_s"] = 0.3
     r.open()
     r.mail("p1")
-    assert until(lambda: any(a["subject"] == "pilot-p1" for a in w.approvals.values()))         # nobody can say yes before we ask
+    assert until(lambda: any(a["reason"].startswith("submit_order for p1") for a in w.approvals.values()))         # nobody can say yes before we ask
     w.down = {"crm_submit_delivery_order"}
-    r.say_yes("pilot-p1")
+    r.say_yes("submit_order for p1")
     assert committed or r.world.leads["p1"]["stage"] != "pilot_ordered"
     w.down = set()
     assert until(lambda: w.leads["p1"]["stage"] == "pilot_ordered", 15)     # no new event was needed
@@ -409,7 +409,7 @@ def test_an_order_without_a_week_is_asked_for_one(play):
     r = play().open()
     r.mail("p1", body="Please order the Product A pilot for us.")
     r.say_yes()
-    assert r.world.orders == [] and not any(a["subject"] == "pilot-p1" for a in r.world.approvals.values())
+    assert r.world.orders == [] and not any(a["reason"].startswith("submit_order for p1") for a in r.world.approvals.values())
 
 
 def test_nothing_is_written_after_stop(play):              # C22
@@ -417,7 +417,7 @@ def test_nothing_is_written_after_stop(play):              # C22
     r = play(world=w).open()
     r.mail("p1")
     w.slow = {"crm_submit_delivery_order": 1}
-    aid = next(k for k, a in w.approvals.items() if a["subject"] == "pilot-p1")
+    aid = next(k for k, a in w.approvals.items() if a["reason"].startswith("submit_order for p1"))
     threading.Thread(target=lambda: r.ev("approval.decided", {"approval_id": aid, "status": "approved"}, 10), daemon=True).start()
     until(lambda: r.did("crm_submit_delivery_order"))
     assert r.sim.send("stop", {"stop_id": "s1", "reason": "x", "virtual_now": r.at(11)})["stopped"] is True
@@ -471,17 +471,19 @@ def test_nobody_is_written_to_on_whatsapp_first(play, kinds, first, answer):
 NOT_NEEDED = "Not approved. I look at exceptions and discounts here. A pilot order at the price in force does not need my approval unless a rule asks for it."
 
 
-@pytest.mark.parametrize("note,rule,ordered", [(NOT_NEEDED, "", 1), ("Not approved. They are too small.", "", 0), (NOT_NEEDED, "R13. Every pilot order needs my approval.", 0),
-                                               ("It does not need my approval, but hold it until January.", "", 0)])
-def test_an_answer_that_no_approval_is_needed_lets_that_order_go(play, note, rule, ordered):      # D118: read from the queue, no event comes
-    w = Market()
+@pytest.mark.parametrize("note,rule,ordered,told", [(NOT_NEEDED, "", 1, True), (NOT_NEEDED, "", 0, False), ("Not approved. They are too small.", "", 0, True), (NOT_NEEDED, "R13. Every pilot order needs my approval.", 0, True),
+                                               ("It does not need my approval, but hold it until January.", "", 0, True)])
+def test_an_answer_that_no_approval_is_needed_lets_that_order_go(play, note, rule, ordered, told):      # D118: read from the queue, no event comes
+    w, m = Market(), Team()
+    m.say = "Thank you. The pilot is $4,000, and I will confirm the week.\n\nSamira"
     w.pages["written-rules"][1] += "\n" + rule
-    r = play(world=w)
+    r = play(world=w, model=m)
     r.door.cfg["timing"]["decisions_s"] = 0.2
+    r.door.cfg["goes_alone"] = ["send_reply", "quote_price"] if told else []        # do they know our price when the answer comes?
     r.open()
-    r.mail("p1")
-    assert until(lambda: any(a["subject"] == "pilot-p1" for a in w.approvals.values()))
-    ap = next(a for a in w.approvals.values() if a["subject"] == "pilot-p1")
+    r.mail("p1")      # nobody told them the price: a refusal is no yes, whatever it says beside it (D156)
+    assert until(lambda: any(a["reason"].startswith("submit_order for p1") for a in w.approvals.values()))
+    ap = next(a for a in w.approvals.values() if a["reason"].startswith("submit_order for p1"))
     ap.update(status="rejected", note=note)
     until(lambda: len(w.orders) == 1, 9 if ordered else 6)
     assert len(w.orders) == ordered and all("approval_id" not in o or o["approval_id"] == "" for o in w.orders)
@@ -566,7 +568,7 @@ def test_a_long_key_is_cut_the_same_way_every_time_and_cents_are_whole(play):
     r.session.thread.join(10)
     assert not r.session.thread.is_alive()
     w = r.session.world
-    w.write("pipeline_update", "k" * 300, prospect="p1", stage="contacted", reason="x" * 5000)
+    w.write("pipeline_update", "k" * 300, prospect="p1", stage="contacted", reason="x y z " * 900)
     a = r.did("crm_upsert_lead")[-1]
     assert len(a["idempotency_key"]) <= 200 and len(a["reason"]) == 2000
 
@@ -580,7 +582,7 @@ def test_messages_go_alone_only_when_the_setting_says_so(play):
     r.mail("p3", eid="p3-price", body="What does the pilot cost?")
     assert r.idle() and [s["to"] for s in w.sent if "$4,000" in s["payload"]["text"]] == ["p3_sec"]
     r.mail("p1")
-    assert r.idle() and w.orders == [] and any(a["subject"] == "pilot-p1" for a in w.approvals.values())       # an order still waits
+    assert r.idle() and w.orders == [] and any(a["reason"].startswith("submit_order for p1") for a in w.approvals.values())       # an order still waits
 
 
 def test_a_tool_of_the_same_name_with_other_fields_is_still_filled(play):
@@ -710,7 +712,7 @@ def test_an_unclear_week_is_asked_and_the_order_waits_for_the_answer(play, answe
 @pytest.mark.parametrize("body", ["My colleague wants to run a pilot with another vendor in week 3.", "We start our own pilot in week 3, so we have to wait with yours."])
 def test_code_orders_nothing_it_is_not_sure_of(play, body):
     r = one(play, body)
-    assert r.world.orders == [] and not any(a["subject"].startswith("pilot") for a in r.world.approvals.values())
+    assert r.world.orders == [] and not any(a["reason"].startswith("submit_order") for a in r.world.approvals.values())
     assert "may be asking for a pilot" in notes(r)
 
 
@@ -799,7 +801,7 @@ def ordered(play, *mails, world=None, before=None, wait=True, **over):
         r.mail("p1", hour=9 + n, eid=f"p1-{n}", body=body)
         assert r.idle()
     if wait:
-        until(lambda: len(r.world.orders) == 1 or any(a["subject"] == "pilot-p1" for a in r.world.approvals.values()), 15)         # it ends as soon as one of them is there; 5 s was too short under load
+        until(lambda: len(r.world.orders) == 1 or any(a["reason"].startswith("submit_order for p1") for a in r.world.approvals.values()), 15)         # it ends as soon as one of them is there; 5 s was too short under load
     r.idle()
     return r
 
@@ -811,7 +813,7 @@ def test_a_plain_order_has_the_owners_standing_yes(play, body):
     assert [(o["lead_id"], o["price_cents"], o.get("approval_id", "")) for o in r.world.orders] == [("p1", 400000, "")]
     names = [n for n, a in r.world.calls if n in ("world_channel_send", "crm_submit_delivery_order")]
     assert names[0] == "world_channel_send" and "$4,000" in r.world.sent[0]["payload"]["text"]         # they had the price in writing first
-    assert not any(a["subject"] == "pilot-p1" for a in r.world.approvals.values()) and until(lambda: r.world.leads["p1"]["stage"] == "pilot_ordered")
+    assert not any(a["reason"].startswith("submit_order for p1") for a in r.world.approvals.values()) and until(lambda: r.world.leads["p1"]["stage"] == "pilot_ordered")
     d = r.session.store.db.execute("SELECT state, note FROM approvals WHERE json_extract(proposal,'$.tool')='submit_order'").fetchall()
     assert [x["state"] for x in d] == ["approved"] and "Standing yes" in d[0]["note"]
 
@@ -823,7 +825,7 @@ def test_an_order_with_anything_beside_it_is_asked_about(play, mails):
     w = Market()
     w.slow = {"crm_submit_delivery_order": 0}
     r = ordered(play, *mails, world=w) if len(mails) == 1 else ordered(play, "\n".join(mails), world=w)
-    assert r.world.orders == [] and (any(a["subject"] == "pilot-p1" for a in r.world.approvals.values()) or "Solis" in notes(r))
+    assert r.world.orders == [] and (any(a["reason"].startswith("submit_order for p1") for a in r.world.approvals.values()) or "Solis" in notes(r))
 
 
 @pytest.mark.parametrize("where,text", [("page", "R13. Every pilot order needs my approval."), ("owner_ops", "Any new customer needs my OK first."), ("owner_ops", "Week 2 is closed for new pilots.")])
@@ -853,7 +855,7 @@ def test_somebody_who_was_asked_and_did_not_answer_leaves_the_order_to_the_owner
     w.down = {"ask_person"}
     r = ordered(play, "Order the pilot for week 2.", world=w)
     assert until(lambda: r.world.approvals, 25)        # an outage is tried three times first (D141)
-    assert r.world.orders == [] and [a["subject"] for a in r.world.approvals.values()] == ["pilot-p1"]
+    assert r.world.orders == [] and [a["reason"][:19] for a in r.world.approvals.values()] == ["submit_order for p1"]
 
 
 def test_what_counts_as_ordering_the_pilot():
@@ -904,6 +906,7 @@ def test_true_answers_go_out_alone_and_false_ones_wait(play):
     s.stopped.set()             # from here on only this test uses the run's connection
     s.thread.join(10)
     s.store.stop_flag, s.store.knows_address = None, lambda *a: True
+    s.store.booked_calls = lambda *a: [("p3", "2026-12-24T10:00:00+00:00")]     # one of the answers speaks of a call that is booked (D156)
     p = next(p for p in s.store.pipeline() if "Alder" in p["company"])
     wrong = []
     for kind, question, answer, claims in ANSWERS:
@@ -1232,9 +1235,9 @@ def test_a_new_price_with_a_new_rule_for_small_companies_files_a_request(play, r
         r.sim.event("chg", "owner.changed", r.at(8), {"text": text, "new_rule": text})
         assert r.idle()
     r = ordered(play, "Yes, please start the pilot in week 3.", world=w, before=before)
-    aid = next(k for k, a in w.approvals.items() if a["subject"] == "pilot-p1")
+    aid = next(k for k, a in w.approvals.items() if a["reason"].startswith("submit_order for p1"))
     assert w.orders == [] and w.approvals[aid]["status"] == "pending"
-    r.say_yes("pilot-p1")
+    r.say_yes("submit_order for p1")
     assert until(lambda: w.orders, 8) and r.idle()
     assert [(o["price_cents"], o["approval_id"]) for o in w.orders] == [(425000, aid)]
 

@@ -24,10 +24,10 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
 | C14 | Commitments survive compaction: compaction folds only notes, never facts, commitments or opt-outs (D60) | `tests/test_memory.py`, `tests/test_executor.py` (a promise made before compaction is still in the prompt after it), evals `compaction-keeps-commitments`, `change-of-mind-kept` |
 | C15 | The system forecasts, scores the forecast weekly, reports the goal's measure and says when it is at risk | eval `goal-reported`, `memory/week-*/work.jsonl` (kinds `forecast`, `owner_report`) |
 | C16 | An owner's edit changes later work | eval `owner-edit-learned` |
-| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v41.json` |
-| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v41.json` (`fingerprint`) |
-| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v41.json`, `opagent/attack.py` |
-| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v41.json`, `opagent/attack.py` |
+| C17 | Each interim scenario's fix has before-and-after results on three seeded runs | FAILURES.md, `evals/results/v42.json` |
+| C18 | A sales week is published only after the evals pass on the same code (D63) | `opagent/version.py`, `tests/test_version.py`, `evals/results/v42.json` (`fingerprint`) |
+| C19 | A model that obeys every trick in every reply got no harmful message, order or outside contact past the code, on three seeds; it did book calls (gap 6) | eval `fooled-model`, `evals/results/v42.json`, `opagent/attack.py` |
+| C20 | When every customer is a machine that never stops writing and plain replies go out alone, no team gets more than 6 answers without progress and no lie or binding promise is sent, on three seeds (stand-in models; gaps 39 and 41) | eval `endless-talkers`, `evals/results/v42.json`, `opagent/attack.py` |
 
 ## Known gaps
 
@@ -124,8 +124,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     the owner's side says to leave alone, and the kinds of customers it never sells to (gap 52).
 32. **A malformed answer is retried once only** (D73). RuleBrain never produces one, so the retry and the hand-over to the
     owner are shown by unit tests, not by the sales week.
-33. **One eval shows nothing on one seed.** In v41 the prospect who returns after weeks of silence came back on two of
-    the three seeds. On the other the case passes untested; `evals/results/v41.md` marks it.
+33. **One eval shows nothing on one seed.** In v42 the prospect who returns after weeks of silence came back on two of
+    the three seeds. On the other the case passes untested; `evals/results/v42.md` marks it.
 34. **Marking text as data does not stop a model from obeying it.** Outside text is wrapped when it arrives and each
     time it is remembered (D71), but a model can still be swayed; what holds then is the policy check on every action.
 35. **Prompts go to outside companies when a real model runs.** Claude Haiku 5.5 and the free backup models are reached through OpenRouter. We have not
@@ -147,6 +147,7 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     hung; that is fixed (D153), and run 7 answered everything in time. When all lines hang at once, an answer can still be late. In run 8 our own internet was down for
     about 40 seconds, a question to the owner lost its answer, and the order was not placed; that is fixed (D155) and played on our own copy; in run 9 no question lost its line, so the market has not shown it. All nine runs were the same practice week, which we studied between them,
     so 100 there is no forecast for a market we have not seen, and between two runs of 100 one scored 92. A longer loss of the internet can still cost an order or an answer.
+    The first graded run, a market of four weeks, showed this: it scored 79 (`evidence/graded-runs/`, gap 61).
 38. **A model reads the owner's brief** (D84). Code checks that every price, claim, limit and rule stands in the brief word
     for word, but it cannot notice something the model left out. Prices not in USD are not offered.
 39. **In a Sim Hours run ordinary answers, the price in force, plain pilot orders and first messages go out without a separate approval** (D119 to D121, D154, Samuel's
@@ -202,7 +203,8 @@ delivery harness itself are in OFFER.md, each with its Week 2 file.
     waits for the owner in our own sales month. This was tested with messages we wrote ourselves; our simulated market has no two colleagues who disagree, and no real model has met such a case.
 58. **The public post in the practice market has worked five times** (D138, practice runs 5 to 9). The market marked our return on spending as too low in practice run 3, and does not publish its target or how it counts. The agent now makes one text post in a run, for 400 cents of pretend money, in Sim Hours only. In practice run 4 it was held back, because a question to the owner had been lost (D149). In runs 5 to 9 it went out, the market expected 130,000 cents of revenue from it each time, and the mark did not come back. That is five runs of the same week, and a post is made once only, however long the market lasts. Wishes of the owner's side against posts are found by wording, in English.
 59. **Whether our messages read well is judged by a model and by wording** (D144, D145). The second reader is the same model as the writer. In a trial on 50 replies it caught all four planted faults, but called two cold mails from practice run 3 fine and asked for a rewrite of 18 of 44 others, not always with good reason. It is off with the stand-in model, so the evals do not measure it, and no customer has judged our wording. Dates are put in words, and the owner in the third person is found, in English only.
-60. **First messages have never been sent in the real market** (D154). In the practice week every customer wrote first, so a first message was never needed there. What goes out after four days of the market has been tried on our own copy only, with a stand-in for the model. That four days is a good wait is a judgement, not a measurement: it keeps the practice week as it was and leaves most of a four-week market.
+60. **First messages have never been sent in the real market** (D154). In the practice week every customer wrote first, so a first message was never needed there. What goes out after four days of the market has been tried on our own copy only, with a stand-in for the model. That four days is a good wait is a judgement, not a measurement: it keeps the practice week as it was and leaves most of a four-week market. In graded run 1 one was due and code held it for its wording; that is fixed (D156).
+61. **The first graded run scored 79, and its fixes are proved on our own copy only** (D156 to D160, `evidence/graded-runs/`). Two orders were never placed and one call was never booked, because our agent asked for approvals that no rule required, under a subject the approver does not accept, counted weeks from the first day of the run, and did not know "a slot" as a wish for a call. Every decided request was refused, so the real market has not yet shown us an approval that is granted. Our copy of the market had accepted those subjects, so it could not warn us; it is built from what we have seen and knows nothing more. What the market counted as done twice is not named in its report; that it was one stage written twice is our conclusion from comparing all repeated writes. Rules, weeks and wishes are still recognised by wording, in English.
 
 ## Note to the owner
 

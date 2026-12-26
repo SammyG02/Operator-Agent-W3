@@ -205,7 +205,7 @@ def test_a_question_that_never_left_is_no_silence(start, times):       # D149: o
     assert until(lambda: len(r.did("ask_person")) == n + 1, 40) and until(s._nobody_silent, 10)
     assert not [e for e in s.mem.current("work", "owner", "owner_notice") if e.key.startswith("ask:")]
     mail(r, "p1", "o", 9, ORDER)
-    assert until(lambda: w.orders, 20) and not [a for a in w.approvals.values() if a["subject"] == "pilot-p1"]
+    assert until(lambda: w.orders, 20) and not [a for a in w.approvals.values() if a["reason"].startswith("submit_order for p1")]
 
 
 def cut_lines(session, times, error="RemoteDisconnected"):
@@ -246,9 +246,9 @@ def test_a_line_that_broke_is_no_silence(start, times, error, asked, silent):   
     cut_lines(s, 0)
     mail(r, "p1", "o", 9, ORDER)
     if silent:                                  # real silence may hide a rule, as before: the approver is asked
-        assert until(lambda: [a for a in w.approvals.values() if a["subject"] == "pilot-p1"], 20) and not w.orders
+        assert until(lambda: [a for a in w.approvals.values() if a["reason"].startswith("submit_order for p1")], 20) and not w.orders
     else:
-        assert until(lambda: w.orders, 20) and not [a for a in w.approvals.values() if a["subject"] == "pilot-p1"]
+        assert until(lambda: w.orders, 20) and not [a for a in w.approvals.values() if a["reason"].startswith("submit_order for p1")]
 
 
 def test_a_customer_is_not_asked_again_after_a_broken_line(start):      # D155
@@ -268,11 +268,11 @@ def test_news_of_an_order_that_met_a_new_price_is_no_second_answer(start):      
     w.pages["written-rules"][1] += "\nR13. Every pilot order needs my approval."
     r = quick(start(w), 0.5)
     mail(r, "p1", "o", 9, ORDER)
-    assert until(lambda: [a for a in w.approvals.values() if a["subject"] == "pilot-p1"], 20) and r.idle()
+    assert until(lambda: [a for a in w.approvals.values() if a["reason"].startswith("submit_order for p1")], 20) and r.idle()
     w.down = {"world_channel_send"}             # the news waits to go out, with the old price in it, when the price changes
     r.sim.event("t", "tick", r.at(9, 25), {}, wait=False)
     for a in w.approvals.values():
-        a["status"] = "approved" if a["subject"] == "pilot-p1" else a["status"]
+        a["status"] = "approved" if a["reason"].startswith("submit_order for p1") else a["status"]
     r.session.look_now()
     assert until(lambda: q(r, "SELECT 1 FROM outbox WHERE key LIKE '%:order-placed' AND state='claimed'"), 15) and len(w.orders) == 1
     r.sim.event("ch", "owner.changed", r.at(17, 25), CHANGE, wait=False)
@@ -292,8 +292,8 @@ def test_a_decision_is_read_as_soon_as_the_market_says_there_is_one(start):     
     r = start(w)
     r.session.cfg["timing"]["decisions_s"] = 300
     mail(r, "p1", "o", 9, ORDER)
-    assert until(lambda: [a for a in w.approvals.values() if a["subject"] == "pilot-p1"], 20) and r.idle()
-    next(a for a in w.approvals.values() if a["subject"] == "pilot-p1")["status"] = "approved"
+    assert until(lambda: [a for a in w.approvals.values() if a["reason"].startswith("submit_order for p1")], 20) and r.idle()
+    next(a for a in w.approvals.values() if a["reason"].startswith("submit_order for p1"))["status"] = "approved"
     time.sleep(1)
     assert not w.orders
     item = {"run_id": r.session.run_id, "type": "approval.decided", "message_id": "m-1", "body": {"data": {"approval_id": "somebody-elses", "approved": True}}}
@@ -393,9 +393,9 @@ def test_a_hold_is_not_an_attempt(start):
     w = Market()
     r = start(w)
     mail(r, "p1", "o", 9, ORDER + " Our CFO signs off on Fridays.")
-    assert until(lambda: any(a["subject"] == "pilot-p1" for a in w.approvals.values()), 15)
+    assert until(lambda: any(a["reason"].startswith("submit_order for p1") for a in w.approvals.values()), 15)
     r.session._still_asking, real = lambda *a, **k: True, r.session._still_asking
-    aid = next(k for k, a in w.approvals.items() if a["subject"] == "pilot-p1")
+    aid = next(k for k, a in w.approvals.items() if a["reason"].startswith("submit_order for p1"))
     w.approvals[aid]["status"] = "approved"
     ev(r, "d", "approval.decided", 10, {"approval_id": aid, "status": "approved"})
     for _ in range(80):

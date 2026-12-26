@@ -72,6 +72,11 @@ class RunStore(Store):
         return bool(self.stop_flag and self.stop_flag.is_set()) or super().killed()
 
 
+# Why a team stands where it stands, when nothing more is written down. One bare word ("replied") was refused by the market as no reason (D156).
+_STANDS = {"researched": "we have read their profile and not written to them yet", "contacted": "we have written to them and wait for their answer",
+         "replied": "they wrote to us and we are in conversation with them", "quiet": "they have not answered our messages so far",
+         "call_booked": "a call with them is booked", "pilot_proposed": "we have offered them the pilot", "pilot_approved": "their pilot order is approved and being placed",
+         "pilot_ordered": "their pilot order is placed"}
 CANCELLED = "not asked: "
 NEVER_LEFT = "never left: "      # the same, for a question that no connection took, or whose line broke before the answer
 _CUT = re.compile(r"no answer: (RemoteDisconnected|Connection(Reset|Aborted)Error|BrokenPipeError|IncompleteRead|SSL\w*Error)$")
@@ -428,11 +433,14 @@ class Session:
         if self._direct():
             self.ex.direct, self.ex.start_week, self.ex.free_slot = True, self._start_week, self._first_slot
             self.ex.week_note = lambda pid: self._week_in_doubt(pid)[1]
+            self.ex.team_names = self._team_names
             self.ex.names = [n for p in self._all_products() for n in (p["name"], p.get("called"), p["their_id"]) if n]
             self.policy.price_doubt = self._price_doubt
             self.policy.order_check, self.policy.week_check = self._order_check, self._week_promised
             self.policy.own_message = lambda pid: self._placed_words(self.store.prospect(pid)) if pid else None
-            self.policy.asks_first = lambda tool: standing.asks_to_see(self._said(), price=tool == "quote_price")
+            self.policy.asks_first = lambda tool, pid=None: standing.asks_to_see(self._said(), price=tool == "quote_price", first=tool == "send_first_message", size=self._size(pid))
+            self.policy.as_owner = True
+            self.policy.order_rule = lambda pid: standing.asks_approval(self._said(), self._size(pid))
             if "send_first_message" in (self.cfg.get("goes_alone") or []):
                 wait = timedelta(days=self.cfg["defaults"].get("first_after_days", 0))
                 self.ex.first_from = self.origin + (min(wait, (self.deadline - self.origin) / 2) if self.deadline else wait)       # D154
@@ -450,10 +458,19 @@ class Session:
         return round(price * 100) if price is not None else None
 
     def _read_week(self, pid: str) -> tuple[str | None, bool]:
-        return pages.read_week(self.store.messages_from(pid), self._week_of(self.clock), [self._week_of(datetime.fromisoformat(t)) for t in self.store.message_days(pid)])
+        return pages.read_week(self.store.messages_from(pid), self._week_of(self.clock), [self._week_of(datetime.fromisoformat(t)) for t in self.store.message_days(pid)],
+                               monthly=pages.weeks_of_the_month(self._said()))
 
     def _week_of(self, t: datetime) -> int:
+        if pages.weeks_of_the_month(self._said()):
+            return (t.day - 1) // 7 + 1
         return max(0, (t - self.origin).days) // 7 + 1
+
+    def _team_names(self, pid: str | None) -> list[str]:
+        """The people we know at this customer, by full and by first name."""
+        rows = self.store.db.execute("SELECT name FROM sim_people WHERE side='prospect' AND prospect=?", (pid,)).fetchall()
+        full = [re.split(r"\s*[\u00b7,(|]\s*", r["name"])[0].strip() for r in rows if r["name"]]
+        return [n for f in full if f for n in (f, f.split()[0])]
 
     def _start_week(self, pid: str | None) -> str | None:
         return self._read_week(pid)[0] if pid else None
@@ -478,7 +495,7 @@ class Session:
         week, unclear = self._read_week(pid)
         if week is None:
             return "they have not said clearly in which one week the pilot starts" if unclear else "they have not said in which week the pilot starts"
-        if int(week.split("-")[1]) < self._week_of(self.clock):
+        if int(week.split("-")[1]) < self._week_of(self.clock) and not pages.weeks_of_the_month(self._said()):      # week 2 of next month is still to come (D157)
             return f"{week} is already over"
         shut = pages.closed_week(week, self._said())
         return f"{week} is closed for a start: \"{shut[:200]}\"" if shut else None
@@ -771,6 +788,8 @@ class Session:
             return self._decided(eid, p)
         elif kind == "owner.changed":
             self._owner_change(eid, p)
+        elif kind == "chat.message":
+            return self._chat(eid, p)
         elif kind == "call.updated":
             return self._call(eid, p)
         elif kind == "delivery.updated":
@@ -778,6 +797,23 @@ class Session:
         else:
             self._notice(f"event:{eid}", f"An event of an unknown kind came ({kind}, {eid}).")
             return False
+        return True
+
+    def _chat(self, eid: str, p: dict[str, Any]) -> bool:
+        """The owner's side writes in the team's own chat (D158). The queue of approvals is read again, a pause or a resume counts at once, and other
+        words are kept as a rule. No price changes here: that needs the owner's own change event. A stranger in the chat changes nothing."""
+        text = pick(p, "text", "message", "body")
+        who = next((q for q in self.reg.owners["samuel"].data["people"] if p.get("from_person") and self.world.theirs(q["sandbox_address"]) == p["from_person"]), None)
+        if who is None or not isinstance(text, str) or not text.strip():
+            self._notice(f"event:{eid}", f"A chat message came that is not from your side or could not be read ({eid}). Nothing was changed.")
+            return False
+        self._read_decisions()
+        if any(_PAUSE.search(s) or _RESUME.search(s) for s in re.split(r"(?<=[.!?;])\s+|\n", text.replace("\u2019", "'"))) and not money_in(text):
+            self._owner_change(eid, {"text": text})
+            return True
+        self.mem.write("business", "business", "rule_learned", f"chat:{eid}", text[:1200], source=who["sandbox_address"], source_kind="owner_people", at=self.clock.isoformat())
+        if money_in(text):
+            self._notice(f"chat:{eid}", f"{who['name']} wrote about an amount in the chat: \"{text[:200]}\". No price was changed; that needs a change of your own.")
         return True
 
     def _tick(self, now: datetime) -> None:
@@ -1177,10 +1213,11 @@ class Session:
             if time.monotonic() - since >= self.cfg["timing"].get("model_again_s", 15):
                 self.store.db.execute("UPDATE events SET at=? WHERE id=?", (self.clock.isoformat(), r["id"]))
 
-    def _why_ask(self, ap: Any) -> str | None:
+    def _why_ask(self, ap: Any, settled: bool = False) -> str | None:
         """Why the owner is asked about this order, or None when it is the plain one that has the owner's standing yes (D119): ordered in words
         that code fully understands, by the only person there who wrote, at the price in force, for one clear week that nobody has closed, and
-        with nothing else that made it wait."""
+        with nothing else that made it wait. `settled`: the approver has read the order and says it needs no yes, so only our doubts about its price, its
+        week and its terms are left, not who wrote it or in which words (D159)."""
         a = json.loads(ap["proposal"])
         p = self.store.prospect(a.get("prospect") or "")
         if a["tool"] != "submit_order" or a.get("suspicious") or p is None:
@@ -1195,15 +1232,18 @@ class Session:
             return f"they are at {p['stage']}"
         wrote = self.store.db.execute("SELECT received_at AS at, json_extract(data,'$.from') AS who, json_extract(data,'$.text') AS text FROM events WHERE type='reply_received' "
                                       "AND json_extract(data,'$.prospect')=? AND id NOT LIKE 'redraft:%' ORDER BY received_at, rowid", (p["prospect"],)).fetchall()
-        n = next((i for i in reversed(range(len(wrote))) if self.ex._plain(self.ex._orders, wrote[i]["text"])), None)
-        if n is None:
+        n = next((i for i in reversed(range(len(wrote))) if self.ex._plain(self.ex._orders, wrote[i]["text"], p["prospect"])), None)
+        if n is None and not settled:
             return "they did not order it in words that code fully understands"
-        if len({w["who"] for w in wrote}) > 1:
+        n = n if n is not None else next((i for i in reversed(range(len(wrote))) if guard.seems_to_order(wrote[i]["text"])), max(0, len(wrote) - 1))
+        if len({w["who"] for w in wrote}) > 1 and not settled and not self._contacts_order(p, wrote[:n + 1]):
             return "more than one person there has written"
         since, live = [w["text"] for w in wrote[n:]], self._pilot_cents(p["product"])
-        since += [e.value for e in self.mem.current("prospect", p["prospect"], "fact") if e.key.startswith("asked:")]      # what they told us when we asked (D123)
-        known = lambda s: pages.understood(s, _BESIDE_ORDER, self.ex.names)
-        if held := next(filter(None, [*map(standing.holds_back, since), *(standing.about_the_order(w["text"], known) for w in wrote[n:]),
+        # What they told us when we asked (D123). What was said before the order is overtaken by it, as in their mails; and when the approver has read the
+        # order, an answer beside it can still name another price but holds nothing back any more (D159).
+        since += [e.value for e in self.mem.current("prospect", p["prospect"], "fact") if e.key.startswith("asked:") and e.at >= wrote[n]["at"]]
+        known = lambda s: pages.understood(s, _BESIDE_ORDER, [*self.ex.names, *self._team_names(p["prospect"])])
+        if held := next(filter(None, [*map(standing.holds_back, since[:len(wrote) - n] if settled else since), *(standing.about_the_order(w["text"], known) for w in wrote[n:]),
                                       *(standing.others_agree(w["text"]) for w in wrote[:n])]), None):
             return f"they wrote: \"{held[:200]}\""
         if any(guard.discount_asked(w["text"]) for w in wrote) or any(round(m * 100) != live for t in since for m in money_in(t)):
@@ -1213,9 +1253,21 @@ class Session:
             return "you changed something after they ordered"
         return self._order_check(p["prospect"]) or (f"their week is in doubt: \"{doubt[:200]}\"" if (doubt := self._week_in_doubt(p["prospect"])[1]) else None)
 
+    def _contacts_order(self, p: Any, mails: Any) -> bool:
+        """Several people there have written, and up to the order one of the colleagues named our main contact as the one who orders (D160). Without that,
+        a second person who writes still makes the order wait (D119)."""
+        name = (self.store.db.execute("SELECT name FROM sim_people WHERE address=?", (p["contact"],)).fetchone() or {"name": ""})["name"] or ""
+        first = re.escape(name.split()[0]) if name.split() else "(?!)"
+        return any(m["who"] != p["contact"] and re.search(rf"\b{first}\b", s) and self.ex._plain(self.ex._orders, s, p["prospect"])
+                   for m in mails for s in re.split(r"(?<=[.!?])\s+|\n", m["text"] or ""))
+
     def _price_unknown(self, p: Any) -> str | None:
         entry = self.reg.products.get(p["product"] or "")
-        return self.policy._told_another_price(p["prospect"], entry.data) if entry else "nothing is offered to them"
+        why = self.policy._told_another_price(p["prospect"], entry.data) if entry else "nothing is offered to them"
+        if why and why.startswith("NO PRICE IN WRITING"):       # they wrote the price in force themselves, and no other: they know it (D159)
+            theirs = [m for t in self.store.messages_from(p["prospect"]) for m in money_in(t)]
+            why = None if theirs and all(round(m * 100) == self._pilot_cents(p["product"]) for m in theirs) else why
+        return why
 
     def _standing_yes(self) -> bool:
         """The owner's yes, given beforehand for plain orders in this market. The order keeps its tier and every check that follows a yes; a
@@ -1316,12 +1368,13 @@ class Session:
                 amount = (self.reg.products[a["product"]].data["offer"].get("pilot") or {}).get("price", {}).get("amount")
             why = "; ".join(json.loads(ap["reasons"]))
             subject = f"{a['tool']} for {a.get('prospect') or '-'}"
+            lead = self.world.linked("prospect", ours=a["prospect"]) if a.get("prospect") else None
             values = dict(kind=self._approval_kind(a["tool"]), details={"action": a["tool"], "to": self.world.theirs(a.get("to")), "text": a.get("text", ""),
                           "why": json.loads(ap["reasons"])}, amount=amount, virtual_now=self.clock.isoformat(), to=self.world.theirs(a.get("to")),
-                          product=a.get("product"), prospect=self.world.linked("prospect", ours=a["prospect"]) if a.get("prospect") else None)
+                          product=a.get("product"), prospect=lead)
             channels = [c for c in dict.fromkeys(self.world.linked("approvals", ours=k) for k in ("works", "handle", "id")) if c]
-            if channels:        # the market's own form: an amount in cents, and a subject that is an order id when there is one (D114)
-                values.update(cents=round((amount or 0) * 100), subject=(a.get("extra") or {}).get("order_id") or subject,
+            if channels:        # the market's own form: an amount in cents, and as the subject the customer's id in its records, nothing else (D156)
+                values.update(cents=round((amount or 0) * 100), subject=lead or (a.get("extra") or {}).get("order_id") or subject,
                               reason=(f"{subject}. {why}" + (f"\n\nThe text: {a['text']}" if a.get("text") else ""))[:2000])
             else:
                 values.update(text=inbox.show(b), subject=subject, reason=why[:500])
@@ -1381,7 +1434,8 @@ class Session:
         if not verdict and a.get("tool") == "submit_order" and not standing.not_needed(note) and standing.speaks_of_no_need(note):
             self._notice(f"refused:{ours}", f"The order for {a.get('prospect')} was refused with a note that also says an order may need no approval. The refusal "
                          f"stands: \"{note[:300]}\". Say so in plain words if it should go ahead.")
-        if verdict or a.get("tool") != "submit_order" or a.get("suspicious") or not standing.not_needed(note) or standing.asks_approval(self._said(), self._size(a.get("prospect"))):
+        if verdict or a.get("tool") != "submit_order" or a.get("suspicious") or not standing.not_needed(note) or standing.asks_approval(self._said(), self._size(a.get("prospect"))) \
+                or self._why_ask(ap, settled=True) is not None:     # a refusal is never a yes: with a doubt about price, week or terms the order stays where it is (D156)
             return verdict
         self.world.link("approval_not_needed", ours, "yes")
         self._notice(f"not_needed:{ours}", f"The approver answered that the order for {a.get('prospect')} needs no approval, so it goes ahead: \"{note[:300]}\"")
@@ -1427,7 +1481,7 @@ class Session:
             product = next((p for p in self.reg.products if w.linked("product", ours=p) == records["changed"].get("product")), next(iter(self.reg.products)))
             size = records.get("min_free_company_size")
             if size is None:        # the change names none: the rule in force stays as it is (D115)
-                size = pages.free_size(self._said())
+                size = next((n for n in (pages.free_size(self._said()), standing.smallest_free(self._said())) if n is not None), None)
             size = self.cfg["defaults"].get("min_free_company_size", 0) if size is None else size
             mark = f"v{self.business['version']}:{self._pilot_cents(product)}:{size}"
             if not w.linked("owner_policy", ours=mark) and w.linked("owner_policy_now", ours="now") != f"{self._pilot_cents(product)}:{size}":
@@ -1709,7 +1763,7 @@ class Session:
             stage = next((o for w in words for o in allowed if o.lower() == w), None) if allowed else words[0]
             # Two steps that would lead backwards: a team is not "new" again, and an opt-out on their record stays there while a colleague only talks (D114).
             sent = self.world.linked("stage", ours=pid)
-            if stage in ("new", sent) and not p["reason"] or (sent == "opted_out" and p["stage"] == "replied"):
+            if stage in ("new", sent) or (sent == "opted_out" and p["stage"] == "replied"):
                 stage = None
             if stage is not None and p["stage"] == "pilot_ordered" and self._stage_there(pid) == stage:     # the order itself moved it (D124)
                 self.world.link("stage", pid, stage)
@@ -1717,7 +1771,7 @@ class Session:
             if stage is not None and sent is None and "contacted" in allowed and p["stage"] in ("call_booked", "pilot_proposed", "pilot_approved", "pilot_ordered"):
                 self._once("contacted", pid, "pipeline_update", prospect=self.world.linked("prospect", ours=pid), stage="contacted", reason="they wrote to us and were answered")
             if stage is not None:
-                reason = p["reason"] or p["next_step"] or p["stage"].replace("_", " ")
+                reason = p["reason"] or p["next_step"] or _STANDS.get(p["stage"]) or f"we moved them to: {p['stage'].replace('_', ' ')}"
                 key = "stage:" + hashlib.sha256(f"{pid}|{now_is}|{p['updated_at']}".encode()).hexdigest()[:24]
                 try:
                     self.world.write("pipeline_update", key, prospect=self.world.linked("prospect", ours=pid), stage=stage, reason=_OURS_ONLY.sub("", reason),

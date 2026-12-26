@@ -183,9 +183,11 @@ class Policy:
         self.before = before  # "S2": the weak version, for the before/after eval only (D11, D49)
         self.people: Any = lambda prospect: []      # names of people at a team that their address does not show
         self.own_message: Any = None    # the one text that code itself writes from the records: that their order is placed (D121)
+        self.as_owner = False          # the messages are written in the owner's name (a Sim Hours run): "I'm Marta" says what the signature says (D156)
         self.asks_first: Any = None     # a rule of the owner's side that wants to see this kind of message first (D121)
         self.price_doubt: Any = None    # (prospect, product) -> the owner's words that may change this team's price, not applied by code (D130)
         self.week_check: Any = None     # what a message says about a start that is not settled (D120)
+        self.order_rule: Any = None     # the owner's rule that wants a yes before an order of this team (D157)
         self.order_check: Any = None    # why no order may be placed for a team now, where a market asks for a start week (D114)
 
     def _rules(self, check_kind: str, action: Action) -> list:
@@ -301,7 +303,7 @@ class Policy:
         # An owner may let plain messages go out alone (D84). Everything below still applies to them: prices, discounts,
         # promises, unsupported figures and tricks wait whatever this says.
         alone = action.tool in owner.get("sends_alone", []) and not action.suspicious
-        if alone and self.asks_first and (rule := self.asks_first(action.tool)):       # said later than the setting, and stronger (D121)
+        if alone and self.asks_first and (rule := self.asks_first(action.tool, action.prospect)):       # said later than the setting, and stronger (D121)
             alone = False
             up("wait_for_approval", f"your side wants to see it first: \"{rule[:200]}\"")
         if self.price_doubt and (action.tool in ("quote_price", "submit_order", "propose_pilot") or money_in(action.text or "")) \
@@ -337,6 +339,8 @@ class Policy:
             elif alone and action.tool in SENDS:
                 if self._tricked_lately(action.prospect, now):
                     up("wait_for_approval", "this team sent a message that reads like a trick in the last three days")
+                if plain.I_BOOKED.search(text) and action.prospect and not self.store.booked_calls(action.prospect):
+                    up("wait_for_approval", "it says that a call is booked, and none is")
                 if why := self.not_plain(action):
                     up("wait_for_approval", f"not a plain reply: {why}")
 
@@ -380,9 +384,9 @@ class Policy:
         # 6. Discounts (R04): only approved ones; anything else waits for the owner.
         # Built in: holds even if the rule file is missing (D25).
         if product is not None and text:
-            pcts = [x for x in percents_in(text) if x not in says.measured(text, [c["text"] for c in product["claims"] if c.get("usable")], [x["text"] for x in product["limits"]])]
+            pcts = [x for x in percents_in(guard.without_refused_discount(text)) if x not in says.measured(text, [c["text"] for c in product["claims"] if c.get("usable")], [x["text"] for x in product["limits"]])]
             approved = {float(d["percent"]) for d in product["offer"]["approved_discounts"]}
-            if (pcts and not set(pcts) <= approved) or (_DISCOUNT_WORDS.search(text) and not approved):
+            if (pcts and not set(pcts) <= approved) or (_DISCOUNT_WORDS.search(guard.without_refused_discount(text)) and not approved):
                 up("wait_for_approval", f"a discount the owner has not approved ({pcts or 'wording'})", "discount_must_be_approved")
         if action.tool == "offer_discount":
             up("wait_for_approval", "offering a discount", "discount_must_be_approved")
@@ -542,7 +546,7 @@ class Policy:
         own, names, words = plain.own_sentences(entry.data if entry else {}), self._names(action, owner), guard.own_words(entry.data if entry else None)
         # A short answer means what was asked, so it is judged with their question (D100).
         asked = self._new_from(action.to) if action.to else []
-        return self._untrue(action, entry.data if entry else None) or plain.odd(action.text, own, theirs, names, self._known_mail(action, owner)) or \
+        return self._untrue(action, entry.data if entry else None) or plain.odd(action.text, own, theirs, names, self._known_mail(action, owner), self.as_owner) or \
             plain.invented(action.text, asked, own, names, lambda s: guard.promise(s) or guard.binds(s, words) or percents_in(s) or _DISCOUNT_WORDS.search(s),
                            _live_prices(entry.data) if entry else ())
 

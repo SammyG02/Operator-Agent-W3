@@ -86,7 +86,7 @@ def test_the_practice_week_is_played_exactly_as_before(play):
     practice_week(play(new, NOW))
     assert did(new) == did(old)
     assert "p2_ops" not in [s["to"] for s in new.sent] and len([s for s in new.sent if s["to"] == "p3_sec"]) == 1 and len(new.orders) == 1
-    assert not [a for a in new.approvals.values() if "first_message" in a["subject"]]       # and the approver is not asked for nothing
+    assert not [a for a in new.approvals.values() if "send_first_message" in a["reason"]]       # and the approver is not asked for nothing
 
 
 def test_in_four_weeks_everybody_who_stays_quiet_is_written_to_once(play):
@@ -101,7 +101,7 @@ def test_in_four_weeks_everybody_who_stays_quiet_is_written_to_once(play):
     to = [s["to"] for s in w.sent]
     assert [to.count(p) for p in ("p3_sec", "p4_cto", "p5_vp", "p2_ops")] == [1, 1, 1, 0]
     assert any("due:followup" in p for _, p in r.model.asked)           # and the follow-up comes due after some quiet days
-    assert not [a for a in w.approvals.values() if "first_message" in a["subject"]]
+    assert not [a for a in w.approvals.values() if "send_first_message" in a["reason"]]
 
 
 def test_before_the_change_nobody_was_written_to_first(play):
@@ -129,7 +129,7 @@ def test_an_owners_side_that_wants_to_see_messages_first_still_wins(play):
     r = play(w, NOW)
     for day in range(1, 7):
         on(r, day)
-    assert w.sent == [] and [a for a in w.approvals.values() if "first_message" in a["subject"]]
+    assert w.sent == [] and [a for a in w.approvals.values() if "send_first_message" in a["reason"]]
 
 
 def test_a_restart_keeps_the_waiting_time(play):

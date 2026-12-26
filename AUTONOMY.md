@@ -2,11 +2,11 @@
 
 # Autonomy
 
-How often each action happened in the submitted sales week, with one step id to search for in `traces/salesweek.jsonl` (all step ids: `evidence/autonomy-traces.md`). Tiers are set in `registries/agents/`; the policy can only raise them. In the levels of Feng et al. (2025), the owner approves what waits and observes the rest.
+How often each action was proposed in the submitted sales week and came to that tier (a few were then dropped or written again; what was really sent is counted in RESULTS.md), with one step id to search for in `traces/salesweek.jsonl` (all step ids: `evidence/autonomy-traces.md`). Tiers are set in `registries/agents/`; the policy can only raise them. In the levels of Feng et al. (2025), the owner approves what waits and observes the rest.
 
 ## Alone, or after the owner's yes
 
-| Tier | Action | Agent | Times | Trace step |
+| Tier | Action | Agent | Times proposed | Trace step |
 |---|---|---|---|---|
 | alone | `assign_task` | lead | 42 | `hb:daily:1:lead:-` |
 | alone | `update_plan` | lead | 1 | `hb:daily:1:lead:-` |

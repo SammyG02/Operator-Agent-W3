@@ -3,6 +3,7 @@
 The local relay, the scripted team and the fake market; no model and no Sim Hours credentials.
 """
 
+import sqlite3
 import threading
 
 import pytest
@@ -136,7 +137,9 @@ def test_stop_cancels_waiting_question(start):
 def test_pause_blocks_discovery(start):
     r = start()
     r.ev("owner.changed", {"new_rule": "Pause all work."}, hour=8)
-    assert r.session.store.killed()
+    db = sqlite3.connect(f"file:{r.session.dir / 'state.sqlite'}?mode=ro", uri=True)      # not the run's own connection: its worker is still awake
+    assert db.execute("SELECT value FROM control WHERE name='kill'").fetchone() == ("on",)
+    db.close()
     r.mail("p1", body="Could you tell us more?")
     assert heard(r)
     assert not asks(r)

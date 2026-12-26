@@ -794,7 +794,7 @@ def ordered(play, *mails, world=None, before=None, wait=True, **over):
         r.mail("p1", hour=9 + n, eid=f"p1-{n}", body=body)
         assert r.idle()
     if wait:
-        until(lambda: len(r.world.orders) == 1 or any(a["subject"] == "pilot-p1" for a in r.world.approvals.values()), 5)
+        until(lambda: len(r.world.orders) == 1 or any(a["subject"] == "pilot-p1" for a in r.world.approvals.values()), 15)         # it ends as soon as one of them is there; 5 s was too short under load
     r.idle()
     return r
 

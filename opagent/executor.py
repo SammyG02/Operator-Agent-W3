@@ -877,11 +877,18 @@ class Executor:
                     bad.append(f"{c.tool}: it goes to {to.capitalize()} but greets {name.capitalize()}: use the name of the person it goes to")
         if event_type == "reply_received" and agent.id == "prospect":
             bad += [why for _, why in self._asked_for(calls, data, p, now)]
+            if (had := self._call_had(data, p)) and any(c.tool == "book_call" for c in calls):
+                bad.append(f"book_call: their call was booked already when this mail came, for {had[:10]} {had[11:16]} UTC: book no other one, and name no other time")
         if event_type == "reply_received" and not self.direct and "propose_pilot" in agent.data["tools"] and not self._is_trick(data) \
                 and p["stage"] in ("replied", "call_booked") and guard.wants_pilot(data.get("text", "")) and self._call_taken(p, now) \
                 and not any(c.tool in ("propose_pilot", "handoff_to_owner", "record_opt_out", "record_decline") for c in calls):
             bad.append("they said yes to the pilot and the call has taken place: use propose_pilot now, and offer no other call")
         return bad
+
+    def _call_had(self, data: dict[str, Any], p: Any) -> str | None:
+        """The time of the call that this same mail has brought already. It is answered once more only because our first answer was not sent, and the
+        call may lie in the past by then: that is no wish for a second one (D152)."""
+        return next((slot for _, slot in reversed(self.store.booked_calls(p["prospect"]))), None) if data.get("not_sent") and p is not None else None
 
     def _asked_for(self, calls: list[ToolCall], data: dict[str, Any], p: Any, now: datetime) -> list[tuple[str, str]]:
         """What their message plainly asks for and the answer leaves out (D114): (what, how to put it right). Only where a customer may order at
@@ -931,7 +938,9 @@ class Executor:
                 about = {"gap?": "something we do not have", "pilot?": "a pilot", "ask?": "a pilot", "call?": "a call"}[what]
                 self.mem.write("work", "owner", "owner_notice", f"look:{what[:-1]}:{prospect}", f"{p['company']} may be asking for {about}, and the agent did not act on it. "
                                f"Please look: \"{' '.join(data['text'].split())[:300]}\"", source="executor", source_kind="system", at=_iso(now))
-        calls = self._say_price(calls, p) if p is not None and self.says_price else calls
+        if self._call_had(data, p):
+            calls = [c for c in calls if c.tool != "book_call"]
+        calls = self._fixed_answer(self._say_price(calls, p), data, p) if p is not None and self.says_price else calls
         return [self._own_voice(c) for c in calls], booked
 
     def _style(self, calls: list[ToolCall], data: dict[str, Any]) -> list[str]:
@@ -977,6 +986,27 @@ class Executor:
                       rf"{re.escape(me)}\b[^.!?\n]*[.!?]", "", text, flags=re.I)
         said = re.sub(r"\n{3,}", "\n\n", said).strip()
         return ToolCall(c.tool, {**c.args, "text": said}) if said != text and re.search(r"[.!?]", said) else c
+
+    def _fixed_answer(self, calls: list[ToolCall], data: dict[str, Any], p: Any) -> list[ToolCall]:
+        """A mail that is nothing but a plain order gets its answer today. When the model's words would have to wait for the owner, code says the same in
+        fixed words: the order, its week, the price in force and the call (D152)."""
+        text, entry = str(data.get("text") or ""), self.reg.products.get(p["product"] or "")
+        n = next((i for i, c in enumerate(calls) if c.tool in ("send_reply", "quote_price") and isinstance(c.args, dict) and c.args.get("text")), None)
+        if n is None or entry is None or not entry.data["offer"].get("pilot") or self._is_trick(data) or not any(c.tool == "propose_pilot" for c in calls) \
+                or not self._orders(text) or not all(pages.understood(s, names=self.names) for s in re.split(r"(?<=[.!?])\s+|\n", text) if s.strip()):
+            return calls
+        action = Action(tool=calls[n].tool, agent="prospect", prospect=p["prospect"], product=p["product"], to=data.get("from") or p["contact"], text=str(calls[n].args["text"]),
+                        claims=[str(x) for x in calls[n].args.get("claims") or []])
+        if not self.policy.not_plain(action):
+            return calls
+        price, weeks = entry.data["offer"]["pilot"]["price"], list(dict.fromkeys(re.findall(r"\bweek[- ]?(\d{1,2})\b", text, re.I)))
+        slot = next((str(c.args.get("slot") or "") for c in calls if c.tool == "book_call" and isinstance(c.args, dict)), "")
+        people, boss = self.policy.people(p["prospect"]) if self.policy.people else [], next(iter(self.reg.owners.values())).data["name"].split()[0]
+        said = [f"Hello {people[0].split()[0]}," if len(people) == 1 else "Hello,",
+                f"Thank you. I have your order for the {entry.data['name']} pilot{f', starting in week {weeks[0]}' if len(weeks) == 1 else ''}. "
+                f"The pilot is {'$' if price['currency'] == 'USD' else price['currency'] + ' '}{price['amount']:,.0f}.",
+                f"Our call is booked for {slot[:10]} {slot[11:16]} UTC." if re.match(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d", slot) else "", boss]
+        return [*calls[:n], ToolCall("quote_price", {"to": action.to, "text": "\n\n".join(filter(None, said)), "template": "reply-v1"}), *calls[n + 1:]]
 
     def _say_price(self, calls: list[ToolCall], p: Any) -> list[ToolCall]:
         """Nobody orders without having our price in writing (D119): the answer to an order names it, and code adds it when the model did not. Also a

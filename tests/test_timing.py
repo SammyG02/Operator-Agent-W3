@@ -16,6 +16,7 @@ from test_review import ORDER, asks, start  # noqa: F401  (start is a fixture)
 
 from opagent import mcpclient
 from opagent.mcpclient import McpError
+from opagent.model import ModelReply, ToolCall
 from opagent.registry import DEFAULT_REGISTRY_DIR
 
 
@@ -430,3 +431,49 @@ def test_nothing_is_sent_twice_when_a_connection_hangs(monkeypatch):
         assert got.count("tools/call") == 1 and got.count("initialize") == 1
     finally:
         server.shutdown()
+
+
+# ---- practice run 5: a held answer led to a second call (D152) ----------------------------------------------------------
+HELD = "Hello, thank you for your message. I have your request for the Checked Release pilot for week-2, at USD 4,000. Nothing is ordered or charged until I have confirmed the next step. We have a call booked for 2026-12-23 10:00 UTC.\n\nSamira"
+
+
+def said(r, *calls):
+    inner = r.session.model.complete
+    r.session.model.complete = lambda **kw: ModelReply(list(calls), "", "m", 1, 1, 0.0) if kw["agent"] == "prospect" else inner(**kw)
+
+
+@pytest.mark.parametrize("words", [HELD, "Hello,\n\nYour order is in. We always finish ahead of time and it works on your stack.\n\nSamira"])
+def test_a_plain_order_is_answered_today_whatever_the_model_writes(start, words):
+    w = Market()
+    r = start(w)
+    said(r, ToolCall("book_call", {"slot": "2026-12-23T10:00:00+00:00"}), ToolCall("propose_pilot", {}), ToolCall("quote_price", {"text": words, "template": "reply-v1"}))
+    mail(r, "p1", "o", 9, "Ready to book a call and order Product A pilot for week-2.")
+    assert until(lambda: w.orders, 25) and r.idle()
+    mine = [s["payload"]["text"] for s in w.sent if s["to"] == "p1_cto"]
+    assert mine == ["Hello Owen,\n\nThank you. I have your order for the Checked Release (Product A) pilot, starting in week 2. The pilot is $4,000.\n\n"
+                    "Our call is booked for Wednesday 23 December at 10:00 UTC.\n\nSamira"]
+    assert len(w.booked) == 1 and len(w.orders) == 1 and not [a for a in w.approvals.values() if a["subject"].endswith("p1")]
+
+
+def test_an_order_with_a_question_beside_it_keeps_the_models_answer(start):
+    w = Market()
+    r = start(w)
+    said(r, ToolCall("propose_pilot", {}), ToolCall("quote_price", {"text": HELD, "template": "reply-v1"}))
+    mail(r, "p1", "o", 9, "Order the pilot for week 2. Does it also cover our firmware team in Oslo?")
+    assert until(lambda: w.approvals, 20) and r.idle()
+    assert not [s for s in w.sent if s["to"] == "p1_cto"]           # fixed words would leave their question out, so the owner reads it
+
+
+def test_a_mail_that_is_answered_again_books_no_second_call(start):
+    w, calls = Market(), lambda: [b for b in w.booked if b["lead_id"] == "p1"]
+    r = start(w)
+    said(r, ToolCall("book_call", {"slot": "2026-12-23T10:00:00+00:00"}), ToolCall("send_reply", {"text": "Hello,\n\nWe always finish ahead of time. Our call is booked for 2026-12-23 10:00 UTC.\n\nSamira"}))
+    mail(r, "p1", "o", 9, "Could we have a call? What do you need from us?")
+    assert until(lambda: [a for a in w.approvals.values() if a["subject"].endswith("p1")], 20) and r.idle() and len(calls()) == 1
+    said(r, ToolCall("book_call", {"slot": "2026-12-25T10:00:00+00:00"}), ToolCall("send_reply", {"text": "Hello,\n\nThank you for writing. I will come back to you on that.\n\nSamira"}))
+    r.sim.event("t", "tick", r.at(9, 25), {}, wait=False)            # the call lies in the past when the owner says no
+    for a in w.approvals.values():
+        a.update(status="rejected", note="Not like this.") if a["subject"].endswith("p1") else None
+    r.session.look_now()
+    assert until(lambda: q(r, "SELECT 1 FROM events WHERE id LIKE 'redraft:%' AND state='done'"), 20) and r.idle()
+    assert len(calls()) == 1
